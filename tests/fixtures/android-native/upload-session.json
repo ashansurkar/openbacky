@@ -1,0 +1,86 @@
+{
+  "completeRequest": {"method": "POST", "body": {"favourite": true}},
+  "createRequest": {
+    "method": "POST",
+    "path": "/api/uploads",
+    "headers": {
+      "Authorization": "Bearer exampleDeviceSecret_doNotStorePlaintext___________",
+      "X-Openbacky": "1",
+      "Origin": "https://app.openbacky.com"
+    },
+    "body": {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "name": "IMG_20260918_101112.jpg",
+      "size": 12582912,
+      "mime": "image/jpeg",
+      "parent": "33333333-3333-4333-8333-333333333333",
+      "connectorId": null
+    }
+  },
+  "createResponse": {
+    "status": 201,
+    "body": {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "name": "IMG_20260918_101112.jpg",
+      "size": 12582912,
+      "parent": "33333333-3333-4333-8333-333333333333",
+      "connectorId": null,
+      "albumId": null,
+      "albumShareId": null,
+      "folderShareId": null,
+      "offset": 0,
+      "expires": 1790323200000,
+      "status": "pending",
+      "replacing": false,
+      "partSize": 8388608,
+      "transport": "relay",
+      "parts": []
+    }
+  },
+  "directPartGrant": {
+    "url": "https://storage.example/signed-part",
+    "partNumber": 1,
+    "expires": 1789719000000
+  },
+  "directPartReplay": {
+    "replay": true,
+    "session": {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "offset": 8388608,
+      "partSize": 8388608,
+      "status": "pending"
+    }
+  },
+  "confirmedPartResponse": {
+    "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "offset": 8388608,
+    "partSize": 8388608,
+    "status": "pending",
+    "parts": [
+      {
+        "offset": 0,
+        "size": 8388608,
+        "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    ]
+  },
+  "completeResponse": {
+    "entry": {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "name": "IMG_20260918_101112.jpg",
+      "kind": "file",
+      "size": 12582912,
+      "mime": "image/jpeg",
+      "parent": "33333333-3333-4333-8333-333333333333"
+    },
+    "replaced": false
+  },
+  "rules": [
+    "Accept partSize from the server. Do not hard-code an Android-only part size.",
+    "Advance Room state only to the offset confirmed by the API.",
+    "Treat matching part replay as success.",
+    "Never persist signed URLs, object keys, version IDs, or connector credentials.",
+    "A changed source size or generation requires a new upload UUID.",
+    "Completion is successful only when the API returns the committed entry."
+  ]
+}

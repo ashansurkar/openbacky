@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2f6f5">
+    <meta name="description" content="Back up photos, videos and files to storage you own, and share them your way. Hosted for you, with no server to run. 10 GB free forever, no card needed.">
+    <link rel="canonical" href="https://openbacky.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="openBacky">
+    <meta property="og:url" content="https://openbacky.com/">
+    <meta property="og:title" content="openBacky — Your photos. Your own cloud.">
+    <meta property="og:description" content="Keep originals in your Backblaze B2 account. We run the app. Share albums, folders or files your way, and start with 10 GB free.">
+    <meta property="og:image" content="https://openbacky.com/assets/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="openBacky: Your photos. Your own cloud. Backy the whale carries photos and files across the harbour.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="openBacky — Your photos. Your own cloud.">
+    <meta name="twitter:description" content="Photo and file backup on storage you own, with fully featured sharing. 10 GB free forever, no card needed.">
+    <meta name="twitter:image" content="https://openbacky.com/assets/og-image.png">
+    <meta name="twitter:image:alt" content="openBacky: Your photos. Your own cloud. Backy the whale carries photos and files across the harbour.">
+    <link rel="icon" href="/assets/favicon.ico?v=harbour" sizes="any">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" as="image" href="/assets/app/album.avif" type="image/avif" fetchpriority="high">
+    <link rel="stylesheet" href="/styles.css?v=harbour-3">
+    <title>openBacky — Your photos. Your own cloud.</title>
+    <link rel="stylesheet" href="/analytics.css">
+    <script type="module" src="/analytics.js"></script>
+  </head>
+  <body>
+    <div class="marketing home">
+      <a class="skip" href="#main">Skip to content</a>
+      <header class="site-nav wrap">
+        <a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-64.png" srcset="/assets/whale-128.png 2x" alt="" width="54" height="54"><span class="brand-name" translate="no">open<span class="brand-accent">Backy</span></span> <span class="beta-badge">Beta</span></a>
+        <nav aria-label="Main navigation"><a href="#own-cloud">Your storage</a><a href="#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">Open source</a></nav>
+        <div class="nav-actions"><a class="nav-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><span>Get the Android app</span></a><a class="archive-signin" href="https://app.openbacky.com">Sign in <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+      </header>
+      <main id="main">
+        <section class="home-hero wrap" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow">Photo and file backup, hosted for you</p>
+            <h1 id="hero-title">Your photos.<br>Your own cloud.</h1>
+            <p class="hero-lead">Back up your photos, videos and files, and share them your way. Keep originals in your own Backblaze B2 account, or start with 10 GB free.</p>
+            <div class="hero-actions"><a class="button primary hero-start" href="https://app.openbacky.com">Start free <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a class="button hero-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>Get the Android app</a></div>
+            <p class="hero-offer"><strong>10 GB free forever.</strong> No card needed. Full-quality originals.</p>
+          </div>
+          <div class="hero-stage">
+            <nav class="screen-tabs" aria-label="See the app">
+              <a id="tab-photos" href="#panel-photos"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>Photos</a>
+              <a id="tab-files" href="#panel-files"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Files</a>
+              <a id="tab-sharing" href="#panel-sharing"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>Sharing</a>
+            </nav>
+            <div class="screens">
+              <figure id="panel-photos" class="screen" aria-labelledby="tab-photos"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/album.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/album.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/album.jpg" width="360" height="779" alt="The app’s Summer together album: the cover photo fills the arched header, with 20 items, 2 people can add, and the Photos, Albums, Files, Shared and Backup bar below." fetchpriority="high"></picture></div><figcaption>A shared album opens on its cover.</figcaption></figure>
+              <figure id="panel-files" class="screen" aria-labelledby="tab-files"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/files.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/files.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/files.jpg" width="360" height="779" alt="The app’s Files tab: Documents and All files, two pinned folders on top, then Folders." fetchpriority="low" decoding="async"></picture></div><figcaption>Files, with your most-used folders pinned.</figcaption></figure>
+              <figure id="panel-sharing" class="screen" aria-labelledby="tab-sharing"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/sharing.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/sharing.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/sharing.jpg" width="360" height="779" alt="The app’s share sheet for the Family favourites album: Jamie Morgan can manage, Sam Taylor can contribute, an email guest can view until a date with downloads off, and a quick link that expires." fetchpriority="low" decoding="async"></picture></div><figcaption>Who has access, their role, expiry and downloads.</figcaption></figure>
+            </div>
+          </div>
+        </section>
+        <section class="feature" id="own-cloud" aria-labelledby="own-cloud-title"><div class="wrap feature-grid">
+          <div class="feature-copy">
+            <p class="eyebrow">Bring your own storage</p>
+            <h2 id="own-cloud-title">Your own cloud.<br>No server to run.</h2>
+            <p class="lead">Keep originals in your Backblaze B2 account. We run the app.</p>
+            <ul class="points"><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7z"/><path d="m9 12 2 2 4-4"/></svg></span><span><strong>Full quality</strong>Originals stay exactly as you uploaded them. Smaller previews help you browse; they never replace them.</span></li><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span><span><strong>Your free 10 GB stays</strong>Connect B2 for more space. Your free 10 GB remains available alongside it.</span></li><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span><span><strong>Nothing to maintain</strong>No server to set up, update or maintain.</span></li></ul>
+            <div class="billing-note"><h3>How your storage is billed</h3><p>Connecting your own storage needs the My storage plan: <strong>US$30/year plus B2 charges</strong>. The US$30 is the app fee, billed yearly with tax included. Backblaze bills you directly for what you store and download, at its own rates.</p><div class="note-links"><a class="text-link" href="/pricing/#byo">Connect your storage <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a class="text-link" href="/pricing/#compare">Explore plans <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div></div>
+          </div>
+          <div class="feature-media"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/own-cloud.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/own-cloud.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/own-cloud.jpg" width="360" height="779" alt="The app’s Storage page: openBacky storage as the default location and a connected Backblaze B2 bucket named Family cloud." loading="lazy" decoding="async"></picture></div></div>
+        </div></section>
+        <section class="feature sharing" id="sharing" aria-labelledby="sharing-title"><div class="wrap sharing-card">
+          <div class="feature-grid flip">
+            <div class="feature-copy">
+              <p class="eyebrow">Fully featured sharing</p>
+              <h2 id="sharing-title">Share it your way.</h2>
+              <p class="lead">Albums, folders or files. Choose who can view, add or manage, and for how long.</p>
+              <ul class="share-grid">
+                <li><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 9M22 21a7 7 0 0 0-4-6.3"/></svg><strong>Household, email or link</strong><span>Invite people in your household, by email or with a link. Use several at once.</span></li>
+                <li><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg><strong>View, Contribute or Manage</strong><span>Give each person the access they need: look, add photos, or help run it.</span></li>
+                <li><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><strong>For as long as you like</strong><span>Until you remove someone, or until a date you choose.</span></li>
+                <li><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg><strong>Downloads, separately</strong><span>A separate switch decides whether people can download.</span></li>
+                <li><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg><strong>Added by</strong><span>Shared albums others can add to show who added each photo.</span></li>
+                <li><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><strong>Who can see it</strong><span>Check who can see any photo from its details.</span></li>
+              </ul>
+            </div>
+            <div class="feature-media"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/sharing.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/sharing.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/sharing.jpg" width="360" height="779" alt="The app’s share sheet for the Family favourites album: Jamie Morgan can manage, Sam Taylor can contribute, an email guest can view until a date with downloads off, and a quick link that expires." loading="lazy" decoding="async"></picture></div></div>
+          </div>
+        </div></section>
+        <section class="feature" id="photos" aria-labelledby="photos-title"><div class="wrap feature-grid">
+          <div class="feature-copy">
+            <p class="eyebrow">A home for your memories</p>
+            <h2 id="photos-title">Every memory. One home.</h2>
+            <p class="lead">Photos, videos and files, together in your private library. Albums the people you choose can see and add to.</p>
+            <ul class="points"><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><span><strong>Browse by month</strong>Scroll your library by month, search, open full originals and play videos.</span></li><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></span><span><strong>Favourites and Recently added</strong>Two chips away, right on Photos.</span></li><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M3 16V6a3 3 0 0 1 3-3h10"/><path d="m7 17 4-4 5 5"/></svg></span><span><strong>Albums without copies</strong>Collect photos in albums without duplicating originals.</span></li></ul>
+          </div>
+          <div class="feature-media pair"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/photos.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/photos.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/photos.jpg" width="360" height="779" alt="The app’s Photos tab: All Storage, Favourites and Recently added chips above photos grouped by month." loading="lazy" decoding="async"></picture></div><div class="phone"><picture><source type="image/avif" srcset="/assets/app/album.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/album.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/album.jpg" width="360" height="779" alt="The app’s Summer together album: the cover photo fills the arched header, with 20 items, 2 people can add, and the Photos, Albums, Files, Shared and Backup bar below." loading="lazy" decoding="async"></picture></div></div>
+        </div></section>
+        <section class="feature" id="files" aria-labelledby="files-title"><div class="wrap feature-grid flip">
+          <div class="feature-copy">
+            <p class="eyebrow">The useful things, too</p>
+            <h2 id="files-title">Your files. Close at hand.</h2>
+            <p class="lead">Folders for paperwork and plans. Pin the ones you open most.</p>
+            <ul class="points"><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></svg></span><span><strong>Pinned folders</strong>The folders you open most wait at the top of Files.</span></li><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 2 20 20M10.4 5H19a2 2 0 0 1 2 2v8.6M21 19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2"/><path d="m3 15 4-4 4 4"/></svg></span><span><strong>Keep out of Photos</strong>Keep scans and receipts out of your Photos timeline. Favourites, Search, Albums and Files still show them.</span></li><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v14H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></span><span><strong>Documents or All files</strong>Switch between your documents and every folder in one tap.</span></li></ul>
+          </div>
+          <div class="feature-media pair"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/files.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/files.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/files.jpg" width="360" height="779" alt="The app’s Files tab: Documents and All files, two pinned folders on top, then Folders." loading="lazy" decoding="async"></picture></div><div class="phone"><picture><source type="image/avif" srcset="/assets/app/folder-settings.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/folder-settings.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/folder-settings.jpg" width="360" height="779" alt="Folder settings in the app: Unpin, Share folder and a Keep out of Photos switch." loading="lazy" decoding="async"></picture></div></div>
+        </div></section>
+        <section class="feature" id="backup" aria-labelledby="backup-title"><div class="wrap feature-grid">
+          <div class="feature-copy">
+            <p class="eyebrow">Back up your phone</p>
+            <h2 id="backup-title">Your phone. Backed up.</h2>
+            <p class="lead">Automatic backup on Android. See each photo arrive safely.</p>
+            <ul class="points"><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5"/></svg></span><span><strong>Auto Backup</strong>Choose what to back up from your phone and where it goes.</span></li><li><span class="well"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></span><span><strong>Pause and resume</strong>Pause transfers when you need to and resume them later.</span></li></ul>
+            <a class="button play-link" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>Get the Android app</a>
+          </div>
+          <div class="feature-media"><div class="phone"><picture><source type="image/avif" srcset="/assets/app/backup.avif 720w" sizes="(min-width:1024px) 300px, 270px"><source type="image/webp" srcset="/assets/app/backup.webp 720w" sizes="(min-width:1024px) 300px, 270px"><img src="/assets/app/backup.jpg" width="360" height="779" alt="The app’s Device backup page on Android: 3 of 8 photos and videos on the way from the phone to openBacky storage." loading="lazy" decoding="async"></picture></div></div>
+        </div></section>
+        <section class="plans wrap" id="pricing" aria-labelledby="pricing-title">
+          <div class="plans-heading"><h2 id="pricing-title">Start free. Add room when you need it.</h2><p>Billed yearly · tax included</p></div>
+          <ul class="plan-list">
+            <li class="plan"><h3>Free</h3><p class="plan-price">$0 <span>forever</span></p><p class="plan-room">10 GB managed storage</p><p>10 GB free forever. No card needed.</p></li>
+            <li class="plan plan-own"><h3>My storage</h3><p class="plan-price">US$30<span>/year plus B2 charges</span></p><p class="plan-room">Your Backblaze B2</p><p>Your free 10 GB remains available alongside it.</p></li>
+            <li class="plan"><h3>Plus</h3><p class="plan-price">US$48<span>/year</span></p><p class="plan-room">100 GB managed storage</p><p>3 members.</p></li>
+            <li class="plan"><h3>Family</h3><p class="plan-price">US$99<span>/year</span></p><p class="plan-room">1 TB managed storage</p><p>8 members.</p></li>
+          </ul>
+          <a class="text-link" href="/pricing">Compare plans <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
+        </section>
+        <section class="open-source wrap" id="self-host" aria-labelledby="open-title">
+          <div><p class="eyebrow">Open source</p><h2 id="open-title">Yours to inspect. Yours to run.</h2><p>openBacky is open source under the MIT licence. Prefer your own server? Self-host with local disk, Backblaze B2, Amazon S3 or compatible storage.</p></div>
+          <div class="open-links"><a class="button" href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>View the source</a><a class="text-link" href="/docs/">Read the self-hosting guide <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+        </section>
+        <section class="current-questions wrap" id="questions" aria-labelledby="questions-title"><h2 id="questions-title">The little details.</h2><div>
+          <details><summary>Really free forever?</summary><p>Yes. Your 10 GB of managed storage is free forever, including after beta. No card needed. <a href="/pricing">See all plans.</a></p></details>
+          <details><summary>Full quality, even on Free?</summary><p>Yes. Uploaded originals are preserved as supplied. Smaller previews help you browse; they never replace your originals. There is no video-duration paywall. Storage and per-file limits still apply; hosted files can currently be up to 512 MiB.</p></details>
+          <details><summary>Do I need to run a server?</summary><p>No. We run the app. Your originals live in our managed storage, in your own Backblaze B2 account, or both.</p></details>
+          <details><summary>How is my own storage billed?</summary><p>Connecting Backblaze B2 needs the My storage plan: US$30/year plus B2 charges. Backblaze bills you directly for storage and transfer. Your free 10 GB remains available alongside it.</p></details>
+          <details><summary>Can I export my library?</summary><p>You can download individual originals. A single archive export of your entire library is not available yet.</p></details>
+          <details><summary>Can I self-host?</summary><p>Yes. openBacky is open source under the MIT licence. Self-host with local disk, B2, Amazon S3 or compatible storage. <a href="/docs/">Read the self-hosting guide.</a></p></details>
+        </div></section>
+      </main>
+      <footer class="site-footer wrap" id="footer">
+        <div class="footer-main">
+          <div class="footer-brand"><a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-64.png" srcset="/assets/whale-128.png 2x" alt="" width="42" height="42"><span class="brand-name" translate="no">open<span class="brand-accent">Backy</span></span></a><p>Your photos.<br>Your own cloud.</p><a class="footer-start" href="https://app.openbacky.com">Start free <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+          <nav class="footer-column" aria-label="Explore openBacky"><h2>Explore</h2><a href="/#own-cloud">Your storage</a><a href="/#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+          <nav class="footer-column" aria-label="openBacky ownership"><h2>Make it yours</h2><a href="/pricing/#self-host">Self-hosting</a><a href="/docs/">Self-hosting docs</a><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a href="/privacy">Privacy policy</a><a href="/terms/">Terms</a><a href="/refunds/">Refunds &amp; cancellation</a></nav>
+        </div>
+        <div class="footer-bottom"><span class="footer-copyright">&copy; 2026 openBacky</span><small class="footer-credits">App screens show openBacky with fictional sample data. Sample photos by <a href="https://unsplash.com/photos/SIOdjcYotms" target="_blank" rel="noreferrer">Natalya Zaritskaya</a> and <a href="https://unsplash.com/photos/ry_sD0P1ZL0" target="_blank" rel="noreferrer">Xavier Mouton Photographie</a> / Unsplash.</small></div>
+      </footer>
+    </div>
+    <script src="/main.js?v=harbour-2" defer></script>
+  </body>
+</html>

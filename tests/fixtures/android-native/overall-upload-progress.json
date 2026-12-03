@@ -1,0 +1,8 @@
+{
+  "batchId": "fixture-batch",
+  "counts": {"queued": 1, "active": 1, "complete": 1, "waiting": 0, "blocked": 0, "failed": 0},
+  "totalFiles": 3,
+  "confirmedBytes": 120,
+  "totalBytes": 300,
+  "groups": []
+}

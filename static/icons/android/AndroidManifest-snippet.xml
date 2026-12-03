@@ -1,0 +1,2 @@
+<!-- Merge into your existing application element -->
+<application android:icon="@mipmap/ic_launcher" />

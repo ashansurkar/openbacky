@@ -1,0 +1,370 @@
+/* Library card geometry and controls are owned here; list styles remain in app.css. */
+.library-workspace{--library-tile-radius:8px;--library-grid-gap:8px;--library-grid-min:180px}
+.library-view-panel:focus-visible{outline:2px solid var(--link);outline-offset:4px}
+.library-folder-context{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.library-folder-context .breadcrumb{flex:1;min-width:0}
+.shared-access-chip{display:inline-flex;align-items:center;min-height:32px;margin:0;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--muted);font-size:.75rem;font-weight:650}
+.library-workspace .media-grid,.library-workspace .file-list.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--library-grid-min),1fr));gap:var(--library-grid-gap);padding:0}
+.library-workspace .media-grid::after{display:none}
+.library-workspace .media-grid .media-card.square-card{height:auto;aspect-ratio:1;border-radius:2px}
+.library-workspace .media-grid .media-card.square-card>.favourite-button{right:44px!important}
+.library-workspace .file-panel{background:transparent!important;border:0!important;border-radius:0;box-shadow:none;container:library-files / inline-size}
+.library-workspace .panel-toolbar{display:none}
+.library-workspace .grid .file-row:not(.folder-row){display:block;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent!important}
+.library-workspace .grid .file-row:not(.folder-row)>.file-name{display:block;width:100%;padding:0}
+.library-workspace .grid .file-row:not(.folder-row) .file-icon{position:relative;display:grid;width:100%;height:auto;aspect-ratio:1;margin:0;overflow:hidden;border-radius:var(--library-tile-radius);background:var(--surface-raised)!important;color:var(--muted)!important}
+.library-workspace .grid .file-row:not(.folder-row) .file-icon.has-preview{background:var(--surface-sunken)!important}
+.library-workspace .grid .file-row:not(.folder-row) .file-name>span:last-child{display:block;padding:9px 3px 6px}
+.library-workspace .grid .file-name strong{font-size:.875rem;font-weight:550;line-height:1.5}
+.library-workspace .grid .file-name small{display:block;margin-top:3px;color:var(--muted);font-size:.75rem;font-weight:400;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-workspace .grid .file-date,.library-workspace .grid .file-size,.library-workspace .grid .selector-spacer{display:none}
+.library-workspace .grid .file-group-heading{grid-column:1/-1;padding:0}
+.library-workspace .grid .file-row>.item-selector{position:absolute;left:8px;top:8px;z-index:6;width:28px;height:28px;min-height:28px;padding:0;border-color:transparent!important;border-radius:8px;background:var(--media-chip)!important;color:var(--ink);box-shadow:none;opacity:0;pointer-events:none}
+.library-workspace .grid .file-row:hover>.item-selector,.library-workspace .grid .file-row:focus-within>.item-selector,.library-workspace .grid .file-row.selection-mode>.item-selector{opacity:1;pointer-events:auto}
+@media(min-width:721px){.library-workspace :is(.media-card,.grid .file-row)>.item-selector[aria-pressed="true"]{background:var(--accent)!important;color:var(--on-accent);border-color:var(--accent)!important}}
+.library-workspace .grid .row-selection-target{z-index:5}
+.library-workspace .grid .file-row.selected-row::after{display:none}
+
+.library-workspace .grid .file-row>.row-menu{position:absolute;right:8px;top:8px;z-index:7}
+.library-workspace .grid .file-row>.row-menu .icon-button{width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:8px;background:var(--media-chip)!important;color:var(--ink);box-shadow:none}
+.library-workspace .grid .file-row.menu-open{z-index:200;overflow:visible}
+.library-workspace .grid .file-row.menu-open>.row-menu{z-index:210}
+.library-workspace .grid .file-kind{position:absolute;left:9px;bottom:9px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--media-chip);color:var(--ink);opacity:1}
+.library-workspace .media-card .dropdown-panel,.library-workspace .grid .file-row.media-thumbnail .dropdown-panel{max-height:none}
+.library-workspace .media-group-heading{position:relative;display:flex;align-items:center;gap:10px;margin-bottom:10px}.library-workspace .media-group-heading h2{margin:0;font-size:.82rem;font-weight:700;letter-spacing:0}.library-workspace .media-group-heading span{color:var(--muted);font-size:max(10.5px,.74rem)}.library-workspace .media-group-heading .group-date-jump{min-height:24px;padding:0;border:0;background:transparent}
+.library-workspace .file-list .folder-row{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0;min-height:72px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.library-workspace .file-list .folder-row>.selector-spacer{display:none}
+.library-workspace .file-list .folder-row>.file-name{display:flex;flex-direction:row;width:auto;align-items:center;flex:1;min-width:0;gap:12px;padding:0;text-align:left}
+.library-workspace .file-list .folder-row .file-icon{position:relative;flex:none;width:44px;height:44px;aspect-ratio:1;border-radius:8px;overflow:hidden}
+.library-workspace .file-list .folder-row .folder-cover-icon{position:absolute;z-index:2;display:grid;place-items:center;background:var(--media-chip);color:var(--blue);left:3px;top:auto;bottom:3px;width:20px;height:20px;border-radius:5px}
+.library-workspace .file-list .folder-row .folder-cover-icon>svg{width:13px;height:13px}
+.library-workspace .file-list .folder-row .folder-caption{position:static;display:block;min-width:0;padding:0;background:none;color:var(--ink);text-shadow:none}
+.library-workspace .file-list .folder-row .folder-caption strong{display:block;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.875rem;line-height:1.5;color:var(--ink)}
+.library-workspace .file-list .folder-row .folder-summary{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:3px;color:var(--muted);font-size:.75rem;font-weight:400}
+.library-workspace .file-list .folder-row>.file-date,.library-workspace .file-list .folder-row>.file-size{display:none}
+.library-workspace .file-list .folder-row>.row-menu{position:relative;top:auto;right:auto;flex:none;align-self:center}
+.library-workspace .file-list .folder-row>.row-menu .icon-button{position:relative;width:44px;height:44px;min-height:44px;padding:0;border-radius:8px;background:var(--surface-raised)!important;color:var(--ink)}
+.library-workspace .empty{max-width:520px;margin:32px auto;padding:32px 16px}
+.library-workspace .empty>button{min-height:44px}
+.library-drop-hint{margin-top:24px;color:var(--muted);font-size:.75rem;text-align:center}
+@media(hover:none),(pointer:coarse){.library-drop-hint{display:none}.library-workspace .grid .file-row:not(.selection-mode)>.item-selector{opacity:0;pointer-events:none}.library-workspace .grid .file-kind{opacity:1}}
+@media(max-width:720px){
+  .library-workspace .file-list:not(.grid) :is(.file-row,.table-head){grid-template-columns:44px minmax(0,1fr) 62px 44px}
+  .library-workspace .file-list:not(.grid) .file-row>.item-selector{position:relative;width:44px;height:44px;min-height:44px;border:0!important;background:transparent!important;color:var(--ink)}
+  .library-workspace .file-list:not(.grid) .file-row>.item-selector::before{position:absolute;inset:9px;border:1px solid var(--muted);border-radius:8px;background:var(--surface);content:'';pointer-events:none}
+  .library-workspace .file-list:not(.grid) .file-row>.item-selector[aria-pressed="true"]::before{background:var(--accent);border-color:var(--accent)}
+  .library-workspace .file-list:not(.grid) .file-row>.item-selector>svg{position:relative;z-index:1}
+  .library-workspace .media-grid,.library-workspace .file-list.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .library-workspace .grid .file-kind{opacity:1}
+  .library-workspace .media-card>.favourite-button,.library-workspace .media-card>.item-selector,.library-workspace .media-card>.row-menu .icon-button,.library-workspace .grid .file-row>.item-selector,.library-workspace .file-row .row-menu .icon-button{width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;filter:none!important}
+  .library-workspace .media-grid .media-card.square-card>.favourite-button{top:0!important;right:44px!important}
+  .library-workspace .media-card>.row-menu{top:0;right:0}
+  .library-workspace .media-card>.item-selector,.library-workspace .grid .file-row>.item-selector{top:0;left:0}
+  .library-workspace .grid .file-row>.row-menu{top:0;right:0}
+  .library-workspace :is(.media-card>.favourite-button,.media-card>.item-selector,.media-card>.row-menu .icon-button,.grid .file-row>.item-selector,.grid .file-row>.row-menu .icon-button)::before{position:absolute;inset:8px;border-radius:8px;background:var(--media-chip);content:'';pointer-events:none}
+  .library-workspace :is(.media-card>.favourite-button,.media-card>.item-selector,.media-card>.row-menu .icon-button,.grid .file-row>.item-selector,.grid .file-row>.row-menu .icon-button)>svg{position:relative;z-index:1}
+  /* Move the artwork together inside adjacent 44px touch targets. */
+  .library-workspace .media-card>.favourite-button::before{transform:translateX(4px)}
+  .library-workspace .media-card>.row-menu .icon-button::before{transform:translateX(-4px)}
+  .library-workspace .media-card>.favourite-button>svg{transform:translateX(4px)}
+  .library-workspace .media-card>.row-menu .icon-button>svg{transform:translateX(-4px)}
+  .library-workspace :is(.media-card,.grid .file-row)>.item-selector[aria-pressed="true"]::before{background:var(--accent);border:1px solid var(--accent)}
+  .library-workspace .grid .file-row:not(.selection-mode)>.item-selector{opacity:0;pointer-events:none}
+  .library-workspace .grid .file-row.selection-mode>.item-selector{opacity:1;pointer-events:auto}
+
+  .library-workspace .grid .folder-row>.row-menu .icon-button::before{display:none}
+  .library-workspace .grid .folder-row>.row-menu .icon-button{background:var(--surface-raised)!important;color:var(--ink)}
+}
+
+.library-update-status{position:absolute;left:0;bottom:-24px;display:flex;align-items:center;gap:6px;min-height:18px;color:var(--muted);font-size:.75rem}
+.library-load-error{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}.library-load-error>div{min-width:0}.library-load-error strong{font-size:.875rem}.library-load-error p{margin-top:5px;color:inherit;font-size:.8125rem;overflow-wrap:anywhere}.library-load-error small{display:block;margin-top:6px;font-size:.75rem}.library-load-error>button{flex:none;min-height:44px;padding:10px 12px;border:1px solid currentColor;border-radius:8px}
+@media(max-width:720px){.library-load-error{align-items:flex-start;flex-wrap:wrap}}
+.library-workspace .library-header-controls{flex-wrap:wrap}
+
+.media-grid.album-style-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:0;margin-top:4px}
+@media(max-width:720px){.media-grid.album-style-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}}
+
+.library-workspace .media-group-heading .group-date-jump{width:44px;min-width:44px;height:44px;min-height:44px}.library-workspace .media-group+.media-group{margin-top:18px}
+
+:is(.library-workspace,.albums-workspace) .app-page-header{margin-bottom:16px}
+:is(.library-workspace,.albums-workspace) .app-page-title h1{font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-.6px}
+.albums-workspace:has(.album-cover-header) .app-page-title h1{font-size:18px;letter-spacing:-.3px}
+:is(.library-workspace,.albums-workspace) :is(.controls-panel,.modal){border-radius:16px}
+.library-workspace{--library-tile-radius:12px;--library-grid-gap:10px}
+.library-workspace .media-library{background:transparent!important;border:0}
+.library-workspace .media-group-heading,.library-workspace .file-group-heading{gap:7px;min-height:44px;padding:0;margin-bottom:9px}
+.library-workspace .media-group-heading h2,.library-workspace .file-group-heading{font-size:14px;font-weight:600}
+.library-workspace .media-group-heading>span,.library-workspace .file-group-heading>span{font-size:12px;color:var(--muted)}
+.library-workspace .media-group-heading .group-date-jump{background:transparent;border:0;color:var(--muted)}
+.library-workspace .shared-folder-shortcuts button{font-size:12px;min-height:44px;border-radius:10px;background:var(--surface)!important;border:1px solid var(--line)}
+.media-grid.album-style-grid{gap:0}
+.media-grid.album-style-grid .media-card.square-card{border-radius:0}
+/* Visible controls follow the card width; interactive targets stay 48px. */
+:is(.media-grid.album-style-grid,.albums-workspace .album-media) .media-card{container-type:inline-size;--card-control-face:clamp(22px,16cqi,32px);--card-control-icon:clamp(13px,9cqi,20px);--card-check-face:clamp(18px,12cqi,24px);--card-check-icon:clamp(12px,8cqi,16px);--card-badge-face:clamp(20px,14cqi,30px);--card-badge-icon:clamp(11px,8cqi,17px)}
+/* An open card menu must also clear the library reveal's stacking context. */
+.library-workspace .media-library:has(.media-group.menu-open){position:relative;z-index:100}
+/* Keep media actions inside the thumbnail so rows share Album spacing. */
+.media-grid.album-style-grid .media-card.square-card{overflow:visible}
+.media-grid.album-style-grid .media-preview{border-radius:0;overflow:hidden}
+.media-grid.album-style-grid .media-card>.row-menu{top:auto;bottom:0;right:0;width:48px;height:48px}
+.media-grid.album-style-grid .media-card>.row-menu .icon-button{position:relative;display:grid;grid-template-columns:var(--card-control-face);grid-template-rows:var(--card-control-face);justify-content:end;align-content:end;height:48px!important;min-height:48px!important;width:48px!important;padding:0 6px 6px 0!important;background:transparent!important}
+.media-grid.album-style-grid .media-card>.row-menu .icon-button::before{content:'';pointer-events:none;display:block;position:static;grid-area:1/1;inset:auto;width:100%;height:100%;border-radius:50%;background:var(--media-chip);transform:none}
+.media-grid.album-style-grid .media-card>.row-menu .icon-button>svg{position:static;grid-area:1/1;align-self:center;justify-self:center;width:var(--card-control-icon);height:var(--card-control-icon);z-index:1;transform:none}
+.media-grid.album-style-grid .media-card.selection-mode>.row-menu{display:none}
+.library-workspace .media-grid.album-style-grid .media-card>.favourite-button,.albums-workspace .album-media .media-card>.favourite-button{top:0!important;right:0!important;width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;background:transparent!important;border:0!important;border-radius:50%!important}
+.library-workspace .media-grid.album-style-grid .media-card>.favourite-button::before,.albums-workspace .album-media .media-card>.favourite-button::before{position:absolute;inset:auto;right:6px;top:6px;width:var(--card-control-face);height:var(--card-control-face);border-radius:50%;background:var(--media-chip);transform:none;content:'';pointer-events:none}
+.library-workspace .media-grid.album-style-grid .media-card>.favourite-button>svg,.albums-workspace .album-media .media-card>.favourite-button>svg{position:absolute;right:calc(6px + (var(--card-control-face) - var(--card-control-icon))/2);top:calc(6px + (var(--card-control-face) - var(--card-control-icon))/2);width:var(--card-control-icon);height:var(--card-control-icon);transform:none}
+:is(.library-workspace .media-grid,.device-library .media-grid,.albums-workspace .album-media) .media-card>.item-selector[aria-pressed]{top:0!important;left:0!important;width:48px;height:48px;min-width:48px!important;min-height:48px!important;border:0!important;border-radius:50%;background:transparent!important;box-shadow:none}
+:is(.library-workspace .media-grid,.device-library .media-grid,.albums-workspace .album-media) .media-card>.item-selector[aria-pressed]::before{position:absolute;inset:auto;left:6px;top:6px;width:var(--card-check-face);height:var(--card-check-face);box-sizing:border-box;border:2px solid #fff;border-radius:50%;background:var(--media-chip);transform:none;content:'';pointer-events:none}
+:is(.library-workspace .media-grid,.device-library .media-grid,.albums-workspace .album-media) .media-card>.item-selector[aria-pressed=true]::before{background:var(--link);border-color:var(--link)}
+:is(.library-workspace .media-grid,.device-library .media-grid,.albums-workspace .album-media) .media-card>.item-selector[aria-pressed]>svg{position:absolute;left:calc(6px + (var(--card-check-face) - var(--card-check-icon))/2);top:calc(6px + (var(--card-check-face) - var(--card-check-icon))/2);width:var(--card-check-icon);height:var(--card-check-icon);z-index:1;color:var(--on-accent)}
+:is(.media-grid.album-style-grid,.albums-workspace .album-media) .media-kind{width:var(--card-badge-face);height:var(--card-badge-face)}
+:is(.media-grid.album-style-grid,.albums-workspace .album-media) .media-kind>svg{width:var(--card-badge-icon);height:var(--card-badge-icon)}
+.library-workspace .file-list:not(.grid){border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:visible}
+.library-workspace .file-list:not(.grid) .file-group-heading{background:var(--canvas);padding:10px 8px;margin:0;border-radius:10px}
+.library-workspace .file-list:not(.grid) .file-row{min-height:76px;padding:10px 12px}
+.library-workspace .file-list:not(.grid) .file-name strong{font-size:1rem;font-weight:500;white-space:normal;overflow-wrap:anywhere}
+.library-workspace .file-list:not(.grid) .file-icon{width:42px;height:48px;border-radius:8px}
+.library-workspace .file-date,.library-workspace .file-size{font-size:.875rem;font-variant-numeric:tabular-nums}
+.library-workspace .file-list.grid .file-row:not(.folder-row){padding:10px!important;border:1px solid var(--line)!important;border-radius:12px;background:var(--surface)!important}
+.library-workspace .file-list.grid .file-row:not(.folder-row) .file-icon{border-radius:8px}
+.library-workspace .file-list.grid .file-row:not(.folder-row) .file-name strong{font-size:1rem;font-weight:500;padding:8px 0 0;white-space:normal;overflow-wrap:anywhere;display:block;line-height:1.4;min-height:4.2em}
+.library-workspace .file-list.grid .file-row:not(.folder-row) .file-name small{font-size:.875rem;white-space:normal;overflow-wrap:anywhere}
+.library-workspace .file-list.grid .file-row>.row-menu{top:10px;right:10px}
+.library-workspace .file-list.grid .file-row>.item-selector{top:10px;left:10px}
+.library-workspace .file-list .folder-row{border:1px solid var(--line)!important;border-radius:12px;background:var(--surface)!important;margin-bottom:10px;padding:12px}
+@media(max-width:720px){
+ .main-shell :is(.library-workspace,.albums-workspace).workspace{--workspace-gutter:18px;padding-left:var(--workspace-gutter);padding-right:var(--workspace-gutter)}
+ /* Let collections reach the screen edge while keeping toolbars comfortably inset. */
+ .library-workspace #library-view-panel,.albums-workspace .album-date-groups{margin-inline:-14px}
+ :is(.library-workspace,.albums-workspace) .app-page-header{margin-bottom:14px}
+ .media-grid.album-style-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+ .library-workspace .file-list.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7rem,calc(50% - 5px))),1fr));gap:10px}
+ .library-workspace .file-list:not(.grid) .file-row{padding:8px 4px;gap:4px;grid-template-columns:44px minmax(0,1fr) 48px 44px}
+ .library-workspace .file-list:not(.grid) .file-row>.item-selector{width:44px}
+ .library-workspace .file-list:not(.grid) .file-name{gap:8px}.library-workspace .file-list:not(.grid) .file-icon{width:34px;height:42px;flex-shrink:0}
+ .library-workspace .file-list:not(.grid) .file-name strong{font-size:1rem}
+ .library-workspace .file-list:not(.grid) .file-size{font-size:.875rem;overflow-wrap:anywhere}
+}
+@media(max-width:720px){.library-workspace .file-list:not(.grid) .table-head{display:none}}
+
+/* Everyday Library controls; advanced choices live in View options. */
+.library-workspace.workspace>.app-page-header{margin-bottom:12px}
+.library-workspace .library-browse-tools{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin:0 0 12px}
+.library-tabs{display:flex;align-items:stretch;gap:2px;width:100%;max-width:100%;margin:0;padding:4px;background:var(--surface);border:0;border-radius:var(--radius-pill);box-shadow:inset 0 0 0 1px var(--line)}
+.library-tabs button{position:relative;isolation:isolate;display:flex;flex:1 1 0;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;padding:8px 12px;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted);font-size:var(--type-small);font-weight:500;white-space:nowrap}
+.library-tabs button::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:transparent;pointer-events:none}
+.library-tabs button[aria-selected=true]{color:var(--accent);font-weight:600}.library-tabs button[aria-selected=true]::before{background:var(--selection)}
+.library-tabs button:hover::before{background:var(--surface-raised)}.library-tabs button[aria-selected=true]:hover::before{background:var(--selection)}
+.library-tabs button::after{display:none}.library-tabs button>svg{width:18px;height:18px}
+.library-workspace .library-collection-toolbar{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:0;min-width:0}
+.library-workspace .library-collection-toolbar .collection-action{min-height:48px;color:var(--muted)!important}
+.library-workspace .library-collection-toolbar .collection-action>svg{color:inherit}
+.library-workspace .library-collection-toolbar .collection-action:is([aria-pressed=true],[aria-expanded=true],.filtered){color:var(--accent)!important}
+.library-workspace .library-collection-toolbar>.collection-controls{display:contents}.library-workspace .library-collection-toolbar .active-filters{flex-basis:100%;order:2}
+@media(max-width:720px){.library-tabs button{padding:8px 2px;gap:4px;font-size:calc(var(--type-small) - .5px);font-stretch:94%}.library-workspace .library-collection-toolbar{justify-content:space-between}.library-select-loaded{order:1}.library-workspace .library-collection-toolbar .active-filters{order:2}}
+@media(min-width:960px){.library-workspace .library-browse-tools{flex-direction:row;flex-wrap:wrap;align-items:flex-start;column-gap:16px}.library-workspace .library-browse-tools .library-tabs{flex:0 1 396px}.library-workspace .library-collection-toolbar{flex:1 1 max-content;justify-content:flex-end;min-height:56px}}
+
+/* File selectors keep a compact rounded face inside a full keyboard/pointer target. */
+.library-workspace .file-list .file-row>.item-selector[aria-pressed]{position:relative;width:44px;height:44px;min-width:44px;min-height:44px;border:0!important;border-radius:var(--radius-field);background:transparent!important;color:var(--on-accent)!important;isolation:isolate}
+.library-workspace .file-list .file-row>.item-selector[aria-pressed]::before,.library-workspace .file-list .file-row>.item-selector[aria-pressed]::after{content:'';position:absolute;inset:10px;z-index:-2;border:0;border-radius:7px;background:var(--control)}
+.library-workspace .file-list .file-row>.item-selector[aria-pressed]::after{inset:12px;z-index:-1;border-radius:5px;background:var(--surface)}
+.library-workspace .file-list .file-row>.item-selector[aria-pressed][aria-pressed=true]::before,.library-workspace .file-list .file-row>.item-selector[aria-pressed][aria-pressed=true]::after{background:var(--accent)}
+.library-workspace .file-list .file-row>.item-selector[aria-pressed]>svg{position:relative;z-index:1}
+.library-workspace .grid .file-row:not(.folder-row)>.item-selector[aria-pressed]{position:absolute;top:2px;left:2px}
+.library-workspace .grid .file-row:not(.selection-mode):focus-within>.item-selector[aria-pressed]{opacity:1;pointer-events:auto}
+.library-workspace .grid .file-row:not(.folder-row)>.row-menu{top:2px;right:2px}
+.library-workspace .grid .file-row:not(.folder-row)>.row-menu .icon-button{position:relative;width:44px;height:44px;min-height:44px;border:0;background:transparent!important;isolation:isolate}
+.library-workspace .grid .file-row:not(.folder-row)>.row-menu .icon-button::before{content:'';position:absolute;inset:8px;z-index:-1;border-radius:8px;background:var(--media-chip)}
+.library-workspace .file-list:not(.grid) :is(.file-row,.table-head){grid-template-columns:44px minmax(0,1fr) minmax(110px,10rem) minmax(80px,6rem) 44px}
+.library-workspace .file-list .folder-row .folder-caption strong{font-size:1rem;white-space:normal;overflow-wrap:anywhere}
+.library-workspace .file-list .folder-row .folder-summary{font-size:.875rem}
+.library-workspace .file-list .folder-row>.row-menu{position:relative;top:auto;right:auto}
+.library-workspace .file-compact-meta{display:none}
+@media(max-width:720px){
+ .library-workspace .grid .file-row:not(.folder-row)>.row-menu .icon-button{width:48px!important;height:48px!important;min-height:48px!important}
+ .library-workspace .app-page-header .app-page-title{flex:0 0 auto;min-width:0}
+ .library-workspace .app-page-header .library-header-controls{flex:1;min-width:0;margin-left:0}
+}
+
+/* Skip offscreen file contents without removing searchable, selectable entries. */
+@supports(content-visibility:auto){
+ .library-workspace .file-list .file-row{content-visibility:auto;contain-intrinsic-block-size:auto 6rem}
+ .library-workspace .file-list.grid .file-row:not(.folder-row){contain-intrinsic-block-size:auto 19rem}
+ .library-workspace .file-list .file-row.menu-open{content-visibility:visible}
+}
+
+.file-section,.file-section-items{display:contents}
+@media(forced-colors:active){
+ .library-workspace .file-list .file-row>.item-selector[aria-pressed]{border:1px solid ButtonText!important;background:Canvas!important;color:CanvasText!important}
+ .library-workspace .file-list .file-row>.item-selector[aria-pressed]::before,.library-workspace .file-list .file-row>.item-selector[aria-pressed]::after{display:none}
+ .library-workspace .file-list .file-row>.item-selector[aria-pressed=true]{background:Highlight!important;color:HighlightText!important}
+}
+
+/* Bound names without discarding their extension or accessible full name. */
+.library-workspace .file-list .file-name strong{min-width:0;line-height:1.4}
+.library-workspace .file-name-text{display:flex;align-items:flex-end;min-width:0;max-width:100%}
+.library-workspace .file-stem{flex:0 1 auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.library-workspace .file-extension{flex:none;max-width:6ch;white-space:normal;overflow-wrap:anywhere}
+/* A name reads as one run of text in the grid and in rows: a wrapped stem leaves no gap, and the extension stays on its last word's line. */
+.library-workspace .file-list .file-name-text{display:block;overflow-wrap:anywhere}
+.library-workspace .file-list .file-stem{display:inline}
+.library-workspace .file-list .file-extension{display:inline;max-width:none;white-space:nowrap}
+@container library-files (max-width:42rem){
+ .library-workspace .file-list:not(.grid) .table-head{display:none}
+ .library-workspace .file-list:not(.grid) .file-row:not(.folder-row){grid-template-columns:48px minmax(0,1fr) 48px;gap:8px}
+ .library-workspace .file-list:not(.grid) .file-row>.file-date,.library-workspace .file-list:not(.grid) .file-row>.file-size{display:none}
+ .library-workspace .file-list:not(.grid) .file-compact-meta{display:block;margin-top:4px;color:var(--muted);font-size:.875rem;font-weight:400;white-space:normal;overflow-wrap:anywhere}
+ .library-workspace .file-list:not(.grid) .file-row>.item-selector[aria-pressed]{grid-column:1}
+ .library-workspace .file-list:not(.grid) .file-row>.file-name{grid-column:2}
+ .library-workspace .file-list:not(.grid) .file-row>.row-menu{grid-column:3}
+}
+@container library-files (max-width:17rem){
+ .library-workspace .file-list:not(.grid) .file-row:not(.folder-row)>.file-name>.file-icon{display:none}
+ .library-workspace .file-list:not(.grid) .file-name-text{display:block}
+ .library-workspace .file-list:not(.grid) .file-extension{display:block;max-width:none;white-space:nowrap}
+}
+
+@media(max-width:720px){.library-workspace .compact-modified{display:none}}
+
+/* Phase 3 Photos. Selecting swaps the bottom bar for the selection bar (SelectionActionBar). */
+.shell-bar-dock{transition:transform var(--spring-space-duration,.5s) var(--spring-space,ease-out),opacity var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}
+.shell-bar-dock.selection-hidden{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
+.library-workspace:has(.selection-bar) .library-view-panel{padding-bottom:var(--selection-bar-space,calc(150px + var(--safe-bottom)))}
+/* Touch: a row or folder tile's "…" is a 48px target (DESIGN.md); its drawn chip keeps its size. */
+@media(pointer:coarse){.library-workspace .file-row .row-menu .icon-button{width:48px!important;height:48px!important;min-height:48px!important}.library-workspace .file-list:not(.grid) .folder-row>.row-menu .icon-button{border-radius:10px}}
+@media(prefers-reduced-motion:reduce){.shell-bar-dock{transition:opacity var(--spring-fade-fast-duration,.15s) linear}.shell-bar-dock.selection-hidden{transform:none}}
+
+/* Photos toolbar: storage, then one row of Favourites, Recently added and the applied filters, then the
+   count, Select and View options. CollectionControls is unwrapped (display:contents above) so its row, actions and trigger are toolbar items. */
+.library-workspace .library-collection-toolbar.photos-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.photos-chips{display:flex;flex:none;align-items:center;gap:8px}
+.library-workspace .photos-toolbar .library-count{margin-left:auto}
+.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .photos-chips>.collection-action.library-favourites{flex:none;width:auto;min-height:44px;padding:0 14px 0 12px;gap:6px;border:0!important;border-radius:var(--radius-pill);background:var(--surface)!important;box-shadow:0 0 0 1px var(--line);color:var(--muted);font-size:.875rem!important;font-weight:650}
+.library-workspace .photos-toolbar .photos-chips>.collection-action::before{display:none}
+.library-workspace .photos-toolbar .photos-chips>.collection-action[aria-pressed=true]{background:var(--tint)!important;box-shadow:0 0 0 1.5px var(--accent);color:var(--accent)!important}
+/* Every chip reads the same: ink label and muted icon, accent once chosen (storage keeps its ring, no border). */
+.library-workspace .library-collection-toolbar.photos-toolbar .photos-chips>.collection-action:not([aria-pressed=true]){color:var(--ink)!important}
+.library-workspace .library-collection-toolbar.photos-toolbar :is(.photos-chips>.collection-action:not([aria-pressed=true]),.storage-toggle:not([aria-expanded=true]))>svg{color:var(--muted)}
+.library-workspace .library-collection-toolbar.photos-toolbar .photos-chips>.collection-action[aria-pressed=true]>svg{color:var(--accent)}
+.photos-chips>.library-favourites[aria-pressed=true]>svg{fill:var(--signal);stroke:var(--on-signal);paint-order:stroke}
+.library-workspace .photos-toolbar>.storage-picker{flex:none!important;min-width:max-content}
+.library-workspace .library-collection-toolbar.photos-toolbar>.storage-picker .storage-toggle{max-width:220px;min-height:44px;border:0!important;box-shadow:0 0 0 1px var(--line);font-weight:650}
+/* Chips keep full targets: 44px, 48px on touch screens (DESIGN.md). */
+@media(pointer:coarse){.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar>.storage-picker .storage-toggle{min-height:48px}}
+/* A chosen chip settles with a small spring; colour only fades. */
+@media(prefers-reduced-motion:no-preference){
+  .library-workspace .photos-toolbar .photos-chips>.collection-action{transition:background-color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease),color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}
+  .library-workspace .photos-toolbar .photos-chips>.collection-action:active{transform:scale(.95)}
+  .library-workspace .photos-toolbar .photos-chips>.collection-action[aria-pressed=true]{animation:chip-settle var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
+}
+@keyframes chip-settle{from{transform:scale(.92)}}
+@media(max-width:1023px){.library-workspace .photos-toolbar .library-count{display:inline}}
+/* Tablets and desktops: one row. Applied filters that don't fit wrap inside the chip row, so storage, the
+   count, Select and View options stay on the first line. */
+@media(min-width:721px){
+  .library-workspace .library-collection-toolbar.photos-toolbar{align-items:flex-start}
+  /* Chips sit in the 48px box of Select and View options (44px chips get 2px either side), so the first line's centres agree. */
+  .library-workspace .photos-toolbar>.storage-picker{padding-block:calc((48px - var(--hit)) / 2)}
+  .library-workspace .library-collection-toolbar.photos-toolbar .chip-row{flex:1 1 0%;min-width:min-content;padding-block:calc((48px - var(--hit)) / 2)}
+  .library-workspace .photos-toolbar .library-count{margin-block:10px}
+}
+/* Phones: storage, Select and View options on the first row; the chip row below scrolls sideways and fades at
+   the edge. Select and View options are neutral circles until they are on. The count moves to the View options summary. */
+@media(max-width:720px){
+  .library-workspace .library-collection-toolbar.photos-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 0}
+  .library-workspace .photos-toolbar>.storage-picker{grid-area:1/1;justify-self:start;min-width:0;max-width:100%}
+  .library-workspace .photos-toolbar .library-select{grid-area:1/2}
+  .library-workspace .photos-toolbar .controls-trigger{grid-area:1/3}
+  .library-workspace .photos-toolbar :is(.chip-row,.active-filters){grid-area:2/1/3/-1}
+  .library-workspace .photos-toolbar .library-count{display:none}
+  /* The row scrolls, which would clip the chips' touch reach above and below; its block padding holds the reach
+     and the matching negative margin keeps the drawn rows 8px apart. The end padding outlasts the fade. */
+  .library-workspace .library-collection-toolbar.photos-toolbar .chip-row{flex-wrap:nowrap;margin:calc((var(--chip-h) - var(--hit)) / 2) -16px;padding:calc((var(--hit) - var(--chip-h)) / 2) 40px calc((var(--hit) - var(--chip-h)) / 2) 16px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+  .photos-toolbar .chip-row::-webkit-scrollbar{display:none}
+  /* Without a storage chip the chip row takes the first row beside Select and View options. */
+  .library-workspace .photos-toolbar:not(:has(>.storage-picker)) .chip-row{grid-area:1/1;margin-right:0}
+  .library-workspace .library-collection-toolbar.photos-toolbar :is(.library-select,.controls-trigger){width:var(--hit);min-width:var(--hit);color:var(--ink)!important}
+  /* The trigger's circle hangs on its own class: its closing copy (sheet-origin.ts) sits outside the toolbar. */
+  :is(.library-workspace .library-collection-toolbar.photos-toolbar .library-select,.collection-action.controls-trigger.photos-trigger)::before{inset:calc((var(--hit) - var(--icon-btn)) / 2);border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+  .library-workspace .library-collection-toolbar.photos-toolbar :is(.library-select,.controls-trigger):is([aria-pressed=true],[aria-expanded=true],.filtered){color:var(--accent)!important}
+  :is(.library-workspace .library-collection-toolbar.photos-toolbar .library-select,.collection-action.controls-trigger.photos-trigger):is([aria-pressed=true],[aria-expanded=true],.filtered)::before{background:var(--selection);box-shadow:0 0 0 1.5px var(--accent)}
+  .library-workspace .photos-toolbar .controls-trigger .filter-count{position:absolute;top:calc((var(--hit) - var(--icon-btn)) / 2 - 4px);right:0;min-width:17px;height:17px;padding:0 4px;border-radius:var(--radius-pill);background:var(--signal);color:var(--on-signal);font-size:10.5px;font-weight:700;box-shadow:0 0 0 2px var(--canvas)}
+  .library-workspace .photos-toolbar .applied-filters{flex:none}
+  .library-workspace .photos-toolbar .active-filter{flex:none;max-width:240px;gap:6px;padding:0 10px 0 12px!important;border:0;border-radius:var(--radius-pill);background:var(--selection);font-weight:650;white-space:nowrap}
+}
+
+/* Phase 5 Files: Documents and All files on the harbour look. Folders are rounded cards with
+   an icon well (grid) or rows in one rounded list; media files follow the thumbnail rule
+   (star top right, video length bottom right, owner bottom left, on small dark discs). */
+.library-folder-context{display:block;margin-bottom:8px}
+.library-folder-context .shared-context{margin:0 0 14px;padding:10px 14px;border:0;border-radius:16px;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.library-workspace .storage-tag{display:inline-flex;align-items:center;padding:1px 8px;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.75rem;font-weight:650;white-space:nowrap}
+.library-workspace .files-view .file-list:not(.grid){padding:4px 12px;border:0;border-radius:24px;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.library-workspace .files-view .file-list:not(.grid) .file-row{min-height:66px;border-bottom:1px solid var(--line)}
+.library-workspace .files-view .file-list:not(.grid) .file-row:last-child{border-bottom:0}
+.library-workspace .files-view .file-list:not(.grid) .file-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:var(--tint);color:var(--accent);overflow:hidden}
+.library-workspace .files-view .file-list:not(.grid) .file-icon.has-preview{background:var(--bg)}
+.library-workspace .files-view .file-list:not(.grid) .folder-row{margin:0;padding:8px 4px;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0;background:transparent!important}
+.library-workspace .files-view .file-list:not(.grid) .folder-row .file-icon{border-radius:14px 18px 14px 14px}
+.library-workspace .files-view .file-list:not(.grid) .file-group-heading{background:transparent;padding:12px 4px 4px}
+/* Grid: folders become cards beside each other instead of full-width bars. */
+.library-workspace .files-view .file-list.grid .folder-row{grid-column:auto;position:relative;flex-direction:column;align-items:stretch;gap:0;min-height:118px;margin:0;padding:14px!important;border:0!important;border-radius:24px;background:var(--surface)!important;box-shadow:0 0 0 1px var(--line)}
+.library-workspace .files-view .file-list.grid .folder-row>.file-name{flex-direction:column;align-items:flex-start;gap:12px;padding-right:36px}
+.library-workspace .files-view .file-list.grid .folder-row .file-icon{display:grid;place-items:center;width:44px;height:40px;border-radius:14px 18px 14px 14px;background:var(--tint);color:var(--accent)}
+.library-workspace .files-view .file-list.grid .folder-row .file-icon>svg{width:22px;height:22px}
+.library-workspace .files-view .file-list.grid .folder-row .folder-caption strong{font-weight:650;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.library-workspace .files-view .file-list.grid .folder-row .folder-summary{font-size:.8125rem;align-items:center}
+.library-workspace .files-view .file-list.grid .folder-row>.row-menu{position:absolute;top:8px;right:6px}
+.library-workspace .files-view .file-list.grid .folder-row>.row-menu .icon-button{width:44px;height:44px;min-height:44px;border-radius:50%;background:transparent!important;color:var(--muted)}
+.library-workspace .files-view .file-list .folder-row .folder-cover-icon{display:none}
+/* Files cards: plain surface, tile radius on the picture. */
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row){padding:8px!important;border:0!important;border-radius:20px;box-shadow:0 0 0 1px var(--line)}
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row) .file-icon{border-radius:var(--radius-tile,6px)}
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row) .file-icon:not(.has-preview){background:var(--tint)!important;color:var(--accent)}
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row) .file-name strong{font-weight:600}
+.library-workspace .files-view :is(.file-owner,.file-star,.file-kind){position:absolute;z-index:4;display:flex;align-items:center;gap:3px;pointer-events:none}
+.library-workspace .files-view .file-owner{left:6px;bottom:6px}
+.library-workspace .files-view .file-owner .owner-avatar{width:24px;height:24px;border-radius:8px;box-shadow:0 0 0 2px #fff}
+.library-workspace .files-view .folder-row .file-owner{left:auto;right:-6px;bottom:-6px}
+.library-workspace .files-view .file-list:not(.grid) .file-icon{position:relative;overflow:visible}
+.library-workspace .files-view .file-list:not(.grid) .file-icon>:is(.thumbnail,img){border-radius:12px;overflow:hidden}
+.library-workspace .files-view .file-star{top:6px;right:6px;justify-content:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--ink) 45%,transparent);backdrop-filter:blur(6px);color:#fff}
+.library-workspace .files-view .file-star svg{fill:var(--signal);stroke:var(--on-signal);paint-order:stroke}
+.library-workspace .grid .file-kind,.library-workspace .files-view .file-list.grid .file-kind{left:auto;right:6px;bottom:6px;width:auto;min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--ink) 45%,transparent);backdrop-filter:blur(6px);color:#fff;font-size:.75rem;font-weight:650;font-variant-numeric:tabular-nums}
+.library-workspace .files-view .file-list.grid .file-kind:not(.timed){padding:0;justify-content:center}
+@media(max-width:720px){
+  /* The view panel keeps 20px on the right for the scroll rail, so the right inset is smaller. */
+  .library-workspace .files-view .file-list:not(.grid){margin-inline:14px 6px;padding:2px 8px}
+  .library-workspace .files-view .file-list.grid{padding-inline:14px 6px}
+  .library-workspace .files-view .file-list.grid .folder-row{min-height:108px;padding:12px!important}
+  .library-workspace .files-view .file-list.grid .folder-row>.row-menu{top:4px;right:2px}
+  .library-workspace .library-view-panel .pinned-folders{margin-inline:14px 6px}
+  .library-workspace .files-view .empty{margin-inline:14px 6px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .library-workspace .files-view .file-list.grid .folder-row{transition:transform var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
+  .library-workspace .files-view .file-list.grid .folder-row:active{transform:scale(.98)}
+}
+/* The thumbnail's corners hold its marks, so a file card's More actions sits by its name. */
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row)>.row-menu{top:auto!important;bottom:4px;right:2px}
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row)>.row-menu .icon-button::before{display:none}
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row)>.row-menu .icon-button{color:var(--muted)}
+.library-workspace .files-view .file-list.grid .file-row:not(.folder-row) .file-name>span:last-child{padding-right:40px}
+
+/* Wider grids (Phase 9): tiles grow a little with the window so a 1920px screen shows larger
+   photos rather than more and more small ones. Rows still follow the thumbnail rule. */
+@media(width > 720px){.library-workspace,.albums-workspace{--library-grid-min:150px}.media-grid.album-style-grid{grid-template-columns:repeat(auto-fill,minmax(var(--library-grid-min,160px),1fr))}}
+@media(width >= 1024px){.library-workspace,.albums-workspace{--library-grid-min:160px}}
+@media(width >= 1280px){.library-workspace,.albums-workspace{--library-grid-min:172px}}
+@media(width >= 1440px){.library-workspace,.albums-workspace{--library-grid-min:180px}}
+@media(width >= 1920px){.library-workspace,.albums-workspace{--library-grid-min:208px}}
+/* Photos on the Android app: the phone access card, the Not backed up card and short notes. */
+.phone-card{position:relative;display:flex;align-items:flex-start;gap:12px;margin:0 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);color:var(--ink)}
+.phone-card>div{display:grid;justify-items:start;gap:6px;min-width:0}.phone-card h2{font-size:.9375rem;font-weight:650;line-height:1.3}.phone-card p{font-size:.8125rem;line-height:1.45}
+.phone-card .primary,.phone-card .secondary{margin-top:4px;min-height:var(--hit,44px)}
+.phone-card-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--tint);color:var(--accent)}
+.phone-card-icon.signal{position:relative}.phone-card-icon.signal::after{content:'';position:absolute;top:1px;right:1px;width:9px;height:9px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--surface)}
+.phone-card-actions{display:flex;flex-wrap:wrap;gap:8px}
+.phone-card-close{position:absolute;top:6px;right:6px}.phone-card:has(.phone-card-close)>div{padding-right:36px}
+.phone-note{margin:0 0 12px;padding:10px 14px;border-radius:var(--radius-field);background:var(--tint);color:var(--ink);font-size:.8125rem;line-height:1.45}.phone-note .text-button{color:var(--accent);font-weight:600;text-decoration:underline;min-height:0}

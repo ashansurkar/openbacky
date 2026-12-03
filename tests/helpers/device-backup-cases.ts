@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import type {Database} from 'bun:sqlite';
+
+type Reply={status:number;value:any};
+/** Runs the same policy and organization checks through both runtime routes. */
+export async function deviceBackupCases(db:Database,owner:string,other:string,post:(path:string,body:any)=>Promise<Reply>){
+  const root=crypto.randomUUID(),foreignRoot=crypto.randomUUID();
+  let pageKey=-100;
+  const folder=(id:string,user:string,parent:string|null,name:string)=>db.query("INSERT INTO entries(id,owner,parent,name,kind,size,created,modified,page_key) VALUES(?,?,?,?,'folder',0,1,1,?)").run(id,user,parent,name,pageKey--);
+  folder(root,owner,null,'Test phone');folder(foreignRoot,other,null,'Other phone');
+  const body={destination:{connectorId:null,parentId:root},sourceKey:'external_primary:DCIM/Camera',volume:'external_primary',path:'DCIM/Camera',preserveFolders:true,createAlbums:true};
+  const first=await post('/device-sync/target',body);assert.equal(first.status,200,JSON.stringify(first.value));
+  const target=first.value;assert.ok(target.albumId);assert.notEqual(target.destination.parentId,root);
+  assert.deepEqual((await post('/device-sync/target',body)).value,target);
+  const camera:any=db.query('SELECT * FROM entries WHERE id=?').get(target.destination.parentId);
+  const dcim:any=db.query('SELECT * FROM entries WHERE id=?').get(camera.parent);
+  assert.equal(camera.name,'Camera');assert.equal(dcim.name,'DCIM');assert.equal(dcim.parent,root);
+  const parentTarget=await post('/device-sync/target',{...body,sourceKey:'external_primary:DCIM',path:'DCIM'});
+  assert.equal(parentTarget.value.destination.parentId,dcim.id,'a folder is reused as both a leaf and ancestor');
+  const sd=await post('/device-sync/target',{...body,sourceKey:'sdcard:DCIM/Camera',volume:'sdcard'});
+  assert.equal(sd.status,200);assert.notEqual(sd.value.destination.parentId,camera.id);assert.notEqual(sd.value.albumId,target.albumId);
+  const colliding=crypto.randomUUID();folder(colliding,owner,root,'Pictures');
+  const collision=await post('/device-sync/target',{...body,sourceKey:'external_primary:Pictures/Screenshots',path:'Pictures/Screenshots'});
+  const collisionLeaf:any=db.query('SELECT parent FROM entries WHERE id=?').get(collision.value.destination.parentId);
+  assert.notEqual(collisionLeaf.parent,colliding,'unrelated named folder is never adopted');
+  assert.equal((await post('/device-sync/target',{...body,destination:{}})).status,400);
+  const filesBefore:any=db.query("SELECT COUNT(*) n FROM entries WHERE kind='file'").get();
+  const entryId=crypto.randomUUID();
+  db.query("INSERT INTO entries(id,owner,parent,name,kind,size,mime,created,modified,page_key) VALUES(?,?,?,'photo.jpg','file',4,'image/jpeg',1,1,?)").run(entryId,owner,camera.id,pageKey--);
+  for(let i=0;i<2;i++)assert.equal((await post('/device-sync/album-item',{...body,entryId})).status,200);
+  assert.equal((db.query('SELECT COUNT(*) n FROM album_items WHERE album_id=?').get(target.albumId) as any).n,1);
+  assert.equal((db.query("SELECT COUNT(*) n FROM entries WHERE kind='file'").get() as any).n,filesBefore.n+1,'album membership never copies bytes');
+  assert.equal((await post('/device-sync/album-item',{...body,entryId:crypto.randomUUID()})).status,409,'unconfirmed entry rejected');
+  const flat=await post('/device-sync/target',{...body,preserveFolders:false,createAlbums:false});assert.deepEqual(flat.value,{destination:body.destination,albumId:null});
+  const managed=await post('/device-sync/target',{...body,preserveFolders:false,createAlbums:false,destination:{connectorId:null,parentId:null}});assert.deepEqual(managed.value.destination,{connectorId:null,parentId:null});
+  const denied=await post('/device-sync/target',{...body,destination:{connectorId:null,parentId:foreignRoot}});assert.equal(denied.status,409);
+  for(const path of ['../Camera','DCIM/../Camera','DCIM//Camera'])assert.equal((await post('/device-sync/target',{...body,path})).status,400,path);
+  assert.equal((await post('/device-sync/target',{...body,destination:{parentId:'../../etc',connectorId:null}})).status,409);
+  const otherEntry=crypto.randomUUID();
+  db.query("INSERT INTO entries(id,owner,parent,name,kind,size,mime,created,modified,page_key) VALUES(?,?,?,'other.jpg','file',4,'image/jpeg',1,1,?)").run(otherEntry,other,foreignRoot,pageKey--);
+  assert.equal((await post('/device-sync/album-item',{...body,entryId:otherEntry})).status,409);
+  db.query("UPDATE entries SET name='My camera' WHERE id=?").run(camera.id);
+  assert.equal((await post('/device-sync/target',body)).value.destination.parentId,camera.id);
+  assert.equal((db.query('SELECT name FROM entries WHERE id=?').get(camera.id) as any).name,'My camera');
+  db.query('UPDATE albums SET archived=1 WHERE id=?').run(target.albumId);
+  assert.equal((await post('/device-sync/album-item',{...body,entryId})).status,409);
+  db.query('UPDATE albums SET archived=0 WHERE id=?').run(target.albumId);
+  db.query('UPDATE entries SET deleted_at=1 WHERE id=?').run(dcim.id);
+  assert.equal((await post('/device-sync/target',body)).status,409,'deleted generated ancestor blocks');
+  db.query('UPDATE entries SET deleted_at=NULL WHERE id=?').run(dcim.id);
+  db.query('UPDATE entries SET deleted_at=1 WHERE id=?').run(root);
+  assert.equal((await post('/device-sync/target',body)).status,409,'deleted chosen root blocks');
+}

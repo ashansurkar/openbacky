@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2f6f5">
+    <meta name="description" content="Run your own openBacky for your household on a home server, a NAS or a small cloud server. Free and open source under the MIT licence.">
+    <link rel="canonical" href="https://openbacky.com/docs/">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="openBacky">
+    <meta property="og:url" content="https://openbacky.com/docs/">
+    <meta property="og:title" content="Self-host openBacky — openBacky self-hosting">
+    <meta property="og:description" content="Run your own openBacky for your household on a home server, a NAS or a small cloud server. Free and open source under the MIT licence.">
+    <meta property="og:image" content="https://openbacky.com/assets/og-image.png">
+    <meta name="twitter:card" content="summary">
+    <link rel="icon" href="/assets/favicon.ico?v=harbour" sizes="any">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=harbour-3">
+    <title>Self-host openBacky — openBacky self-hosting</title>
+    <link rel="stylesheet" href="/analytics.css">
+    <script type="module" src="/analytics.js"></script>
+  </head>
+  <body>
+    <div class="marketing legal-page docs-page">
+      <a class="skip" href="#docs">Skip to the guide</a>
+      <header class="site-nav wrap legal-nav">
+        <a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-64.png" srcset="/assets/whale-128.png 2x" alt="" width="54" height="54"><span class="brand-name" translate="no">open<span class="brand-accent">Backy</span></span> <span class="beta-badge">Beta</span></a>
+        <nav aria-label="Main navigation"><a href="/#own-cloud">Get started</a><a href="/docs/" aria-current="page">Self-host</a><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">GitHub <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+        <div class="nav-actions"><a class="nav-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><span>Get the Android app</span></a><a class="nav-app" href="https://app.openbacky.com">Try openBacky <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+      </header>
+
+      <main id="docs">
+        <section class="legal-hero wrap" aria-labelledby="doc-title">
+          <div>
+            <h1 id="doc-title">Self-host openBacky</h1>
+            <p class="legal-intro">Run your own openBacky for your household on a home server, a NAS or a small cloud server. Free and open source under the MIT licence.</p>
+          </div>
+          <dl class="legal-meta">
+            <div><dt>Release</dt><dd>0.3.0-rc.1 (beta)</dd></div>
+            <div><dt>Updated</dt><dd>2 December 2026</dd></div>
+            <div><dt>Source</dt><dd><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">GitHub</a></dd></div>
+          </dl>
+        </section>
+
+        <div class="legal-layout docs-layout wrap">
+          <article class="legal-copy docs-copy">
+<p>openBacky is a personal file and photo manager. The self-hosted edition is the same app you can use at
+app.openbacky.com, packaged as one Docker container that you run on your own hardware. Your files, your
+database and your accounts stay on your server.</p>
+<h2 id="what-you-get">What you get</h2>
+<ul>
+<li>A web app you can install on phones and computers, with Photos, Files, albums and sharing.</li>
+<li>Private spaces for the people in your household, managed by you as the administrator.</li>
+<li>Resumable uploads of large files, previews for photos, camera RAW, videos and PDFs, and Trash.</li>
+<li>Share links with optional passwords, expiry and instant revocation.</li>
+<li>Storage on the server's own disk. Backblaze B2, Amazon S3 and other S3-compatible storage can be
+connected as well; those connections are still experimental in this release.</li>
+</ul>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li>A 64-bit Linux, macOS or Windows machine with <strong>Docker</strong> and <strong>Docker Compose v2</strong>. Both <code>amd64</code>
+(Intel and AMD) and <code>arm64</code> (for example Apple silicon, Raspberry Pi 4 or 5, Ampere) are supported.</li>
+<li>Memory and CPU: openBacky is tested with 2 CPU cores and 4 GB of memory. Previews for large videos and
+camera RAW files use more CPU while they are being made.</li>
+<li>Disk space for your originals, previews and backups, plus room to grow.</li>
+<li>For access away from home: a domain name and an HTTPS reverse proxy, such as Caddy, Traefik, nginx,
+Dokploy or a Cloudflare Tunnel.</li>
+</ul>
+<h2 id="before-you-start">Before you start</h2>
+<ul>
+<li>openBacky runs as <strong>one container per data volume</strong>. It is not designed for several replicas.</li>
+<li>Back up the data volume regularly and test that you can restore it. A backup is the only way to
+recover from a failed disk or a mistake.</li>
+<li>Files are not end-to-end encrypted. Whoever runs the server can read the files on it.</li>
+<li>There is no email-based password reset. As the administrator you reset passwords from the server.</li>
+</ul>
+<h2 id="next-steps">Next steps</h2>
+<ol>
+<li><a href="/docs/install/">Install openBacky with Docker Compose</a></li>
+<li><a href="/docs/configuration/">Configure limits, storage and features</a></li>
+</ol>
+<p>The source code is on <a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">GitHub</a>. Report security problems
+privately to <a href="mailto:privacy@openbacky.com">privacy@openbacky.com</a>.</p>
+
+          </article>
+          <nav class="docs-nav" aria-label="Self-hosting guide"><h2>Self-hosting</h2><ol><li><a href="/docs/" aria-current="page">Overview</a></li><li><a href="/docs/install/">Install with Docker Compose</a></li><li><a href="/docs/configuration/">Configuration</a></li></ol><p><a href="https://github.com/ashishventures/openbacky/tree/main/docs/self-hosting" target="_blank" rel="noreferrer">Read on GitHub</a></p></nav>
+        </div>
+      </main>
+
+      <footer class="site-footer wrap" id="footer">
+        <div class="footer-main">
+          <div class="footer-brand"><a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-64.png" srcset="/assets/whale-128.png 2x" alt="" width="42" height="42"><span class="brand-name" translate="no">open<span class="brand-accent">Backy</span></span></a><p>Private by default.<br>Shared when you choose.</p><a class="footer-start" href="https://app.openbacky.com">Start free <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+          <nav class="footer-column" aria-label="Explore openBacky"><h2>Explore</h2><a href="/#sharing">Sharing</a><a href="/#own-cloud">Your storage</a><a href="/pricing">Pricing</a><a href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+          <nav class="footer-column" aria-label="openBacky ownership"><h2>Make it yours</h2><a href="/pricing/#self-host">Self-hosting</a><a href="/docs/">Self-hosting docs</a><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a href="/privacy" aria-current="page">Privacy policy</a><a href="/terms/">Terms</a><a href="/refunds/">Refunds &amp; cancellation</a></nav>
+        </div>
+        <div class="footer-bottom"><span class="footer-copyright">&copy; 2026 openBacky</span></div>
+      </footer>
+    </div>
+    <script src="/main.js?v=harbour-2" defer></script>
+  </body>
+</html>

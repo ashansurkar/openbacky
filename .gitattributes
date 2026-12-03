@@ -1,0 +1,2 @@
+# Preserve original upstream notice bytes, including line endings and spacing.
+licenses/bun/THIRD_PARTY_LICENSES.txt -text -whitespace

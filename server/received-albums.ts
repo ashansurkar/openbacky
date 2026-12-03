@@ -1,0 +1,81 @@
+import {fileTypeSQL} from '../src/lib/file-type-filter';
+import {albumAvatarInitials} from '../src/lib/album-people';
+import type {OrganizationDB} from './organization';
+import {orderedPage} from './list-order';
+import {entryAvailableSQL} from './policy';
+import {albumUploader} from './uploader';
+import {collectionFilters,albumCandidatesInAlbum,albumCandidatesConnector,albumCandidateFilterSQL} from '../src/lib/collection-query';
+import {albumUploaderFilters} from '../src/lib/album-uploaders';
+import {notificationBatch} from './notification-groups';
+const fail=(status:number,message:string)=>Object.assign(Error(message),{status});
+const writable=(grant:any)=>['CONTRIBUTE','MANAGE'].includes(grant.permission);
+export const receivedAlbumAvailableSQL=(hosted=false,alias='e')=>hosted?`EXISTS(SELECT 1 FROM users o WHERE o.id=${alias}.owner AND o.household_id=${alias}.household_id AND o.disabled=0) AND (${alias}.connector_id IS NULL OR EXISTS(SELECT 1 FROM connectors c WHERE c.id=${alias}.connector_id AND c.household_id=${alias}.household_id))`:entryAvailableSQL(alias);
+export function receivedAlbumSessionGuard(actor:any,sessionHash:string,hosted=false,provider='native'){
+ return{sql:`EXISTS(SELECT 1 FROM sessions s JOIN users session_actor ON session_actor.id=s.user_id AND session_actor.disabled=0 AND session_actor.must_change_password=0 WHERE s.${hosted?'token_hash':'token'}=? AND s.user_id=? ${hosted?'AND s.household_id=? AND session_actor.household_id=s.household_id AND s.auth_provider=?':''} AND s.expires>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER))`,args:[sessionHash,actor.id,...(hosted?[actor.household_id,provider]:[])]};
+}
+/** The grant, not household membership or account role, is the received capability. */
+export async function receivedAlbumAccess(db:OrganizationDB,actor:any,id:string,write=false){
+ const grant=await db.get(`SELECT r.* FROM recipient_shares r JOIN users o ON o.id=r.owner AND o.disabled=0 JOIN users u ON u.id=r.recipient AND u.disabled=0 AND u.must_change_password=0 JOIN albums a ON a.id=r.album_id AND a.owner=r.owner WHERE r.id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?)`,[id,actor.id,Date.now()]);
+ if(!grant)throw fail(404,'Shared album not found.');const album=await db.get('SELECT * FROM albums WHERE id=?',[grant.album_id]);
+ if(!album)throw fail(404,'Shared album not found.');if(write&&(!writable(grant)||album.archived))throw fail(403,'Contribute access to an active album is required.');return{grant,album};
+}
+function sourceTable(hosted:boolean){return `(SELECT e.*,i.contributor album_contributor,i.position album_position,
+ CASE WHEN e.uploader_kind='guest' THEN 'guest' WHEN u.id IS NOT NULL THEN 'account:'||u.id ELSE 'unknown' END uploader_key,
+ u.display_name uploader_name,u.username uploader_username,u.avatar_version uploader_avatar_version
+ FROM album_items i JOIN albums a ON a.id=i.album_id JOIN entries e ON e.id=i.entry_id
+ LEFT JOIN users u ON e.uploader_kind='account' AND u.id=e.uploader_user_id AND u.disabled=0 ${hosted?"AND (u.household_id=a.household_id OR e.contributed_by=u.id OR (i.contributor=e.owner AND u.id=e.owner))":''}
+ WHERE i.album_id=? AND e.deleted_at IS NULL AND ${receivedAlbumAvailableSQL(hosted)} ${hosted?'AND (e.household_id=a.household_id OR i.contributor=e.owner)':''}) AS entries`;}
+const kind=(row:any)=>String(row.mime||'').startsWith('image/')?'image':String(row.mime||'').startsWith('video/')?'video':row.mime==='application/pdf'?'pdf':null;
+function uploader(row:any,actorId:string){const {avatar_id,...safe}=albumUploader(row,actorId);return{...safe,avatar_version:0};}
+export async function receivedAlbumBrowse(db:OrganizationDB,actor:any,id:string,url:URL,hosted=false,action=''){
+ const {grant,album}=await receivedAlbumAccess(db,actor,id),identities=writable(grant)&&!album.hidden,table=sourceTable(hosted),media="kind='file' AND (mime LIKE 'image/%' OR mime LIKE 'video/%')";
+ const people=identities?(await db.all(`SELECT DISTINCT uploader_key,uploader_name,uploader_username,uploader_avatar_version FROM ${table} WHERE ${media}`,[album.id])).map(row=>uploader(row,actor.id)):[];
+ const rank=(person:any)=>person.key==='account:'+actor.id?0:person.kind==='account'?1:person.kind==='guest'?2:3;
+ people.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name)||String(a.username||'').localeCompare(String(b.username||''))||a.key.localeCompare(b.key));
+ if(action==='uploaders'){albumUploaderFilters(url);const current=await receivedAlbumAccess(db,actor,id);if(current.grant.permission!==grant.permission)throw fail(403,'Album access changed. Refresh and try again.');return{uploaders:people};}
+ if(action==='tags')return{tags:await db.all('SELECT id,name FROM tags WHERE owner=? AND album_id=? ORDER BY normalized,id',[album.owner,album.id])};
+ const filters=collectionFilters(url),uploaders=albumUploaderFilters(url),type=url.searchParams.get('type')||'',where=[album.hidden?'1=1':media],params:any[]=[album.id];
+ if(filters.fileType)where.push(fileTypeSQL(filters.fileType));
+ if(type&&!['image','video'].includes(type))throw fail(400,'Choose a valid media type.');if(uploaders.length&&!identities)throw fail(403,'Uploader filters require Contribute access.');
+ if(type){where.push('mime LIKE ?');params.push(type+'/%');}if(filters.name){where.push('instr(lower(name),lower(?))>0');params.push(filters.name);}if(filters.from!==null){where.push('created>=?');params.push(filters.from);}if(filters.to!==null){where.push('created<?');params.push(filters.to+86400000);}
+ if(filters.favourite){where.push('EXISTS(SELECT 1 FROM entry_favourites f WHERE f.user_id=? AND f.entry_id=entries.id)');params.push(actor.id);}if(filters.tag){where.push('EXISTS(SELECT 1 FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE et.entry_id=entries.id AND t.id=? AND t.owner=? AND t.album_id=?)');params.push(filters.tag,album.owner,album.id);}
+ if(uploaders.length){where.push(`uploader_key IN (${uploaders.map(()=>'?').join(',')})`);params.push(...uploaders);}
+ const query=orderedPage({table,fileSize:true,where:where.join(' AND '),params,url,scope:JSON.stringify(['received-album',actor.id,grant.id,filters,uploaders,type])}),result=query.finish(await db.all(query.sql,query.params));
+ const cover=(await db.all(`SELECT * FROM ${table} WHERE ${media} ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END,album_position,id LIMIT 1`,[album.id,album.cover_entry_id]))[0],count=await db.get(`SELECT COUNT(*) n FROM ${table}`,[album.id]);
+ const person=await db.get('SELECT id,display_name,username,avatar_version FROM users WHERE id=?',[album.owner]);
+ const favourites=new Set<string>(),reactions:any[]=[];
+ for(let start=0;start<result.items.length;start+=98){const ids=result.items.slice(start,start+98).map(row=>row.id),slots=ids.map(()=>'?').join(',');
+  const [saved,counts]=await Promise.all([db.all(`SELECT entry_id FROM entry_favourites WHERE user_id=? AND entry_id IN (${slots})`,[actor.id,...ids]),db.all(`SELECT r.target,r.reaction,COUNT(*) count FROM album_reactions r JOIN users u ON u.id=r.user_id AND u.disabled=0 JOIN albums a ON a.id=r.album_id WHERE r.album_id=? AND r.target IN (${slots}) AND (r.user_id=a.owner OR EXISTS(SELECT 1 FROM album_grants g WHERE g.album_id=a.id AND g.user_id=r.user_id) OR EXISTS(SELECT 1 FROM recipient_shares s WHERE s.album_id=a.id AND s.recipient=r.user_id AND (s.expires_at IS NULL OR s.expires_at>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))) GROUP BY r.target,r.reaction`,[album.id,...ids])]);
+  for(const row of saved)favourites.add(row.entry_id);reactions.push(...counts);
+ }
+ const entries=result.items.map(row=>({id:row.id,...(row.owner===actor.id?{owner:actor.id}:{}),name:row.name,size:row.size,type:row.kind,kind:kind(row),mime:row.mime,created:row.created,modified:row.modified,capture_time:row.capture_time,media_width:row.media_width,media_height:row.media_height,focal_x:row.focal_x,focal_y:row.focal_y,focal_manual:row.focal_manual,thumbnail_uncropped:row.thumbnail_uncropped,duration_ms:row.duration_ms,canRemove:!album.archived&&writable(grant)&&row.album_contributor===actor.id&&(row.owner===actor.id||row.owner===album.owner&&row.contributed_by===actor.id),removalKind:row.owner===actor.id?'reference':'upload',favourite:favourites.has(row.id),reaction_summaries:reactions.filter(item=>item.target===row.id).map(item=>({reaction:item.reaction,count:Number(item.count)})),...(identities?{uploader:uploader(row,actor.id)}:{})}));
+ const contributorWhere="u.disabled=0 AND (u.id=? OR EXISTS(SELECT 1 FROM album_grants g WHERE g.album_id=? AND g.user_id=u.id AND g.permission IN ('CONTRIBUTE','MANAGE')) OR EXISTS(SELECT 1 FROM recipient_shares r WHERE r.album_id=? AND r.recipient=u.id AND r.permission IN ('CONTRIBUTE','MANAGE') AND (r.expires_at IS NULL OR r.expires_at>?)))",contributorArgs=[album.owner,album.id,album.id,Date.now()];
+ const accounts=identities?await db.all(`SELECT u.id,u.display_name,u.username,u.avatar_version FROM users u WHERE ${contributorWhere} ORDER BY CASE WHEN u.id=? THEN 0 ELSE 1 END,COALESCE(u.display_name,u.username),u.id LIMIT 6`,[...contributorArgs,album.owner]):[],accountCount=identities?await db.get(`SELECT COUNT(*) n FROM users u WHERE ${contributorWhere}`,contributorArgs):null;
+ const guests=identities&&hosted?await db.all("SELECT email FROM album_guest_invites WHERE album_id=? AND permission='CONTRIBUTE' AND accepted_at IS NOT NULL AND access_expires>? ORDER BY accepted_at,id LIMIT ?",[album.id,Date.now(),Math.max(0,6-accounts.length)]):[],guestCount=identities&&hosted?await db.get("SELECT COUNT(*) n FROM album_guest_invites WHERE album_id=? AND permission='CONTRIBUTE' AND accepted_at IS NOT NULL AND access_expires>?",[album.id,Date.now()]):null;
+ const contributors=[...accounts.map(person=>({...person,initials:albumAvatarInitials(person.display_name,person.username||'Member')})),...guests.map((person,index)=>({id:'guest-display:'+index,display_name:null,username:null,avatar_version:0,initials:albumAvatarInitials(null,person.email),guest:true}))];
+ const current=await receivedAlbumAccess(db,actor,id);if(current.grant.permission!==grant.permission||current.grant.allow_download!==grant.allow_download)throw fail(403,'Album access changed. Refresh and try again.');
+ return{id:album.id,name:album.title,type:'album',kind:'album',size:0,root:album.id,shareId:grant.id,permission:grant.permission,allowDownload:!!grant.allow_download,expiresAt:grant.expires_at,hidden:!!album.hidden,person,breadcrumbs:[],entries,nextCursor:result.nextCursor,
+ album:{id:album.id,owner:album.owner,title:album.title,created:album.created,updated:album.updated,archived:album.archived,hidden:album.hidden,permission:grant.permission,allow_download:!!grant.allow_download,item_count:Number(count?.n||0),cover_entry_id:cover?.id||null,cover_kind:cover?kind(cover):null,cover_focal_x:cover?.focal_x??null,cover_focal_y:cover?.focal_y??null,cover_focal_manual:!!cover?.focal_manual},
+ contributors,contributorCount:Number(accountCount?.n||0)+Number(guestCount?.n||0)};
+}
+export async function receivedAlbumCandidates(db:OrganizationDB,actor:any,id:string,url:URL,hosted=false){
+ // include=in-album keeps the caller's own members in place with a flag, as on /albums/<id>/candidates; the column's album id binds first.
+ const {album}=await receivedAlbumAccess(db,actor,id,true),inAlbum=albumCandidatesInAlbum(url),member='EXISTS(SELECT 1 FROM album_items i WHERE i.album_id=? AND i.entry_id=entries.id)',filters=collectionFilters(url),params:any[]=inAlbum?[album.id,actor.id]:[actor.id,album.id],where=["owner=?","kind='file'","deleted_at IS NULL","(mime LIKE 'image/%' OR mime LIKE 'video/%')",...(inAlbum?[]:['NOT '+member]),receivedAlbumAvailableSQL(hosted,'entries')];
+ if(filters.name){where.push('instr(lower(name),lower(?))>0');params.push(filters.name);}
+ // Favourites are the caller's own; a connector must be one the caller can use in their own household, or the request fails.
+ const connector=albumCandidatesConnector(url);if(connector&&connector!=='managed'&&!(await db.all(hosted?'SELECT 1 FROM connectors WHERE id=? AND household_id=?':"SELECT 1 FROM connectors c WHERE c.id=? AND (?='ADMIN' OR EXISTS(SELECT 1 FROM connector_access ca WHERE ca.connector_id=c.id AND ca.user_id=?))",hosted?[connector,actor.household_id]:[connector,actor.role,actor.id])).length)throw fail(400,'Choose a valid storage location.');
+ const narrow=albumCandidateFilterSQL(actor.id,filters.favourite,connector);where.push(...narrow.where);params.push(...narrow.params);
+ const query=orderedPage({table:'entries',where:where.join(' AND '),params,url,scope:JSON.stringify(['received-album-candidates',actor.id,id,filters.name,...(inAlbum?['in-album']:[]),...(filters.favourite?['favourite']:[]),...(connector?['connector',connector]:[])]),columns:'id,owner,name,kind,size,mime,created,modified,media_width,media_height,focal_x,focal_y'+(inAlbum?','+member+' AS in_album':'')}),result=query.finish(await db.all(query.sql,query.params));return{entries:result.items.map(row=>({...row,preview_kind:kind(row),...(inAlbum?{in_album:!!row.in_album}:{})})),nextCursor:result.nextCursor};
+}
+/** The chosen file owner explicitly adds a reference; no bytes or ownership move. */
+export async function addReceivedAlbumItem(db:OrganizationDB,actor:any,id:string,input:any,hosted=false,sessionGuard={sql:'1',args:[] as any[]}){
+ const {album}=await receivedAlbumAccess(db,actor,id,true);if(typeof input.entryId!=='string')throw fail(400,'Choose a media file.');const batch=notificationBatch(input.notificationBatchId);
+ const entry=await db.get(`SELECT * FROM entries e WHERE id=? AND owner=? AND deleted_at IS NULL AND kind='file' AND (mime LIKE 'image/%' OR mime LIKE 'video/%') AND ${receivedAlbumAvailableSQL(hosted)}`,[input.entryId,actor.id]);if(!entry)throw fail(404,'Choose available media from your own Library.');
+ const guard=`EXISTS(SELECT 1 FROM recipient_shares r JOIN albums a ON a.id=r.album_id AND a.owner=r.owner AND a.archived=0 JOIN users o ON o.id=r.owner AND o.disabled=0 JOIN users u ON u.id=r.recipient AND u.disabled=0 AND u.must_change_password=0 WHERE r.id=? AND r.recipient=? AND r.album_id=? AND r.permission IN ('CONTRIBUTE','MANAGE') AND (r.expires_at IS NULL OR r.expires_at>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER))) AND ${sessionGuard.sql}`;
+ await db.run(`INSERT OR IGNORE INTO album_items(album_id,entry_id,contributor,created,position,notification_batch) SELECT ?,e.id,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM album_items WHERE album_id=?),? FROM entries e WHERE e.id=? AND e.owner=? AND e.deleted_at IS NULL AND e.kind='file' AND (e.mime LIKE 'image/%' OR e.mime LIKE 'video/%') AND ${receivedAlbumAvailableSQL(hosted)} AND ${guard}`,[album.id,actor.id,Date.now(),album.id,batch,entry.id,actor.id,id,actor.id,album.id,...sessionGuard.args]);
+ const current=await receivedAlbumAccess(db,actor,id,true);if(!await db.get('SELECT 1 FROM album_items WHERE album_id=? AND entry_id=? AND contributor=?',[current.album.id,entry.id,actor.id]))throw fail(403,'Album access or file availability changed. Refresh and try again.');return{ok:true};
+}
+export async function removeReceivedAlbumReference(db:OrganizationDB,actor:any,id:string,entryId:string,sessionGuard={sql:'1',args:[] as any[]}){
+ const {grant,album}=await receivedAlbumAccess(db,actor,id,true),entry=await db.get('SELECT e.id FROM album_items i JOIN entries e ON e.id=i.entry_id WHERE i.album_id=? AND e.id=? AND e.owner=? AND i.contributor=? AND e.deleted_at IS NULL',[album.id,entryId,actor.id,actor.id]);
+ if(!entry)return false;await db.run(`DELETE FROM album_items WHERE album_id=? AND entry_id=? AND contributor=? AND EXISTS(SELECT 1 FROM recipient_shares r JOIN users o ON o.id=r.owner AND o.disabled=0 JOIN users u ON u.id=r.recipient AND u.disabled=0 JOIN albums a ON a.id=r.album_id AND a.archived=0 WHERE r.id=? AND r.recipient=? AND r.permission IN ('CONTRIBUTE','MANAGE') AND (r.expires_at IS NULL OR r.expires_at>?)) AND ${sessionGuard.sql}`,[album.id,entryId,actor.id,grant.id,actor.id,Date.now(),...sessionGuard.args]);await receivedAlbumAccess(db,actor,id,true);if(await db.get('SELECT 1 FROM album_items WHERE album_id=? AND entry_id=?',[album.id,entryId]))throw fail(403,'Album access changed. Refresh and try again.');return true;
+}

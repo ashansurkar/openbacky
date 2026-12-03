@@ -1,0 +1,208 @@
+/* Shared look for the You page sections (Phase 8a): grouped rounded cards with list rows in the
+   YouPage style, switches, danger zones and empty states. Each section component imports this file;
+   motion uses only the spring tokens from src/lib/animation. */
+
+/* Cards and grouped lists. */
+.you-card{min-width:0;padding:20px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);color:var(--ink)}
+.you-card>h2,.you-card-head h2{margin:0;font-size:1.125rem;font-weight:650;letter-spacing:-.01em;line-height:1.3;text-wrap:balance}
+.you-card-head{display:flex;align-items:center;gap:14px;min-width:0}
+.you-card-head>div{flex:1;min-width:0}
+.you-card-head small{display:block;margin-top:2px;color:var(--muted);font-size:.8125rem;line-height:1.4}
+.you-card p{max-width:65ch;color:var(--muted);font-size:.9375rem;line-height:1.5}
+.you-list{display:grid;margin:0;padding:6px;list-style:none;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface)}
+.you-item{display:flex;align-items:center;gap:14px;min-width:0;min-height:60px;padding:10px;border-radius:18px;color:var(--ink)}
+.you-list>*{position:relative}
+.you-list>*+*::before{content:'';position:absolute;top:0;left:64px;right:10px;height:1px;background:var(--line);pointer-events:none}
+.you-item-text{display:grid;gap:2px;flex:1;min-width:0}
+.you-item-text strong{font-size:1rem;font-weight:600;overflow-wrap:anywhere}
+.you-item-text small{color:var(--muted);font-size:.8125rem;line-height:1.35;overflow-wrap:anywhere}
+.you-icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:var(--radius-well);background:var(--tint);color:var(--accent)}
+.you-chip{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:24px;padding:2px 10px;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.75rem;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.you-chip.warn{background:var(--gold-wash);color:var(--gold)}
+.you-chip.quiet{background:var(--bg);color:var(--muted)}
+.you-chip.danger{background:var(--coral-wash);color:var(--danger)}
+.you-note{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:var(--radius-field);background:var(--tint);color:var(--ink);font-size:.875rem;line-height:1.5}
+.you-note>svg{flex:none;margin-top:1px;color:var(--accent)}
+.you-note.warn{background:var(--gold-wash)}.you-note.warn>svg{color:var(--gold)}
+.you-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.you-field{display:grid;gap:7px;font-size:.875rem;font-weight:600;color:var(--ink)}
+.you-field input,.you-field select{width:100%;min-height:48px;border-radius:var(--radius-field)}
+.you-field small,.you-help{color:var(--muted);font-size:.8125rem;font-weight:400;line-height:1.45}
+
+/* A switch row: a label with its text first and the switch last. */
+.you-switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;padding:10px;border-radius:18px;cursor:pointer;color:var(--ink);font-weight:600}
+.you-switch-row>span{display:grid;gap:3px;flex:1;min-width:0}
+.you-switch-row small{color:var(--muted);font-size:.8125rem;font-weight:400;line-height:1.4}
+/* The harbour switch, the only switch style in the app. A 48 by 30 track (2px edge) with a
+   20px knob centred 3px inside it; the row around it is the 44px or larger target. Off: a
+   quiet filled track with a control-grey edge and knob (3:1 or more on white). On: the
+   accent track with a white knob. `.you-switch` is a native checkbox switch; `.you-switch-track`
+   draws the same switch inside a button[role=switch] or after a visually hidden checkbox. */
+input[type=checkbox][role=switch].you-switch,.you-switch-track{appearance:none;-webkit-appearance:none;position:relative;display:inline-block;flex:0 0 48px;box-sizing:border-box;width:48px!important;height:30px!important;min-width:48px;min-height:30px!important;margin:0;padding:0!important;border:2px solid var(--control-outline,var(--control))!important;border-radius:var(--radius-pill)!important;background-color:var(--bg)!important;background-image:none!important;box-shadow:none!important;vertical-align:middle;cursor:pointer;transition:background-color var(--spring-fade-fast-duration) var(--spring-fade-fast),border-color var(--spring-fade-fast-duration) var(--spring-fade-fast)}
+input[type=checkbox][role=switch].you-switch::after,.you-switch-track::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--control-outline,var(--control));box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 20%,transparent);transition:transform var(--spring-space-fast-duration) var(--spring-space-fast),background-color var(--spring-fade-fast-duration) var(--spring-fade-fast)}
+input[type=checkbox][role=switch].you-switch:checked,input:checked+.you-switch-track,[role=switch][aria-checked=true] .you-switch-track{border-color:var(--accent)!important;background-color:var(--accent)!important}
+input[type=checkbox][role=switch].you-switch:checked::after,input:checked+.you-switch-track::after,[role=switch][aria-checked=true] .you-switch-track::after{transform:translateX(18px);background:var(--on-accent)}
+/* A tap gives no ring (the app's input focus outline would draw one inside the track); keyboard focus does. */
+input[type=checkbox][role=switch].you-switch:focus:not(:focus-visible){outline:none}
+input[type=checkbox][role=switch].you-switch:focus-visible,input:focus-visible+.you-switch-track{outline:3px solid var(--accent);outline-offset:3px}
+input[type=checkbox][role=switch].you-switch:disabled,input:disabled+.you-switch-track,[role=switch]:disabled .you-switch-track{opacity:.5;cursor:not-allowed}
+@media(forced-colors:active){input[type=checkbox][role=switch].you-switch{appearance:auto!important;-webkit-appearance:auto!important;width:24px!important;height:24px!important;min-width:24px}input[type=checkbox][role=switch].you-switch::after{display:none}.you-switch-track{border-color:ButtonText!important}.you-switch-track::after{background:ButtonText}input:checked+.you-switch-track,[role=switch][aria-checked=true] .you-switch-track{background-color:Highlight!important}}
+
+/* Danger zones: destructive actions sit apart, in danger text on a quiet face. */
+.you-danger{padding:16px 20px;border:1px solid color-mix(in srgb,var(--danger) 28%,var(--line));border-radius:var(--radius-card);background:var(--coral-wash)}
+.you-danger h3,.you-danger h4{margin:0 0 6px;color:var(--danger);font-size:1rem;font-weight:650}
+.you-danger p{color:var(--ink)}
+.secondary.you-danger-action,.you-danger-action{color:var(--danger)!important}
+.secondary.you-danger-action::before{background:color-mix(in srgb,var(--danger) 55%,var(--line))}
+
+/* Empty, loading and error states, with Backy where it helps. */
+.you-empty{display:grid;justify-items:center;gap:8px;padding:36px 20px;text-align:center;color:var(--muted)}
+.you-empty .you-backy{display:grid;place-items:center;width:72px;height:72px;margin-bottom:6px;border-radius:50%;background:var(--tint)}
+.you-empty .you-backy img{width:48px;height:48px;object-fit:contain}
+.you-empty h2,.you-empty h3{margin:0;color:var(--ink);font-size:1.125rem;font-weight:650}
+.you-empty p{margin:0;max-width:40ch;font-size:.9375rem;line-height:1.5}
+.you-error{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border-radius:var(--radius-field);background:var(--coral-wash);color:var(--danger);font-size:.875rem;line-height:1.5}
+.you-error>button{margin-left:auto}
+
+/* Motion: rows press in, sections reveal once when they first paint, and counts roll. */
+.you-press{transition:transform var(--spring-space-fast-duration) var(--spring-space-fast),background-color var(--spring-fade-fast-duration) var(--spring-fade-fast)}
+.you-press:hover:not(:disabled){background-color:var(--tint)}
+.you-press:active:not(:disabled){transform:scale(.98);transition-duration:var(--spring-fade-fast-duration)}
+.you-reveal{animation:you-reveal var(--spring-space-duration) var(--spring-space) backwards}
+.you-count{display:inline-block;animation:you-count-roll var(--spring-space-fast-duration) var(--spring-space-fast) backwards;font-variant-numeric:tabular-nums}
+@keyframes you-reveal{from{opacity:0;transform:translateY(10px)}}
+@keyframes you-count-roll{from{opacity:0;transform:translateY(.45em)}}
+@media(prefers-reduced-motion:reduce){
+  .you-press,.you-press:active:not(:disabled){transform:none;transition:background-color var(--spring-fade-fast-duration) linear}
+  .you-reveal{animation:you-fade var(--spring-fade-fast-duration) linear backwards}
+  .you-count{animation:none}
+  input[type=checkbox][role=switch].you-switch,input[type=checkbox][role=switch].you-switch::after,.you-switch-track,.you-switch-track::after{transition:none}
+}
+@keyframes you-fade{from{opacity:0}}
+
+/* Storage page (Phase 8b): the allowance card with a meter of your use and your household's,
+   the related pages as a grouped list, then storage locations. Two columns on wide screens. */
+.storage-page{display:grid;gap:16px;max-width:1120px;align-items:start}
+.storage-page>.storage-recovery{margin:0}
+.storage-recovery p{margin:0 0 12px;max-width:65ch;color:var(--ink)}
+.storage-page .storage-overview{margin:0;padding:20px;max-width:none;box-shadow:none}
+.storage-page .storage-title{margin:0 0 18px}
+.storage-page .storage-title h2{margin:0;font-size:1.125rem;font-weight:650;letter-spacing:-.01em}
+.storage-page .storage-included{margin:2px 0 0;color:var(--muted);font-size:.8125rem}
+.storage-page .storage-capacity{margin:0 0 14px;color:var(--muted);font-size:1rem;font-variant-numeric:tabular-nums}
+.storage-page .storage-capacity strong{margin-right:.15em;color:var(--ink);font-size:2rem;font-weight:700;letter-spacing:-.02em}
+.storage-page .storage-meter{position:relative;height:12px;margin:0;border-radius:var(--radius-pill);background:var(--tint)!important;overflow:hidden}
+.storage-page .storage-meter>i,.storage-page .storage-meter>b{position:absolute;inset:0;display:block;width:auto;height:100%;border-radius:0;transform:none;transform-origin:left;transition:clip-path var(--spring-space-duration) var(--spring-space)}
+.storage-page .storage-meter>i{background:var(--accent)!important;clip-path:inset(0 calc(100% - var(--fill,0) * 100%) 0 0 round var(--radius-pill))}
+.storage-page .storage-meter>b{background:color-mix(in srgb,var(--accent) 38%,var(--tint))!important;clip-path:inset(0 calc(100% - (var(--start,0) + var(--fill,0)) * 100%) 0 calc(var(--start,0) * 100%))}
+.storage-legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0;padding:0;list-style:none;color:var(--muted);font-size:.875rem}
+.storage-legend li{display:inline-flex;align-items:center;gap:8px}
+.storage-legend strong{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.storage-key{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.storage-key.household{background:color-mix(in srgb,var(--accent) 38%,var(--tint))}
+.storage-page .storage-available{margin:8px 0 0;color:var(--muted);font-size:.875rem;font-variant-numeric:tabular-nums}
+.storage-page .storage-actions{margin-top:18px}
+.storage-page .storage-connected-usage{display:flex;align-items:flex-start;gap:14px;margin:20px 0 0;padding:16px;border:0;border-radius:var(--radius-field);background:var(--bg)}
+.storage-page .storage-connected-usage h3{margin:0 0 4px;font-size:1rem;font-weight:650}
+.storage-page .storage-connected-usage p{margin:2px 0 0;color:var(--muted);font-size:.875rem;line-height:1.45}
+.storage-page .storage-connected-usage strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.storage-page .storage-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:20px 0 0;padding:20px 0 0;border:0;border-top:1px solid var(--line)}
+.storage-page .storage-facts strong{display:block;color:var(--ink);font-size:1.25rem;font-weight:650;font-variant-numeric:tabular-nums}
+.storage-page .storage-facts strong+span{display:block;margin-top:2px;color:var(--muted);font-size:.8125rem}
+.storage-page .storage-facts .you-count{display:inline-block;margin:0;color:inherit;font-size:inherit}
+.storage-page .storage-hint{margin:16px 0 0;padding:0;color:var(--muted);font-size:.8125rem;font-weight:400;line-height:1.5}
+.storage-unavailable{padding:20px 0}
+.storage-side{display:grid;gap:12px;min-width:0}
+.storage-row{width:100%;border:0;background:transparent;text-align:left;font:inherit}
+.storage-row>svg:last-child{flex:none;color:var(--muted)}
+.storage-row:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(min-width:1100px){.storage-page{grid-template-columns:minmax(0,1.45fr) minmax(280px,1fr)}.storage-page>.storage-overview,.storage-page>.connectors,.storage-page>.storage-recovery{grid-column:1}.storage-side{grid-column:2;grid-row:1/span 3}.storage-page:has(>.storage-recovery) .storage-side{grid-row:2/span 3}}
+@media(max-width:720px){.storage-page .storage-capacity strong{font-size:1.75rem}.storage-page .storage-overview{padding:18px}}
+@media(prefers-reduced-motion:reduce){.storage-page .storage-meter>i,.storage-page .storage-meter>b{transition:none}}
+@media(forced-colors:active){.storage-page .storage-meter{border:1px solid CanvasText}.storage-page .storage-meter>i{background:Highlight!important}.storage-page .storage-meter>b{background:GrayText!important}.storage-key{background:Highlight}.storage-key.household{background:GrayText}}
+
+/* Profile and sign-in (Phase 8b): a pill jump bar (a sticky rail on wide screens), each group a
+   You card with its parts divided by hairlines, and account deletion apart as a danger zone. */
+.account-page{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:1040px;align-items:start}
+.account-jump{display:flex;gap:6px;margin:0 -16px;padding:2px 16px 4px;overflow-x:auto;scrollbar-width:none}
+.account-jump::-webkit-scrollbar{display:none}
+.account-jump button{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface);color:var(--ink);font-weight:600;white-space:nowrap}
+.account-jump button>svg{color:var(--accent)}
+.account-jump button:hover{background:var(--tint)}
+.account-jump button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.account-sections{display:grid;gap:16px;min-width:0}
+.account-card:not(:has(*)){display:none}
+.account-card>*{margin-bottom:0!important}
+.account-card>*+*{margin-top:20px!important;padding-top:20px!important;border-top:1px solid var(--line)!important}
+.account-card>:first-child{margin-top:0!important;padding-top:0!important;border-top:0!important}
+.account-card .profile-links{margin-bottom:0}
+.account-card .profile-avatar{background:var(--tint);color:var(--accent);font-weight:600}
+.account-sections .device-sessions{max-width:none;margin-top:0;border-radius:var(--radius-card)!important}
+.account-page [id]{scroll-margin-top:96px}
+.account-delete p{max-width:60ch;margin:0 0 14px;font-size:.9375rem;line-height:1.5}
+.account-delete .you-danger-action{background:var(--surface)!important}
+@media(min-width:1024px){.account-page{grid-template-columns:200px minmax(0,1fr);gap:32px}.account-jump{position:sticky;top:96px;flex-direction:column;margin:0;padding:0;overflow:visible}.account-jump button{justify-content:flex-start;border-color:transparent;background:transparent}.account-jump button:hover{background:var(--tint)}}
+
+/* Unfinished browser uploads (Phase 8b): a card above the page with an apricot mark, the count,
+   how to resume, and a list of each upload's progress with Discard. */
+.space-banner.recover-banner{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:14px;margin:0 0 16px;padding:16px;border:1px solid var(--line)!important;border-radius:var(--radius-card);background:var(--surface)!important;color:var(--ink)!important;font-size:.9375rem}
+/* The Files panel bleeds 14px each side on phones; the banner keeps the page gutter. */
+@media(max-width:720px){.library-view-panel>.space-banner.recover-banner{margin-inline:14px}}
+.recover-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-well);background:var(--signal);color:var(--on-signal)}
+.recover-body{min-width:0}
+.recover-body>p{margin:0;max-width:60ch;color:var(--muted);line-height:1.5}
+.recover-body>p strong{color:var(--ink);font-weight:650}
+.space-banner.recover-banner details{margin-top:6px}
+.recover-banner summary{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:650;cursor:pointer}
+.recover-banner summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:8px}
+.recover-list{display:grid;gap:2px;margin:4px 0 0;padding:0;list-style:none}
+.recover-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.recover-name{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.recover-progress{color:var(--muted);font-size:.8125rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.recover-meter{grid-column:1/-1;position:relative;height:6px;border-radius:var(--radius-pill);background:var(--tint);overflow:hidden}
+.recover-meter i{position:absolute;inset:0;background:var(--signal);clip-path:inset(0 calc(100% - var(--fill,0) * 100%) 0 0 round var(--radius-pill))}
+.space-banner .recover-discard{grid-column:1/-1;justify-self:start;min-height:44px;margin:0;padding:0 2px;color:var(--danger);font-size:.875rem;font-weight:600;text-decoration:none}
+.space-banner .recover-discard:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.space-banner .recover-select{white-space:nowrap;font-size:.9375rem;text-decoration:none}
+@media(max-width:720px){.space-banner.recover-banner{grid-template-columns:auto minmax(0,1fr)}.space-banner .recover-select{grid-column:1/-1;width:100%}}
+@media(forced-colors:active){.recover-meter{border:1px solid CanvasText}.recover-meter i{background:Highlight}}
+
+/* File operations (batch move and copy): a floating card with the count rolling forward, an
+   apricot meter while running and a quiet chip for the outcome. */
+.batch-panel{position:fixed;right:24px;top:calc(104px + var(--safe-top));z-index:39;width:380px;max-width:calc(100vw - 32px);overflow:hidden;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface)!important;color:var(--ink);box-shadow:0 12px 32px color-mix(in srgb,var(--ink) 14%,transparent)}
+.batch-heading{display:flex;align-items:center;gap:4px;padding:0 8px 0 0;background:var(--surface);border-bottom:1px solid var(--line)}
+.batch-heading-toggle{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:60px;padding:10px 12px 10px 14px;border:0;background:transparent;color:var(--ink);font-weight:650;text-align:left}
+.batch-heading-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:var(--radius-well);background:var(--tint);color:var(--accent)}
+.batch-heading-text{flex:1;min-width:0}
+.batch-heading-toggle>svg{flex:none;color:var(--muted);transition:transform var(--spring-space-fast-duration) var(--spring-space-fast)}
+.batch-heading-toggle>svg.rotate{transform:rotate(90deg)}
+.batch-heading-toggle:focus-visible,.batch-dismiss:focus-visible,.batch-actions button:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.batch-dismiss{flex:none;width:44px;height:44px}
+.batch-list{max-height:330px;overflow:auto;overscroll-behavior:contain}
+.batch-operation{padding:14px 16px;border-bottom:1px solid var(--line)}
+.batch-operation:last-child{border-bottom:0}
+.batch-summary{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.batch-summary strong{font-size:.9375rem;font-weight:600}
+.batch-panel .batch-meter{position:relative;height:8px;margin:10px 0 6px;border-radius:var(--radius-pill);background:var(--tint)!important;overflow:hidden}
+.batch-panel .batch-meter i{position:absolute;inset:0;width:auto;transform:none;border-radius:0;background:var(--accent)!important;clip-path:inset(0 calc(100% - var(--fill,0) * 100%) 0 0 round var(--radius-pill));transition:clip-path var(--spring-space-duration) var(--spring-space)}
+.batch-operation.running .batch-meter i{background:var(--signal)!important}
+.batch-operation.failed .batch-meter i{background:var(--danger)!important}
+.batch-error{display:block;color:var(--danger);font-size:.8125rem;line-height:1.45}
+.batch-actions{display:flex;justify-content:flex-end}
+.batch-actions:empty{display:none}
+.batch-actions button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--accent);font-size:.875rem;font-weight:650}
+.batch-actions button:hover{background:var(--tint)}
+@media(max-width:720px){section.batch-panel{top:calc(92px + var(--safe-top));left:16px;right:16px;width:auto;max-width:none;max-height:42vh}.batch-list{max-height:calc(42vh - 62px)}}
+@media(prefers-reduced-motion:reduce){.batch-panel .batch-meter i,.batch-heading-toggle>svg{transition:none}}
+@media(forced-colors:active){.batch-panel .batch-meter{border:1px solid CanvasText}.batch-panel .batch-meter i{background:Highlight!important}}
+
+/* The header's link to unfinished uploads, beside the upload status line. */
+.shell-header-status:has(.status-recover){display:flex;align-items:center;gap:8px}
+.shell-header-status:has(.status-recover) .transfers-entry-row{flex:1 1 auto;width:auto;min-width:0}
+.status-recover{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.875rem;font-weight:650;white-space:nowrap}
+.status-recover-mark{width:10px;height:10px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 1.5px var(--on-signal)}
+.status-recover:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* On phones an idle status stays on the title row beside the link, which shortens to its dot
+   and count (the button's label still says "N unfinished uploads"); a busy status line takes
+   its own row as usual. */
+@media(max-width:720px){.workspace>.app-page-header.shell-header:has(.status-recover):has(.transfers-entry:not([data-state=idle])){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'title account' 'status status'}.shell-header:has(.transfers-entry[data-state=idle]) .status-recover{min-width:44px;padding:0 12px}.shell-header:has(.transfers-entry[data-state=idle]) .status-recover-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.shell-header .status-recover{flex:none;min-height:40px;background:rgb(255 255 255 / .12);color:var(--on-shell)}.shell-header .status-recover:hover{background:rgb(255 255 255 / .18)}.shell-header .status-recover:focus-visible{outline-color:var(--on-shell)}.shell-header .status-recover-mark{box-shadow:none}}

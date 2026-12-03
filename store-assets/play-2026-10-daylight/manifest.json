@@ -1,0 +1,93 @@
+{
+  "sourceCommit": "adc6fc0cc2f46a7109ed82f00a1f5778f0ef0422",
+  "uiCapture": "Actual built Svelte app with disposable sample data; not native Android qualification",
+  "font": "Source Sans 3 Semibold",
+  "palette": [
+    "#F7F5F0",
+    "#223131",
+    "#116A63",
+    "#DCEBE5"
+  ],
+  "assets": [
+    {
+      "file": "01-library.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 814775,
+      "sha256": "735a0899f09c0a55601082b50048d4d8b6a78ce6eed7fbc75254eb87cce27852"
+    },
+    {
+      "file": "02-search.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 144018,
+      "sha256": "78c251c47d11ad193f087dcaddba8f0883cb8f0e29272f002483413fece3402d"
+    },
+    {
+      "file": "03-albums.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 1003543,
+      "sha256": "f127ad6fefeb854d2356acc54ba1d8e894d83e50cbe89cf0db74bf2063c4a40e"
+    },
+    {
+      "file": "04-viewer.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 1244741,
+      "sha256": "c74cdd81e0ecbf4412cafd6ead83f3c23b958a1e9e134c0d6363a4b01c700cb6"
+    },
+    {
+      "file": "05-sharing.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 189637,
+      "sha256": "3b52fee4f3d38a52bdacd12071709dd1492ca227da08c0e4d8fb4b5f75e59a18"
+    },
+    {
+      "file": "06-own-storage.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 111723,
+      "sha256": "7c66391d559c8a14b30c12e0efca892552b937027d21ac91b0a5a42c3d31f9da"
+    },
+    {
+      "file": "feature-graphic.png",
+      "size": [
+        1024,
+        500
+      ],
+      "mode": "RGB",
+      "bytes": 209745,
+      "sha256": "6959b7764079d470a73db17da9ecb4c0fcf45b1b42cdc526ccfb20fca6722550"
+    },
+    {
+      "file": "app-icon.png",
+      "size": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "bytes": 12656,
+      "sha256": "1b4070740fda46c53a6dc317707ca80f4779065f578eb063e4d625b22f2f4f3b"
+    }
+  ]
+}

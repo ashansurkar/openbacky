@@ -1,0 +1,418 @@
+/* App shell (Phase 2C): arched header, upload status line, bottom bar, blob button,
+   sheets, toasts and the You page. Loaded last. The phone shell lives under
+   max-width:720px; tablets (720 to 1024px) get a rail and desktops the full sidebar
+   (Phase 9, src/lib/shell-layout.ts). */
+
+/* Page slides move main sideways for a moment; clip (not hidden) keeps sticky headers working. */
+.main-shell{overflow-x:clip}
+
+/* ---------- Upload status line (all widths) ---------- */
+.transfers-entry-row{height:auto;min-height:44px}
+.app-page-header .transfers-entry{width:auto;min-width:44px;height:auto;min-height:44px;padding:0 12px;border-radius:var(--radius-pill);display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
+.app-page-header .transfers-entry:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.status-line{position:relative;display:inline-grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px;row-gap:5px;min-width:0;font-size:.875rem;font-weight:600;line-height:1.2;text-align:left}
+.status-line-mark{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--accent)}
+.status-line[data-tone=attention] .status-line-mark{color:var(--danger)}
+.status-line-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-line-track{grid-column:2;position:relative;display:block;height:4px;min-width:72px;overflow:hidden;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.status-line-track i{position:absolute;inset:0;display:block;background:var(--signal);border-radius:inherit;transform-origin:left center;transform:scaleX(.02)}
+/* A soft apricot sheen sweeps the line only while something is uploading. */
+.status-line[data-sheen] .status-line-track::after{content:'';position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,rgb(255 255 255 / .75),transparent);transform:translateX(-100%);animation:status-sheen 1.8s var(--spring-fade) infinite}
+@keyframes status-sheen{to{transform:translateX(260%)}}
+@media(prefers-reduced-motion:reduce){.status-line[data-sheen] .status-line-track::after{animation:none;display:none}}
+.transfers-entry[data-state=idle] .status-line-text{color:var(--muted)}
+
+/* ---------- Header extras hidden on wide screens ---------- */
+.shell-header-arch,.shell-header-account,.you-back{display:none}
+.shell-bar-dock,.shell-blob{display:none}
+
+/* ---------- Shared and Files switches ---------- */
+.shared-switch{max-width:420px;margin:0 0 20px}
+.files-switch{max-width:420px}
+
+/* ---------- You page ---------- */
+.you-page{display:grid;gap:22px;max-width:720px}
+.you-profile{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);color:var(--ink);text-align:left}
+.you-profile:hover{border-color:var(--accent)}
+.you-avatar{flex:none;width:52px;height:52px;font-size:1.25rem}
+.you-profile-text{display:grid;gap:3px;flex:1;min-width:0}.you-profile-text strong{font-size:1.0625rem;font-weight:650}.you-profile-text small{color:var(--muted);font-size:.875rem;overflow-wrap:anywhere}
+.you-group h2{margin:0 0 8px 4px;font-size:1.125rem;font-weight:650;letter-spacing:-.01em}
+.you-group ul{margin:0;padding:6px;list-style:none;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface)}
+.you-row{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:8px 10px;border:0;border-radius:18px;background:transparent;color:var(--ink);text-align:left}
+.you-row:hover{background:var(--tint)}
+.you-row:focus-visible,.you-profile:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.you-row-icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:var(--radius-well);background:var(--tint);color:var(--accent)}
+.you-row-text{display:grid;gap:2px;flex:1;min-width:0}.you-row-text strong{font-size:1rem;font-weight:600}.you-row-text small{color:var(--muted);font-size:.8125rem;line-height:1.35}
+.you-row>svg:last-child,.you-profile>svg:last-child{flex:none;color:var(--muted)}
+.you-row-count{min-width:24px;height:24px;padding:0 7px;display:grid;place-items:center;border-radius:var(--radius-pill);background:var(--accent);color:var(--on-accent);font-size:.75rem;font-weight:700}
+a.you-row{text-decoration:none}
+.you-about{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;margin:0;color:var(--muted);font-size:.8125rem}
+.you-about strong{color:var(--ink);font-weight:650}
+/* The hosted service is in beta (docs/PLAY_STORE_OPEN_TESTING.md): a quiet teal tag, never apricot. */
+.beta-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.6875rem;font-weight:700;letter-spacing:.04em;line-height:1.4;text-transform:uppercase}
+/* Phone cleanup, under Free up space: what the background scan found, ready to review. */
+.you-cleanup{display:flex;align-items:center;gap:10px;width:calc(100% - 64px);min-height:44px;margin:0 10px 8px 64px;padding:8px 14px;border:0;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.875rem;font-weight:600;text-align:left;line-height:1.35}
+.you-cleanup>span{flex:1;min-width:0}.you-cleanup strong{font-variant-numeric:tabular-nums}.you-cleanup>svg{flex:none}
+.you-cleanup:hover{background:color-mix(in srgb,var(--accent) 14%,var(--surface))}.you-cleanup:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.you-sign-out{justify-self:start;color:var(--danger)!important}
+
+/* ---------- Sheets ---------- */
+.shell-sheet-backdrop{position:fixed;inset:0;z-index:var(--layer-dialog-backdrop);background:var(--overlay)}
+.shell-sheet{position:fixed;left:0;right:0;bottom:0;z-index:var(--layer-dialog);width:min(560px,100%);max-height:calc(100dvh - var(--safe-top) - 24px);margin:0 auto;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;background:var(--surface);color:var(--ink);box-shadow:0 -12px 40px color-mix(in srgb,var(--ink) 16%,transparent);outline:none}
+.shell-sheet-backdrop.closing,.shell-sheet.closing,.shell-sheet.closing *{pointer-events:none!important}
+.shell-sheet-content{display:flex;flex-direction:column;min-height:0}
+/* The grip and the header together are the drag area; drag() sets its touch-action. */
+.shell-sheet-drag{flex:none;min-height:44px;padding:0 20px 8px;cursor:grab;user-select:none;-webkit-user-select:none}
+.shell-sheet-handle{display:grid;place-items:center;height:28px}
+.shell-sheet-handle span{width:40px;height:5px;border-radius:var(--radius-pill);background:var(--line)}
+/* The body scrolls, so it keeps room above its first control for a full focus ring (3px at a 4px offset). */
+.shell-sheet-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px 20px calc(20px + var(--safe-bottom))}
+.shell-sheet-body:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.shell-sheet-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.shell-sheet-title{margin:0;font-size:1.375rem;font-weight:650;letter-spacing:-.02em}
+.shell-sheet-description{margin:4px 0 0;color:var(--muted);font-size:.9375rem}
+.shell-sheet-close{flex:none}
+
+/* ---------- Toasts ---------- */
+.toast-stack{position:fixed;left:50%;bottom:calc(24px + var(--safe-bottom));z-index:80;display:grid;width:min(440px,calc(100vw - 32px));margin:0;padding:0;list-style:none;transform:translateX(-50%);pointer-events:none}
+.toast-slot{grid-area:1/1;align-self:end;z-index:calc(10 - var(--depth));transform:translateY(calc(var(--depth) * -10px)) scale(calc(1 - var(--depth) * .05));transform-origin:50% 100%;transition:transform var(--spring-space-fast-duration) var(--spring-space-fast)}
+.toast-stack .toast{position:relative;left:auto;bottom:auto;transform:none;width:100%;max-width:none;pointer-events:auto;border-radius:var(--radius-card);padding:12px 8px 12px 16px;font-size:.875rem;touch-action:pan-y}
+.toast-slot.behind .toast{pointer-events:none}
+.toast-text{flex:1;min-width:0}
+@media(prefers-reduced-motion:reduce){.toast-slot{transition:none}}
+
+/* ---------- Confirmation dialogs ---------- */
+.modal-backdrop{background:var(--overlay)}
+.modal .modal-actions .primary,.modal .modal-actions .secondary{min-height:48px}
+.delete-emblem{border-radius:var(--radius-well)!important;background:var(--coral-wash)!important;color:var(--danger)!important}
+
+/* ---------- Shell loading, empty and error states ---------- */
+.empty-icon{display:grid;place-items:center;width:72px!important;height:72px!important;border-radius:24px!important;background:var(--tint)!important;color:var(--accent)!important}
+.workspace>.error,.library-load-error{border:1px solid color-mix(in srgb,var(--danger) 28%,transparent);border-radius:var(--radius-card);background:var(--coral-wash);color:var(--ink)}
+/* Page-level states (Phase 8b): Backy greets a first-run empty page; a load error is a calm coral card
+   with a pill Try again, inside the page gutter. */
+.empty-icon.empty-backy{border-radius:50%!important}
+.empty-icon.empty-backy img{width:52px;height:52px;object-fit:contain}
+.error.library-load-error{align-items:center;padding:16px;border:0!important;color:var(--ink)}
+.error.library-load-error strong{display:block;color:var(--danger);font-size:.9375rem;font-weight:650}
+.error.library-load-error p{margin:4px 0 0;color:var(--ink);font-size:.875rem;line-height:1.45}
+.error.library-load-error small{color:var(--muted)}
+.error.library-load-error>button{margin:0;min-height:44px;padding:8px 18px;border:1px solid color-mix(in srgb,var(--danger) 45%,var(--line));border-radius:var(--radius-pill);background:var(--surface);color:var(--danger);font-size:.9375rem;font-weight:650;text-decoration:none}
+.error.library-load-error>button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(max-width:720px){.library-view-panel>.error.library-load-error{margin-inline:14px}}
+.workspace>.error.offline{border-color:var(--line);background:var(--gold-wash)}
+
+/* ---------- Phone shell ---------- */
+@media(max-width:720px){
+  html,body{background:var(--bg)!important}
+  .main-shell .workspace{padding-bottom:calc(var(--bar-h) + 60px + var(--safe-bottom))!important}
+
+  /* Arched header: shell colour, elliptical bottom edge, title, bell, avatar and status line. It bleeds
+     by the page's own gutter so it meets both screen edges, and insets its content by the same. */
+  .workspace>.app-page-header.shell-header{position:sticky;top:0;z-index:25;isolation:isolate;display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'title account' 'status status';align-items:center;column-gap:8px;row-gap:8px;min-height:0!important;margin:-18px calc(-1 * var(--workspace-gutter,16px)) 18px!important;padding:calc(var(--safe-top) + var(--header-pad-top)) var(--workspace-gutter,16px) calc(var(--header-pad-bottom) + 8px)!important;border:0!important;background:transparent!important;color:var(--on-shell);pointer-events:none;view-transition-name:shell-header}
+  .workspace>.app-page-header.shell-header::before{display:none}
+  .shell-header>*{pointer-events:auto}
+  /* The arch's shape is a clip path, so the condensing header can ease it (user decision 2026-11-27,
+     "A3"): at rest the full elliptical curve; condensed, a flat bottom with soft rounded corners, at the
+     same height. The clip reaches 200px up to keep the status-bar cover below. ArchedHeader animates
+     between --arch-rest and --arch-condensed with the scroll. */
+  .shell-header-arch{--arch-rest:inset(-200px 0 0 round 0 0 50% 50% / 0 0 30px 30px);--arch-condensed:inset(-200px 0 0 round 0 0 var(--radius-card) var(--radius-card));display:block;position:absolute;inset:0;z-index:-1;background:var(--shell);clip-path:var(--arch-rest);pointer-events:none!important}
+  /* The status bar always sits on shell colour, even when the arch has risen. */
+  .shell-header-arch::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:200px;background:var(--shell)}
+  .shell-header-title{grid-area:title;display:flex!important;align-items:center;gap:6px;min-width:0;transform-origin:0 50%}
+  .shell-header .app-page-title h1,.library-workspace .shell-header .app-page-title h1,.albums-workspace .shell-header .app-page-title h1{margin:0;color:var(--on-shell);font-size:var(--type-title)!important;font-weight:700!important;line-height:1.15!important;letter-spacing:-.025em!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* ArchedHeader shrinks a long title to --type-title-min first; past that it wraps to two lines. */
+  .shell-title-word{white-space:nowrap}
+  .shell-header .app-page-title h1.shell-title-wrap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.1!important;white-space:normal;overflow-wrap:anywhere}
+  .shell-header .page-subtitle{display:none}
+  .shell-header .page-back{flex:none;width:var(--hit);height:var(--hit);margin-left:-8px;color:var(--on-shell)!important;background:transparent!important}
+  .shell-header .page-back:focus-visible,.shell-header-account button:focus-visible,.shell-header .transfers-entry:focus-visible{outline:3px solid var(--on-shell);outline-offset:2px}
+  .shell-header .page-back-label{display:none}
+  .you-section-header .you-back{display:inline-flex}
+  .shell-header-account{grid-area:account;display:flex;align-items:center;gap:0}
+  /* Each header icon keeps its full touch box; its hover or dark backing is a --icon-btn circle (content-box clip). */
+  .shell-header-refresh,.shell-header-bell,.shell-header-avatar{position:relative;display:grid;place-items:center;width:var(--hit);height:var(--hit);padding:calc((var(--hit) - var(--icon-btn)) / 2);border:0;border-radius:50%;background:transparent;background-clip:content-box;color:var(--on-shell)}
+  .shell-header-refresh:hover,.shell-header-bell:hover,.shell-header-bell.active{background-color:rgb(255 255 255 / .14)}
+  .shell-header-avatar .avatar{width:calc(var(--icon-btn) - 6px);height:calc(var(--icon-btn) - 6px);border-radius:50%;background:var(--shell-muted);color:var(--shell);font-weight:700;font-size:.9375rem;box-shadow:0 0 0 2px rgb(255 255 255 / .0)}
+  .shell-header-avatar.active .avatar{box-shadow:0 0 0 2px var(--on-shell)}
+  .shell-header-unread{position:absolute;top:4px;right:2px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;border-radius:var(--radius-pill);background:var(--signal);color:var(--on-signal);font-size:max(10.5px,.6875rem);font-weight:800;box-shadow:0 0 0 2px var(--shell)}
+  .shell-header-status{grid-area:status;display:flex;min-width:0}
+  .shell-header-status .transfers-entry-row{width:100%;margin:0}
+  .shell-header .transfers-entry{width:100%;justify-content:flex-start;min-height:var(--hit);padding:8px 14px;border-radius:18px;background:rgb(255 255 255 / .12);color:var(--on-shell)}
+  .shell-header .transfers-entry:hover{background:rgb(255 255 255 / .18)}
+  .shell-header .transfers-entry[data-state=idle]{width:auto;min-height:var(--icon-btn);padding:0 14px;background:rgb(255 255 255 / .1)}
+  .shell-header .transfers-entry[data-state=idle] .status-line-text{color:var(--shell-muted)}
+  .shell-header .status-line{width:100%;grid-template-columns:auto minmax(0,1fr)}
+  .shell-header .status-line-mark{color:var(--on-shell)}
+  .shell-header .status-line[data-tone=attention] .status-line-mark{background:var(--danger);color:#fff}
+  .shell-header .status-line-track{background:rgb(255 255 255 / .2)}
+  .shell-header .transfer-state-badge{top:6px;right:8px;border-color:var(--shell)}
+  /* Accent disappears on the shell, so counts and waits use apricot with dark text; attention keeps danger. */
+  .shell-header .transfer-state-badge.count,.shell-header .transfer-state-badge.waiting{background:var(--signal);color:var(--on-signal)}
+  .shell-header.condensed:not(:has([data-state=idle])) .shell-header-status,.shell-header.condensed:not(:has([data-state=idle])) .shell-header-status *{pointer-events:none}
+  /* Controls that move into the bar or the blob on phones. */
+  .shell-header .archive-search-trigger,.shell-header>.library-header-controls:not(:has(.collection-upload)),.shell-header>.album-header-controls{display:none!important}
+  .shell-header>:not(.shell-header-arch,.shell-header-lead,.shell-header-title,.shell-header-account,.shell-header-status){grid-column:1/-1}
+  .shell-header>.cleanup-hint{justify-self:start;color:var(--on-shell);background:rgb(255 255 255 / .12)}
+
+  .workspace .bulk-bar{top:calc(var(--shell-condensed-height,var(--page-header-height,64px)) + 8px)!important}
+  /* Floating bottom bar (user decision 2026-11-27, "G2"): one frosted-glass pill holding the tabs, a
+     thin divider and the search button. The glass is dense (an 88% surface tint, 28px blur) so text
+     scrolling under it becomes a soft blur rather than letters behind the labels; photos still tint it.
+     Labels keep at least 4.5:1 even over black (tests/shell-bar.test.ts). */
+  .shell-bar-dock{position:fixed;left:max(12px,var(--safe-left));right:max(12px,var(--safe-right));bottom:calc(10px + var(--safe-bottom));z-index:40;display:flex;align-items:center;pointer-events:none}
+  .shell-bar-dock>*{pointer-events:auto}
+  /* The view transition name sits on the bar, not the dock: a named ancestor is a backdrop root, which
+     left the glass blurring nothing, so text behind the bar showed through crisp. */
+  .shell-bar{view-transition-name:shell-bar;flex:1;display:flex;align-items:center;min-width:0;padding:calc((var(--bar-h) - var(--hit)) / 2) 6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 10px 30px color-mix(in srgb,var(--ink) 16%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--surface) 70%,transparent),0 0 0 1px color-mix(in srgb,var(--ink) 5%,transparent)}
+  /* Without a backdrop blur the glass would let photos and text show through the labels, so it is opaque. */
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.shell-bar{background:var(--surface)}}
+  .shell-bar-tabs{position:relative;flex:1;min-width:0;display:grid;grid-template-columns:repeat(var(--tab-count),minmax(0,1fr))}
+  /* Active tab (user decision 2026-11-27, replacing the apricot bubble): accent icon and bold label,
+     inactive tabs muted, and a short apricot mark above the icon that springs between tabs. Apricot is
+     never text on the glass (signal rule); the mark is decorative, as accent, weight and aria-current
+     carry the state. The mark rides up near the bar's rim (3px in) so it clears the icon by about 6px.
+     Change the look here: */
+  .shell-bar{--tab-ink:var(--muted);--tab-active-ink:var(--accent);--tab-active-weight:700;--tab-mark:var(--signal);--tab-mark-width:16px;--tab-mark-height:3px;--tab-mark-top:-3px}
+  .shell-bar-mark{position:absolute;top:0;left:0;bottom:0;width:calc(100% / var(--tab-count));opacity:0;pointer-events:none}
+  .shell-bar-mark::after{content:'';position:absolute;top:var(--tab-mark-top);left:50%;width:var(--tab-mark-width);height:var(--tab-mark-height);margin-left:calc(var(--tab-mark-width) / -2);border-radius:var(--radius-pill);background:var(--tab-mark)}
+  .shell-tab{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:var(--hit);padding:2px;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--tab-ink);font-size:var(--type-tab);font-weight:600;line-height:1.1}
+  .shell-tab svg{width:19px;height:19px}
+  .shell-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shell-tab.active{color:var(--tab-active-ink);font-weight:var(--tab-active-weight)}
+  .shell-tab:focus-visible,.shell-search:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .shell-bar-divider{flex:none;width:1px;height:28px;margin:0 4px;background:color-mix(in srgb,var(--ink) 14%,transparent)}
+  .shell-search{display:grid;place-items:center;flex:none;width:var(--hit);height:var(--hit);min-height:var(--hit);padding:calc((var(--hit) - var(--icon-btn)) / 2);border:0;border-radius:50%;background:color-mix(in srgb,var(--surface) 75%,transparent);background-clip:content-box;color:var(--ink)}
+  .shell-search:active{transform:scale(.96)}
+  @media(prefers-reduced-motion:no-preference){.shell-tab{transition:color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}}
+  @media(forced-colors:active){.shell-bar{border:1px solid CanvasText;background:Canvas;-webkit-backdrop-filter:none;backdrop-filter:none}.shell-bar-mark::after{background:Highlight}.shell-tab{color:ButtonText}.shell-tab.active{color:Highlight}.shell-bar-divider{background:CanvasText}.shell-search{background:ButtonFace;color:ButtonText;border:1px solid ButtonText}}
+
+  /* The Add button: a true --blob accent circle (60px, 52px on compact phones) above the bar (user decision 2026-11-27, replacing the soft blob). */
+  .shell-blob{display:block;position:fixed;right:max(16px,var(--safe-right));bottom:calc(var(--bar-h) + 28px + var(--safe-bottom));z-index:39}
+  .blob-button{display:grid;place-items:center;width:var(--blob);height:var(--blob);padding:0;border:0;background:transparent;color:var(--on-accent)}
+  .blob-shape{display:grid;place-items:center;width:var(--blob);height:var(--blob);border-radius:50%;background:var(--accent);box-shadow:0 10px 24px color-mix(in srgb,var(--accent) 32%,transparent)}
+  .blob-button:hover .blob-shape{background:var(--shell)}
+  .blob-button:focus-visible{outline:none}.blob-button:focus-visible .blob-shape{outline:3px solid var(--ink);outline-offset:3px}
+  .blob-button:disabled .blob-shape{background:var(--control);box-shadow:none}
+
+  /* The phone has no floating Add, no drawer button and no old bar. */
+  .bottom-nav{display:none!important}
+  .toast-stack{bottom:calc(var(--bar-h) + 32px + var(--safe-bottom))}
+}
+@media(max-width:720px){
+  /* With nothing moving, the status shrinks to an icon beside the bell and the arch tightens. */
+  .workspace>.app-page-header.shell-header:has(.transfers-entry[data-state=idle]){grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:'title status account';padding-bottom:var(--header-pad-bottom)!important}
+  .shell-header .transfers-entry[data-state=idle]{width:var(--hit);min-width:var(--hit);min-height:var(--hit);padding:calc((var(--hit) - var(--icon-btn)) / 2);justify-content:center;border-radius:50%;background:transparent;background-clip:content-box}
+  .shell-header .transfers-entry[data-state=idle]:hover{background-color:rgb(255 255 255 / .14)}
+  .shell-header .transfers-entry[data-state=idle] .status-line{width:auto;grid-template-columns:auto}
+  .shell-header .transfers-entry[data-state=idle] .status-line-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+
+/* ---------- Tablet rail and desktop sidebar (Phase 9) ----------
+   The breakpoints match src/lib/shell-layout.ts and meet with no gap. Older sidebar rules in
+   app.css, daylight.css and memory-first.css carry !important, so these override them. */
+:root{--sidebar-width:0px}
+@media(width > 720px){
+  :root{--sidebar-width:88px}
+  .app-shell .sidebar.shell-sidebar{width:var(--sidebar-width)!important;padding:calc(18px + var(--safe-top)) 10px 0!important;display:flex;flex-direction:column;overflow:hidden;background:var(--surface)!important;border-right:1px solid var(--line);box-shadow:none;transform:none;visibility:visible;transition:none}
+  .app-shell .main-shell{margin-left:var(--sidebar-width)!important;width:calc(100% - var(--sidebar-width))!important}
+  /* Fixed, so the 88px rail never clips it; it sits over the page's top-left corner while focused. */
+  .shell-sidebar .skip-link{position:fixed;top:max(8px,var(--safe-top,0px));left:max(8px,var(--safe-left,0px));z-index:90;display:inline-flex;align-items:center;min-height:44px;padding:10px 16px;white-space:nowrap;box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 20%,transparent);border-radius:var(--radius-pill);background:var(--accent);color:var(--on-accent);font-weight:650;text-decoration:none;transform:translateY(-200%)}
+  .shell-sidebar .skip-link:focus-visible{transform:none;outline:3px solid var(--ink);outline-offset:2px}
+  .workspace:focus{outline:none}
+  .shell-sidebar .sidebar-header{flex:none;margin:0 0 14px;padding:0 6px}
+  .shell-sidebar .brand{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:14px;font-size:1.25rem;text-decoration:none}
+  .shell-sidebar .brand:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .shell-sidebar .sidebar-nav{flex:1;min-height:0;display:block;margin:0 -10px;padding:0 10px 12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .shell-sidebar .sidebar-list{position:relative;display:grid;gap:2px}
+  .shell-sidebar .sidebar-pill{position:absolute;top:0;left:0;z-index:0;border-radius:var(--radius-pill);background:var(--tint);opacity:0;pointer-events:none}
+  .shell-sidebar .sidebar-section ul{display:grid;gap:2px;margin:0;padding:0;list-style:none}
+  .shell-sidebar .sidebar-section+.sidebar-section{margin-top:4px}
+  .shell-sidebar .sidebar-nav.more-below{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent)}
+  .shell-sidebar .sidebar-heading{display:block;padding:8px 14px 2px;color:var(--muted);font-size:.75rem;font-weight:650;letter-spacing:.01em}
+  .app-shell .shell-sidebar .sidebar-nav .sidebar-item{position:relative;z-index:1;display:flex;text-decoration:none;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 14px;border:0;border-radius:var(--radius-pill);background:transparent!important;color:var(--ink);font-size:.9375rem;font-weight:550;line-height:1.2;text-align:left;transition:color var(--spring-fade-fast-duration) var(--spring-fade-fast)}
+  .app-shell .shell-sidebar .sidebar-nav .sidebar-item::before{content:none}
+  .app-shell .shell-sidebar .sidebar-nav .sidebar-item>svg{flex:none;color:var(--muted)}
+  .app-shell .shell-sidebar .sidebar-nav .sidebar-item.active{color:var(--accent)!important;font-weight:700}
+  .app-shell .shell-sidebar .sidebar-nav .sidebar-item.active>svg{color:var(--accent)}
+  .shell-sidebar .sidebar-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shell-sidebar .sidebar-item:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+  .shell-sidebar .nav-unread{margin-left:auto}
+  .shell-sidebar .sidebar-bottom{flex:none;display:grid;gap:8px;margin:0 -10px;padding:12px 10px calc(12px + var(--safe-bottom));border-top:1px solid var(--line)}
+  .shell-sidebar .storage-card{display:grid;gap:6px;width:100%;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:20px;background:var(--bg);color:var(--ink);text-align:left}
+  .shell-sidebar .storage-card>span{display:flex;align-items:center;justify-content:flex-start!important;gap:8px;font-size:.875rem;font-weight:650}
+  .shell-sidebar .storage-card>span>span{flex:1;min-width:0}
+  .shell-sidebar .storage-card small{color:var(--muted);font-size:.75rem;line-height:1.35}
+  /* One summary line; the Storage page has the rest. */
+  .shell-sidebar .storage-card small~small{display:none}
+  .shell-sidebar .storage-card .meter{height:6px;border-radius:var(--radius-pill);background:var(--tint)}
+  .shell-sidebar .storage-card:focus-visible,.shell-sidebar .sidebar-shortcuts:focus-visible,.shell-sidebar .account button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .shell-sidebar .sidebar-shortcuts{flex:none;width:44px;height:44px;border-radius:50%;color:var(--muted)}
+  .shell-sidebar .account{display:flex;align-items:center;gap:6px;padding:0;border:0}
+  .shell-sidebar .account-profile{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 8px;border-radius:var(--radius-pill);color:var(--ink)}
+  .shell-sidebar .account-profile .avatar{width:32px;height:32px}
+  .shell-sidebar .account-profile.active{background:var(--tint)}
+  .shell-sidebar .sidebar-sign-out{width:44px;height:44px;border-radius:50%;color:var(--muted)}
+  @media(hover:hover){
+    .app-shell .shell-sidebar .sidebar-nav .sidebar-item:not(.active):hover{background:color-mix(in srgb,var(--tint) 55%,transparent)!important}
+    .shell-sidebar .storage-card:hover{border-color:var(--accent)}
+    .shell-sidebar .sidebar-shortcuts:hover,.shell-sidebar .sidebar-sign-out:hover,.shell-sidebar .account-profile:not(.active):hover{background:var(--bg)}
+  }
+  /* With a mouse, desktop rows sit closer (40px, still well over the 24px minimum) so an administrator's full list fits a 900px window; touch keeps 44px. */
+  @media(width >= 1024px) and (pointer:fine){.app-shell .shell-sidebar:not(.sidebar-rail) .sidebar-nav .sidebar-item{min-height:40px}.shell-sidebar:not(.sidebar-rail) .sidebar-list,.shell-sidebar:not(.sidebar-rail) .sidebar-section ul{gap:0}}
+  /* Only pointer users read the shortcut list from the sidebar; "?" opens it anywhere. */
+  @media(hover:none),(pointer:coarse){.shell-sidebar .sidebar-shortcuts{display:none}}
+
+  /* Tablet rail: the bar's tabs with labels under their icons, Inbox and You; the rest lives on You. */
+  .shell-sidebar.sidebar-rail .brand{justify-content:center;padding:0}
+  .shell-sidebar.sidebar-rail .brand-name,.shell-sidebar.sidebar-rail .sidebar-heading,.shell-sidebar.sidebar-rail .sidebar-you li:not(.sidebar-rail-keep),.shell-sidebar.sidebar-rail .storage-card,.shell-sidebar.sidebar-rail .sidebar-shortcuts,.shell-sidebar.sidebar-rail .sidebar-sign-out{display:none!important}
+  .shell-sidebar.sidebar-rail .sidebar-you:not(:has(.sidebar-rail-keep)){display:none}
+  .shell-sidebar.sidebar-rail .sidebar-section+.sidebar-section{margin-top:4px}
+  .shell-sidebar.sidebar-rail .sidebar-you{padding-top:8px;border-top:1px solid var(--line)}
+  .app-shell .shell-sidebar.sidebar-rail .sidebar-nav .sidebar-item{flex-direction:column;justify-content:center;gap:4px;min-height:58px;padding:6px 2px;border-radius:20px;font-size:max(10.5px,.6875rem);font-weight:600;text-align:center}
+  .app-shell .shell-sidebar.sidebar-rail .sidebar-nav .sidebar-item.active{font-weight:700}
+  .shell-sidebar.sidebar-rail .sidebar-label{max-width:100%}
+  .shell-sidebar.sidebar-rail .sidebar-pill{border-radius:20px}
+  .shell-sidebar.sidebar-rail .nav-unread{position:absolute;top:4px;left:calc(50% + 4px);margin:0}
+  .shell-sidebar.sidebar-rail .sidebar-bottom{justify-items:center}
+  .shell-sidebar.sidebar-rail .account-profile{flex-direction:column;gap:3px;min-height:58px;padding:4px 8px;border-radius:20px;font-size:max(10.5px,.6875rem);font-weight:600}
+  .shell-sidebar.sidebar-rail .account-name{display:block!important}
+
+  /* The selection bar sits over the content column, clear of the sidebar; the page makes room for it. */
+  .main-shell:has(.selection-bar) .workspace{padding-bottom:168px!important}
+}
+@media(width >= 1024px){:root{--sidebar-width:248px}}
+/* Short desktop windows keep more rows in view: the storage card shrinks to its title. */
+@media(width >= 1024px) and (height < 680px){.shell-sidebar .storage-card :is(small,.meter){display:none}.shell-sidebar .storage-card{padding:8px 14px}}
+
+/* ---------- Drop to upload (Phase 9) ---------- */
+.drop-target{position:fixed;top:0;right:0;bottom:0;left:var(--sidebar-width);z-index:70;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--tint) 62%,transparent);pointer-events:none}
+.drop-target::before{content:'';position:absolute;inset:14px;border:3px dashed var(--accent);border-radius:var(--radius-card)}
+.drop-target-card{position:relative;display:grid;justify-items:center;gap:6px;max-width:min(420px,100%);padding:24px 28px;border-radius:var(--radius-card);background:var(--surface);color:var(--ink);text-align:center;box-shadow:0 18px 48px color-mix(in srgb,var(--ink) 18%,transparent)}
+.drop-target-card svg{width:56px;height:56px;padding:14px;border-radius:var(--radius-well);background:var(--tint);color:var(--accent)}
+.drop-target-card strong{font-size:1.25rem;font-weight:700}
+.drop-target-card small{color:var(--muted);font-size:.9375rem;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+  .drop-target{animation:drop-target-in var(--spring-fade-duration) var(--spring-fade) both}
+  .drop-target-card{animation:drop-card-in var(--spring-space-fast-duration) var(--spring-space-fast) both}
+}
+@keyframes drop-target-in{from{opacity:0}}
+@keyframes drop-card-in{from{opacity:0;transform:scale(.94)}}
+/* Forced colours drop box-shadows, and several fields and the blob button draw focus only that
+   way, so every keyboard focus gets a system-colour outline there. */
+@media(forced-colors:active){:focus-visible{outline:2px solid Highlight!important;outline-offset:2px}.workspace:focus-visible{outline:none!important}}
+@media(forced-colors:active){.shell-sidebar .sidebar-item[aria-current=page]{outline:2px solid Highlight;outline-offset:-3px}.drop-target::before{border-color:Highlight}.drop-target-card{border:1px solid CanvasText}}
+
+/* ---------- One-shot moments (kept from the old motion system, retired in Phase 10b) ---------- */
+/* Empty states rise once and their icon settles; Backy surfaces once beside the name on
+   sign-in and first run. Nothing loops, and reduced motion removes both. */
+@media(prefers-reduced-motion:no-preference){
+  .empty{animation:moment-rise var(--spring-space-duration) var(--spring-space) both}
+  .empty>svg,.empty .empty-icon{animation:moment-settle var(--spring-space-duration) var(--spring-space) 90ms both}
+  .auth-brand .brand-whale{animation:backy-surface var(--spring-space-slow-duration) var(--spring-space-slow) 120ms both}
+}
+@keyframes moment-rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes moment-settle{from{opacity:0;transform:translateY(14px) scale(.8)}}
+@keyframes backy-surface{0%{opacity:0;transform:translateY(10px) scale(.85)}60%{opacity:1}}
+
+/* ---------- Album hero ----------
+   On an album page the arched header grows by the room the cover card took (album-hero.ts) and the
+   cover fills it, clipped by the arch's curve. It fades into shell colour under the status bar and the
+   top row (back button, header icons), whose controls sit on dark backings. The title sits large at the
+   cover's bottom-left, above the curve, on a bottom scrim that is solid ink up to the title's top
+   (--hero-title-cover, measured by ArchedHeader) and keeps 4.5:1 over any photo, even a white one
+   (tests/album-hero.test.ts). Scrolling lifts the arch, fades the cover away and moves the title onto
+   its compact copy in the top row. */
+.shell-header.has-backdrop{--hero-scrim:color-mix(in srgb,var(--ink) 70%,transparent)}
+.shell-header-backdrop{position:absolute;inset:0;overflow:hidden;background:var(--shell)}
+.shell-header-backdrop .album-hero-cover{position:absolute;inset:0;display:block}
+.shell-header-backdrop .album-hero-cover .thumbnail{width:100%;height:100%;border-radius:0}
+.shell-header-backdrop .album-hero-cover img{width:100%;height:100%;object-fit:cover}
+/* A faint ink shade along the curve keeps a white photo's edge distinct from the page. */
+.shell-header-backdrop::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--ink) 16%,transparent),transparent 22%),linear-gradient(to bottom,var(--shell) 0,var(--shell) calc(var(--safe-top,0px) + 10px),color-mix(in srgb,var(--shell) 72%,transparent) calc(var(--safe-top,0px) + 56px),transparent calc(var(--safe-top,0px) + 132px))}
+/* A light frosted blur, only under the title band, softens a busy photo behind it. */
+.shell-title-scrim{--hero-scrim-solid:calc(var(--hero-title-cover,120px) + 8px);position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,var(--hero-scrim) 0,var(--hero-scrim) var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 56px))}
+.shell-title-scrim::before{content:'';position:absolute;inset:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-mask-image:linear-gradient(to top,#000 var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 24px));mask-image:linear-gradient(to top,#000 var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 24px))}
+.shell-header-lead{display:flex;align-items:center;gap:6px;min-width:0}
+.shell-header-compact{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--on-shell);font-size:calc(var(--type-title) * 11 / 15);font-weight:700;line-height:1.15;letter-spacing:-.02em;opacity:0;pointer-events:none}
+/* Out of the grid (an absolute grid item would sit in its grid area), at the cover's bottom-left. */
+.shell-header.has-backdrop .shell-header-title{grid-area:auto;position:absolute;left:16px;right:16px;bottom:34px;display:block!important;margin:0;padding:0;transform-origin:0 0;pointer-events:none}
+.shell-header.has-backdrop .shell-header-title h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:break-word;color:var(--on-shell)!important;font-size:var(--type-title)!important;line-height:1.1!important}
+.shell-header.has-backdrop .shell-header-title .page-subtitle{display:block;margin:4px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--on-shell);font-size:.9375rem;font-weight:600}
+.shell-header-lead .page-back{flex:0 0 var(--hit);width:var(--hit);min-width:var(--hit);height:var(--hit);padding:0}
+.shell-header-lead .page-back:has(.page-back-label){flex:none;width:auto;gap:8px;padding:0 14px 0 10px}
+.shell-header.has-backdrop .page-back{margin-left:0!important;background:var(--hero-scrim)!important;border-radius:var(--radius-pill)}
+/* A page's detail line (an album's count) sits under the hero title, inside the solid scrim, and its
+   aside (the album's people) at the cover's bottom-right beside the title, which leaves it room. */
+.shell-header-detail{min-width:0;margin:0;color:var(--meta-text,inherit);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.875rem;font-weight:600;line-height:1.35}
+.shell-header.has-backdrop .shell-header-title .shell-header-detail{margin-top:6px;color:var(--on-shell)}
+.shell-header-meta{--meta-ink:var(--on-shell);--meta-text:var(--on-shell);--meta-ring:var(--shell);display:flex;align-items:center;gap:10px;min-width:0}
+.shell-header.condensed .shell-header-meta{pointer-events:none!important}
+.shell-header.has-backdrop .shell-header-aside{position:absolute;right:16px;bottom:30px;--meta-ring:var(--ink)}
+.shell-header.has-backdrop:has(>.shell-header-aside) .shell-header-title{right:calc(24px + var(--hero-aside-width,0px))}
+@media(max-width:720px){
+  /* No cover: the count and people take a row under the title, folding away as the arch rises. */
+  .workspace>.app-page-header.shell-header:has(>.shell-header-meta:not(.shell-header-aside)){grid-template-areas:'title account' 'meta meta' 'status status'}
+  .workspace>.app-page-header.shell-header:has(>.shell-header-meta:not(.shell-header-aside)):has(.transfers-entry[data-state=idle]){grid-template-areas:'title status account' 'meta meta meta'}
+  .shell-header>.shell-header-meta:not(.shell-header-aside){grid-area:meta;justify-content:space-between;margin-top:-6px}
+}
+@media(width > 720px){
+  .shell-header.has-backdrop .shell-header-aside{right:24px;bottom:40px}
+  .shell-header.has-backdrop:has(>.shell-header-aside) .shell-header-title{right:calc(32px + var(--hero-aside-width,0px))}
+  /* The wide plain header is light: the row sits under the title in ink and muted text. */
+  .workspace>.app-page-header.shell-header>.shell-header-meta:not(.shell-header-aside){--meta-ink:var(--ink);--meta-text:var(--muted);--meta-ring:var(--bg);order:10;flex-basis:100%}
+}
+/* Over a photo a white ring alone can vanish, so focus gets a dark ring inside it. */
+.shell-header.has-backdrop :is(.page-back,.shell-header-account button,.transfers-entry,.archive-search-trigger,.cleanup-hint):focus-visible{outline:3px solid var(--on-shell);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+/* Header icons and an upload status line or cleanup hint lying over the photo get the same dark backing. */
+.shell-header.has-backdrop :is(.shell-header-refresh,.shell-header-bell,.transfers-entry[data-state=idle],.archive-search-trigger){background:var(--hero-scrim)!important}
+@media(max-width:720px){.shell-header.has-backdrop :is(.shell-header-refresh,.shell-header-bell,.transfers-entry[data-state=idle]){background-clip:content-box!important}.shell-header-lead .page-back,.shell-header-lead .page-back:has(.page-back-label){flex:0 0 var(--hit);width:var(--hit);padding:calc((var(--hit) - var(--icon-btn)) / 2)}.shell-header.has-backdrop .page-back{background-clip:content-box!important}}
+.shell-header.has-backdrop .transfers-entry:not([data-state=idle]),.shell-header.has-backdrop>.cleanup-hint{background:var(--hero-scrim)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+@media(max-width:720px){
+  /* Added to whichever bottom padding the arch has (it tightens when the status is an idle icon). */
+  .workspace>.app-page-header.shell-header.has-backdrop{padding-bottom:calc(var(--header-pad-bottom) + 8px + var(--backdrop-extent-phone,0px))!important}
+  .workspace>.app-page-header.shell-header.has-backdrop:has(.transfers-entry[data-state=idle]){padding-bottom:calc(var(--header-pad-bottom) + var(--backdrop-extent-phone,0px))!important}
+}
+@media(width > 720px){
+  /* Wide screens have no arch elsewhere; under a hero the header becomes one across the content column. */
+  .workspace>.app-page-header.shell-header.has-backdrop{isolation:isolate;padding:18px 24px calc(18px + var(--backdrop-extent-wide,0px))!important;border-bottom-color:transparent!important;background:transparent!important;color:var(--on-shell);pointer-events:none}
+  .workspace>.app-page-header.shell-header.has-backdrop>*{pointer-events:auto}
+  .shell-header.has-backdrop .shell-header-arch{--arch-rest:inset(-200px 0 0 round 0 0 50% 50% / 0 0 40px 40px);--arch-condensed:inset(-200px 0 0 round 0 0 var(--radius-card) var(--radius-card));display:block;position:absolute;inset:0;z-index:-1;clip-path:var(--arch-rest);background:var(--shell);pointer-events:none}
+  .shell-header.has-backdrop .shell-header-lead{flex:0 1 auto;margin-right:auto}
+  /* The wide arch's 40px curve needs a little more room under the title. */
+  .shell-header.has-backdrop .shell-header-title{left:24px;right:24px;bottom:44px}
+  .shell-header.has-backdrop .page-back-label{color:var(--on-shell)}
+  .shell-header.has-backdrop .archive-search-trigger{border-radius:var(--radius-pill)}
+  .shell-header.has-backdrop :is(.page-back,.archive-search-trigger,.transfers-entry){color:var(--on-shell)!important}
+  .shell-header.has-backdrop :is(.archive-search-trigger,.transfers-entry){background:var(--hero-scrim)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .shell-header.has-backdrop .transfers-entry[data-state=idle] .status-line-text,.shell-header.has-backdrop .status-line-mark{color:var(--on-shell)}
+  .shell-header.has-backdrop :is(.archive-search-trigger,.transfers-entry):hover{background:color-mix(in srgb,var(--ink) 84%,transparent)!important}
+}
+
+/* ---------- Compact phone density (user decision 2026-11-29) ----------
+   Sizes come from the density tokens in daylight.css. Only the painted shape shrinks: every control
+   keeps a --hit touch box (44px, 48px on touch). Two patterns, chosen by how a control paints:
+   - Painted by a pseudo-element (buttons, tabs, album icons, header icons): the box stays --hit and
+     the paint is inset (daylight.css, album-page.css and the phone shell above).
+   - Painted on the element itself (chips and sheet choices): the element is the compact size and an
+     invisible ::before reaches out to the --hit box (1px more, for a bordered chip), so taps around the chip still land on it. */
+@media(max-width:720px){
+  :is(.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button){--compact-h:var(--chip-h)}
+  :is(.choice-list button,.jump-to-date,.viewer-original){--compact-h:var(--control-h)}
+  .viewer-round{--compact-h:var(--icon-btn)}
+  :is(.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button,.choice-list button,.jump-to-date,.viewer-original,.viewer-round){position:relative;min-height:var(--compact-h)!important;height:var(--compact-h);padding-block:0!important;font-size:var(--type-small)!important}
+  :is(.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button,.choice-list button,.jump-to-date,.viewer-original,.viewer-round)::before{content:''!important;display:block!important;position:absolute!important;inset:calc(min(0px,(var(--compact-h) - var(--hit)) / 2) - 1px) 0!important;z-index:1;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;pointer-events:auto!important}
+  .viewer-round{width:var(--icon-btn);border-radius:14px}
+  .viewer-round::before{inset:min(0px,(var(--icon-btn) - var(--hit)) / 2)!important}
+
+  /* Segmented tabs: the tab box is the touch box; the selected pill and its edge are --control-h. */
+  .library-tabs{padding-block:0}
+  .library-tabs button{min-height:var(--hit)}
+  .library-tabs button::before,.library-tabs button[aria-selected]::after{inset:calc((var(--hit) - var(--control-h)) / 2) 0}
+
+  /* Viewer actions: the bar keeps --hit buttons with bottom-bar labels. */
+  .viewer-actions{padding:4px}
+  .viewer-actions>button,.viewer-actions .download-control>button{min-height:var(--hit);font-size:var(--type-tab)!important}
+  /* Wrapped chip rows leave room for each row's touch reach, so a first-row chip keeps its full --hit. */
+  .group-choices,.tag-choices,.album-scope{row-gap:calc(var(--hit) - var(--chip-h))!important}
+}

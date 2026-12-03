@@ -1,0 +1,5 @@
+{
+  "projectToken": "phc_BbB6yaD6RitLp2Ya5DtZATRzMHeCWsQ8JqHXSz2fx57Z",
+  "apiHost": "https://us.i.posthog.com",
+  "origins": ["https://openbacky.com", "https://www.openbacky.com", "https://app.openbacky.com"]
+}

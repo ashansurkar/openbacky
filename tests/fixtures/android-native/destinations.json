@@ -1,0 +1,34 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/device-sync/destinations",
+    "headers": {
+      "Authorization": "Bearer exampleDeviceSecret_doNotStorePlaintext___________",
+      "X-Openbacky": "1",
+      "Origin": "https://app.openbacky.com"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "destinations": [
+        {
+          "id": "managed",
+          "name": "OpenBacky storage",
+          "kind": "managed",
+          "connectorId": null,
+          "writable": true
+        }
+      ],
+      "folders": [
+        {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "name": "Camera",
+          "parentId": null,
+          "connectorId": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

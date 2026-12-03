@@ -1,0 +1,32 @@
+/* Selection sits inside the existing shape, without changing layout or focus. Photo tiles draw their own ring (MediaCard). */
+:root{--selection-edge:var(--accent);--selection-duration:160ms;--selection-ease:cubic-bezier(.16,1,.3,1)}
+
+:is(.file-list:not(.grid) .file-row,.library-workspace .grid .file-icon,.device-image,.album-cover,.candidate-thumb,.cover-options button)::after{
+  content:'';position:absolute;inset:0;z-index:3;border:2px solid var(--selection-edge);border-radius:inherit;opacity:0;pointer-events:none;
+}
+:is(.album-cover,.candidate-thumb,.cover-options button){position:relative}
+:is(.file-list:not(.grid) .file-row.selected-row,.library-workspace .grid .selected-row .file-icon,.device-card.selected .device-image,.selected-album .album-cover,.candidate-grid>button.selected .candidate-thumb,.cover-options button.chosen)::after{opacity:1}
+
+/* Option edges share one weight; the check and mint surface still carry state. */
+:is(.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row){position:relative}
+:is(.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{
+  content:'';position:absolute;inset:0;z-index:1;border:1px solid var(--selection-edge);border-radius:inherit;opacity:0;pointer-events:none;
+}
+:is(.choice-list button.chosen,.group-choices button.chosen,.filter-chip.chosen,.uploader-choices button.chosen,.destination-tree-choice.selected,.household-chips button.selected,.share-mode.active,.media-types label.selected,.organization label.selected,.share-row:has(.share-list-selector input:checked))::after{opacity:1}
+
+/* Tabs and compact view choices use the lighter option edge too. */
+:is(.library-tabs button,.media-kind-filters button,.filter-chips button,.sharing-tabs button,.select-options [role=option]){position:relative}
+:is(.library-tabs button,.media-kind-filters button,.filter-chips button,.sharing-tabs button,.select-options [role=option])::after{content:'';position:absolute;inset:0;z-index:1;display:block;border:1px solid var(--selection-edge);border-radius:inherit;opacity:0;pointer-events:none}
+:is(.library-tabs button[aria-selected=true],.media-kind-filters button.active,.filter-chips button.active,.sharing-tabs button.active,.select-options [role=option][aria-selected=true])::after{opacity:1}
+.library-tabs button[aria-selected]::after{display:block;height:auto;border-radius:inherit;background:transparent}
+@media(max-width:720px){.albums-workspace .album-detail .media-kind-filters button::after{inset:5px;border-radius:9px}}
+
+@media(prefers-reduced-motion:no-preference){
+  :is(.library-tabs button,.media-kind-filters button,.filter-chips button,.sharing-tabs button,.select-options [role=option])::after{transition:opacity var(--selection-duration) var(--selection-ease)}
+  :is(.file-list:not(.grid) .file-row,.library-workspace .grid .file-icon,.device-image,.album-cover,.candidate-thumb,.cover-options button,.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{transition:opacity var(--selection-duration) var(--selection-ease)}
+}
+@media(forced-colors:active){
+  :root{--selection-edge:Highlight}
+  :is(.library-tabs button,.media-kind-filters button,.filter-chips button,.sharing-tabs button,.select-options [role=option])::after{forced-color-adjust:none}
+  :is(.file-list:not(.grid) .file-row,.library-workspace .grid .file-icon,.device-image,.album-cover,.candidate-thumb,.cover-options button,.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{forced-color-adjust:none;box-shadow:none}
+}

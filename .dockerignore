@@ -1,0 +1,30 @@
+# Only source inputs used by the self-hosted image enter the build context.
+# In particular, never send worktrees, memory, evidence, backups or credentials.
+**
+!Dockerfile
+!package.json
+!analytics.config.json
+!bun.lock
+!tsconfig.json
+!tsconfig.server.json
+!svelte.config.ts
+!vite.config.ts
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!licenses/
+!licenses/bun/
+!licenses/bun/**
+!scripts/
+!scripts/runtime-notices.ts
+!src/
+!src/**
+!server/
+!server/*.ts
+!server/package.json
+!server/bun.lock
+!static/
+!static/**
+!media-container/
+!media-container/*.ts
+!media-container/package.json
+!media-container/bun.lock

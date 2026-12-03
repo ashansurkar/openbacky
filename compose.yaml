@@ -1,0 +1,44 @@
+services:
+  openbacky:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      # Exact public address, no trailing slash (for example https://files.example.com).
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      # Required to create the owner account: at least 24 random characters. Ignored afterwards.
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      # Storage and upload limits, in bytes.
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-10737418240}
+      STORAGE_QUOTA_BYTES: ${STORAGE_QUOTA_BYTES:-107374182400}
+      MIN_FREE_BYTES: ${MIN_FREE_BYTES:-16777216}
+      # Preview and cache budgets, in bytes.
+      MAX_PREVIEW_BYTES: ${MAX_PREVIEW_BYTES:-536870912}
+      THUMBNAIL_CACHE_BYTES: ${THUMBNAIL_CACHE_BYTES:-536870912}
+      VIDEO_CACHE_BYTES: ${VIDEO_CACHE_BYTES:-2147483648}
+      # Accounts and sharing.
+      TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
+      MAX_HOUSEHOLD_MEMBERS: ${MAX_HOUSEHOLD_MEMBERS:-25}
+      MAX_CONNECTORS: ${MAX_CONNECTORS:-5}
+      MAX_PRIVATE_SHARES: ${MAX_PRIVATE_SHARES:-1000}
+      # Exact private S3-compatible endpoint origins, comma-separated; empty for public providers.
+      STORAGE_ENDPOINT_ALLOWLIST: ${STORAGE_ENDPOINT_ALLOWLIST:-}
+      # Optional secrets; generated in the data volume when empty. Keep them with your backups.
+      CONNECTOR_ENCRYPTION_KEY: ${CONNECTOR_ENCRYPTION_KEY:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      # Optional features: set to 1 to enable.
+      OPENBACKY_ADAPTIVE_VIDEO: ${OPENBACKY_ADAPTIVE_VIDEO:-}
+      OPENBACKY_TRACE_MEDIA: ${OPENBACKY_TRACE_MEDIA:-}
+    volumes:
+      - openbacky_data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  openbacky_data:

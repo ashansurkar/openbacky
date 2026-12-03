@@ -1,0 +1,51 @@
+/* Rules the animation modules rely on. Load after tokens.css. */
+
+/* View transitions: hits still land on <html> while one runs; transition.ts skips it and retargets the tap. */
+::view-transition-group(*) {
+  animation-duration: var(--spring-space-duration);
+  animation-timing-function: var(--spring-space);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--spring-fade-duration);
+  animation-timing-function: var(--spring-fade);
+}
+html[data-transition='forward']::view-transition-old(root) { animation: ob-page-out-start var(--spring-space-duration) var(--spring-space) both; }
+html[data-transition='forward']::view-transition-new(root) { animation: ob-page-in-end var(--spring-space-duration) var(--spring-space) both; }
+html[data-transition='back']::view-transition-old(root) { animation: ob-page-out-end var(--spring-space-duration) var(--spring-space) both; }
+html[data-transition='back']::view-transition-new(root) { animation: ob-page-in-start var(--spring-space-duration) var(--spring-space) both; }
+html[data-transition='sideways']::view-transition-old(root) { animation: ob-page-fade-out var(--spring-fade-duration) var(--spring-fade) both; }
+html[data-transition='sideways']::view-transition-new(root) { animation: ob-page-fade-in var(--spring-space-duration) var(--spring-space) both; }
+@keyframes ob-page-out-start { to { transform: translateX(-8%); opacity: 0; } }
+@keyframes ob-page-out-end { to { transform: translateX(8%); opacity: 0; } }
+@keyframes ob-page-in-end { from { transform: translateX(8%); opacity: 0; } }
+@keyframes ob-page-in-start { from { transform: translateX(-8%); opacity: 0; } }
+@keyframes ob-page-fade-out { to { opacity: 0; } }
+@keyframes ob-page-fade-in { from { transform: scale(0.98); opacity: 0; } }
+
+/* Presence: closed elements are not rendered; closing ones stay until their exit ends. */
+[data-presence]:not([data-open]):not([data-closing]) { display: none; }
+[data-presence='sheet'] { --presence-closed: translateY(100%); --presence-opacity: 1; }
+[data-presence='menu'] { --presence-closed: translateY(-4px) scale(0.96); --presence-opacity: 0; }
+[data-presence='toast'] { --presence-closed: translateY(16px) scale(0.98); --presence-opacity: 0; }
+[data-presence='popover'] { --presence-closed: scale(0.96); --presence-opacity: 0; }
+[data-presence][data-presence-css] {
+  transition:
+    transform var(--spring-space-fast-duration) var(--spring-space-fast),
+    opacity var(--spring-fade-duration) var(--spring-fade),
+    display var(--spring-space-fast-duration) allow-discrete,
+    overlay var(--spring-space-fast-duration) allow-discrete;
+}
+[data-presence='sheet'][data-presence-css] {
+  transition-duration: var(--spring-space-duration), var(--spring-fade-duration), var(--spring-space-duration), var(--spring-space-duration);
+  transition-timing-function: var(--spring-space), var(--spring-fade), linear, linear;
+}
+[data-presence][data-presence-css]:not([data-open]) { transform: var(--presence-closed); opacity: var(--presence-opacity); }
+@starting-style {
+  [data-presence][data-presence-css][data-open] { transform: var(--presence-closed); opacity: var(--presence-opacity); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-presence] { --presence-closed: none; --presence-opacity: 0; }
+  [data-presence][data-presence-css],
+  [data-presence='sheet'][data-presence-css] { transition-duration: var(--spring-fade-fast-duration); transition-timing-function: linear; }
+}

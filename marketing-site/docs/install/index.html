@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2f6f5">
+    <meta name="description" content="Start openBacky on your server in a few minutes, create the administrator account and invite your household.">
+    <link rel="canonical" href="https://openbacky.com/docs/install/">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="openBacky">
+    <meta property="og:url" content="https://openbacky.com/docs/install/">
+    <meta property="og:title" content="Install with Docker Compose — openBacky self-hosting">
+    <meta property="og:description" content="Start openBacky on your server in a few minutes, create the administrator account and invite your household.">
+    <meta property="og:image" content="https://openbacky.com/assets/og-image.png">
+    <meta name="twitter:card" content="summary">
+    <link rel="icon" href="/assets/favicon.ico?v=harbour" sizes="any">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=harbour-3">
+    <title>Install with Docker Compose — openBacky self-hosting</title>
+    <link rel="stylesheet" href="/analytics.css">
+    <script type="module" src="/analytics.js"></script>
+  </head>
+  <body>
+    <div class="marketing legal-page docs-page">
+      <a class="skip" href="#docs">Skip to the guide</a>
+      <header class="site-nav wrap legal-nav">
+        <a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-64.png" srcset="/assets/whale-128.png 2x" alt="" width="54" height="54"><span class="brand-name" translate="no">open<span class="brand-accent">Backy</span></span> <span class="beta-badge">Beta</span></a>
+        <nav aria-label="Main navigation"><a href="/#own-cloud">Get started</a><a href="/docs/" aria-current="page">Self-host</a><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">GitHub <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+        <div class="nav-actions"><a class="nav-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><span>Get the Android app</span></a><a class="nav-app" href="https://app.openbacky.com">Try openBacky <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+      </header>
+
+      <main id="docs">
+        <section class="legal-hero wrap" aria-labelledby="doc-title">
+          <div>
+            <h1 id="doc-title">Install with Docker Compose</h1>
+            <p class="legal-intro">Start openBacky on your server in a few minutes, create the administrator account and invite your household.</p>
+          </div>
+          <dl class="legal-meta">
+            <div><dt>Release</dt><dd>0.3.0-rc.1 (beta)</dd></div>
+            <div><dt>Updated</dt><dd>2 December 2026</dd></div>
+            <div><dt>Source</dt><dd><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">GitHub</a></dd></div>
+          </dl>
+        </section>
+
+        <div class="legal-layout docs-layout wrap">
+          <article class="legal-copy docs-copy">
+<p>These steps install openBacky <strong>0.3.0-rc.1</strong>, a release candidate of the first beta. Every command runs
+on the server.</p>
+<h2 id="1-create-a-folder-and-download-the-compose-file">1. Create a folder and download the Compose file</h2>
+<pre><code class="language-sh">mkdir openbacky &amp;&amp; cd openbacky
+curl -fsSL -o compose.yaml https://github.com/ashishventures/openbacky/releases/download/v0.3.0-rc.1/compose.release.yaml
+</code></pre>
+<p>The Compose file runs the container with a read-only filesystem, no extra privileges and a named volume,
+<code>openbacky_data</code>, that holds the database and your files.</p>
+<h2 id="2-create-the-env-file">2. Create the <code>.env</code> file</h2>
+<p>Create a file named <code>.env</code> next to <code>compose.yaml</code>:</p>
+<pre><code class="language-sh">cat &gt; .env &lt;&lt;EOF
+OPENBACKY_IMAGE=docker.io/ashishansurkar/openbacky:0.3.0-rc.1
+PUBLIC_ORIGIN=http://localhost:8080
+SETUP_TOKEN=$(openssl rand -base64 32)
+EOF
+</code></pre>
+<ul>
+<li><code>OPENBACKY_IMAGE</code> pins the exact version. Change it only when you choose to upgrade.</li>
+<li><code>PUBLIC_ORIGIN</code> is the address people type into their browser, with no trailing slash. Keep
+<code>http://localhost:8080</code> for now; when you put openBacky behind HTTPS, set it to that address, for
+example <code>https://files.example.com</code>.</li>
+<li><code>SETUP_TOKEN</code> is the one-time key that creates the administrator account. openBacky never makes one up
+for you: it must be at least 24 characters, and it is ignored once the administrator exists.</li>
+</ul>
+<p>Every other setting is optional. See <a href="/docs/configuration/">Configuration</a>.</p>
+<h2 id="3-start-openbacky">3. Start openBacky</h2>
+<pre><code class="language-sh">docker compose pull
+docker compose up -d
+docker compose ps
+</code></pre>
+<p>After a few seconds the status shows <code>healthy</code>. If it does not, read the log:</p>
+<pre><code class="language-sh">docker compose logs openbacky
+</code></pre>
+<p>The log ends with <code>Create the owner account with your SETUP_TOKEN.</code> when everything is ready.</p>
+<h2 id="4-create-the-administrator-account">4. Create the administrator account</h2>
+<ol>
+<li>Open <code>http://localhost:8080</code> in a browser on the server. On another computer, use an SSH tunnel such as
+<code>ssh -L 8080:127.0.0.1:8080 you@your-server</code> and open the same address.</li>
+<li>Enter the <code>SETUP_TOKEN</code> value from <code>.env</code> as the <strong>Setup key</strong>.</li>
+<li>Enter your email address and a password of at least 12 characters, then choose <strong>Create your space</strong>.</li>
+</ol>
+<p>Your email address is your username; openBacky does not send email. Now remove the setup key, because it
+is no longer needed:</p>
+<pre><code class="language-sh">sed -i.bak '/^SETUP_TOKEN=/d' .env &amp;&amp; rm .env.bak
+docker compose up -d
+</code></pre>
+<h2 id="5-invite-your-household">5. Invite your household</h2>
+<p>Open <strong>You → Household</strong> and add each person. openBacky shows a temporary password once; give it to them
+privately. They choose their own password when they first sign in, and each person gets a private space.</p>
+<h2 id="6-reach-it-from-other-devices">6. Reach it from other devices</h2>
+<p>The Compose file only listens on the server itself (<code>127.0.0.1:8080</code>), so nothing is exposed by accident.
+To use openBacky from phones and other computers:</p>
+<ol>
+<li>Point a domain or subdomain at your server, or use a tunnel.</li>
+<li>Put an HTTPS reverse proxy in front of port <code>8080</code> of the server.</li>
+<li>Set <code>PUBLIC_ORIGIN</code> in <code>.env</code> to the exact HTTPS address and run <code>docker compose up -d</code>.</li>
+</ol>
+<p>HTTPS is required for passkeys and for installing the app on phones. Uploads are sent in 8 MiB parts, so
+they also work through proxies that limit request size, such as Cloudflare.</p>
+<h2 id="updating-to-a-new-version">Updating to a new version</h2>
+<ol>
+<li>Read the release notes for the new version.</li>
+<li>Stop openBacky and back up the whole <code>openbacky_data</code> volume.</li>
+<li>Change <code>OPENBACKY_IMAGE</code> in <code>.env</code> to the new version, then run <code>docker compose pull</code> and
+<code>docker compose up -d</code>.</li>
+</ol>
+<p>openBacky upgrades its database automatically when it starts. An older version refuses to start on a
+newer database, so keep your backup until you are happy with the new version.</p>
+<h2 id="stopping-and-removing">Stopping and removing</h2>
+<ul>
+<li><code>docker compose stop</code> stops openBacky and keeps everything.</li>
+<li><code>docker compose down</code> removes the container and keeps your data volume.</li>
+<li><strong>Never run <code>docker compose down -v</code> unless you mean to delete every file and account.</strong></li>
+</ul>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<div class="docs-table" tabindex="0"><table>
+<thead>
+<tr><th>What you see</th><th>What to do</th></tr>
+</thead>
+<tbody>
+<tr><td data-label="What you see">The setup page says <strong>Set SETUP_TOKEN…</strong> or <strong>must be at least 24 characters</strong></td><td data-label="What to do">Add or lengthen <code>SETUP_TOKEN</code> in <code>.env</code>, then run <code>docker compose up -d</code>.</td></tr>
+<tr><td data-label="What you see"><code>Another OpenBacky process owns this data directory</code> in the log</td><td data-label="What to do">Another openBacky container is using the same volume. Stop it first.</td></tr>
+<tr><td data-label="What you see">Sign-in works on the server but not through your domain</td><td data-label="What to do">Make sure <code>PUBLIC_ORIGIN</code> exactly matches the address in the browser, including <code>https://</code>.</td></tr>
+<tr><td data-label="What you see">You forgot the administrator password</td><td data-label="What to do">Run <code>docker compose exec openbacky bun server/reset-password.ts</code> in an interactive terminal.</td></tr>
+</tbody>
+</table></div>
+
+          </article>
+          <nav class="docs-nav" aria-label="Self-hosting guide"><h2>Self-hosting</h2><ol><li><a href="/docs/">Overview</a></li><li><a href="/docs/install/" aria-current="page">Install with Docker Compose</a></li><li><a href="/docs/configuration/">Configuration</a></li></ol><p><a href="https://github.com/ashishventures/openbacky/tree/main/docs/self-hosting" target="_blank" rel="noreferrer">Read on GitHub</a></p></nav>
+        </div>
+      </main>
+
+      <footer class="site-footer wrap" id="footer">
+        <div class="footer-main">
+          <div class="footer-brand"><a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-64.png" srcset="/assets/whale-128.png 2x" alt="" width="42" height="42"><span class="brand-name" translate="no">open<span class="brand-accent">Backy</span></span></a><p>Private by default.<br>Shared when you choose.</p><a class="footer-start" href="https://app.openbacky.com">Start free <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+          <nav class="footer-column" aria-label="Explore openBacky"><h2>Explore</h2><a href="/#sharing">Sharing</a><a href="/#own-cloud">Your storage</a><a href="/pricing">Pricing</a><a href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+          <nav class="footer-column" aria-label="openBacky ownership"><h2>Make it yours</h2><a href="/pricing/#self-host">Self-hosting</a><a href="/docs/">Self-hosting docs</a><a href="https://github.com/ashishventures/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a href="/privacy" aria-current="page">Privacy policy</a><a href="/terms/">Terms</a><a href="/refunds/">Refunds &amp; cancellation</a></nav>
+        </div>
+        <div class="footer-bottom"><span class="footer-copyright">&copy; 2026 openBacky</span></div>
+      </footer>
+    </div>
+    <script src="/main.js?v=harbour-2" defer></script>
+  </body>
+</html>

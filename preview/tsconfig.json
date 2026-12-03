@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"bundler","strict":true,"skipLibCheck":true,"lib":["ES2022","DOM","DOM.Iterable"],"types":["bun"],"noEmit":true,"allowImportingTsExtensions":true},"include":["./**/*.ts","../scripts/visual-preview.ts"]}

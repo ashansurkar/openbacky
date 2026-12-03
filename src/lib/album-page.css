@@ -1,0 +1,56 @@
+/* The album page under its header: the option B icon row, month headings and the square grid
+   (plan Phase 6 and the 2026-11-27 decisions). Albums and the public and guest pages both draw
+   these, so they live here rather than in one component; `.album-detail` keeps each rule's weight
+   at what the album component's scoped style gave it. */
+.album-detail .album-detail-tools .collection-controls{display:contents}
+.album-detail .album-detail-tools .active-filters{flex-basis:100%;order:2}
+/* The icon row (option B, 2026-11-27): one row of --hit circles (40px painted on compact phones), the main action solid in the accent,
+   the media type chip and More at the end. */
+.album-detail .album-detail-tools{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.album-detail .album-detail-tools.has-more{padding-right:52px}
+.album-detail .album-tool{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;width:var(--hit);height:var(--hit);min-height:var(--hit);padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink);touch-action:manipulation}
+.album-detail .album-tool::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.album-detail .album-tool.solid{color:var(--on-accent)}.album-detail .album-tool.solid::before{background:var(--accent);box-shadow:none}
+.album-detail .album-tool[aria-pressed=true]{color:var(--on-accent)}.album-detail .album-tool[aria-pressed=true]::before{background:var(--accent);box-shadow:none}
+.album-detail .album-tool:active{transform:scale(.94)}
+.album-detail .album-tool-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.album-detail .album-more-actions{position:absolute;top:0;right:0}
+.album-detail .album-type-chip{display:inline-flex;align-items:center;gap:6px;flex:none;max-width:100%;min-height:36px;padding:0 10px 0 14px;border-radius:var(--radius-pill);background:var(--selection);color:var(--accent);font-size:.875rem;font-weight:650}
+.album-detail .album-type-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.album-detail .album-type-chip svg{flex:none}
+@media(pointer:coarse){.album-detail .album-tool::before{inset:2px}.album-detail .album-detail-tools{gap:4px}.album-detail .album-detail-tools.has-more{padding-right:52px}}
+/* Wide screens keep the order and grouping, with labels beside the icons. */
+@media(width > 720px){
+  .album-detail .album-tool:not(.album-more-actions){display:inline-flex;gap:8px;width:auto;padding:0 18px 0 14px;border-radius:var(--radius-pill);font-weight:650}
+  .album-detail .album-tool:not(.album-more-actions) .album-tool-label{position:static;width:auto;height:auto;clip-path:none}
+  .album-detail .album-detail-tools.has-more{padding-right:56px}
+}
+@media(prefers-reduced-motion:no-preference){.album-detail .album-tool{transition:transform var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}}
+@media(forced-colors:active){.album-detail .album-tool::before{border:1px solid ButtonText}.album-detail .album-tool[aria-pressed=true]::before{background:Highlight}}
+.album-detail .album-date-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+/* Month headings match Photos (--type-heading: 20px, 17px on compact phones). On a narrow phone a long day ("Wednesday, September 23")
+   keeps one line and ends in an ellipsis, while its count and checkbox keep their room. */
+.album-detail .album-group-heading{position:relative;display:flex;align-items:center;gap:7px;min-width:0;min-height:44px;margin-bottom:8px}
+.album-detail .album-group-heading h2{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--type-heading);font-weight:600;letter-spacing:-.01em}.album-detail .album-group-heading>span{flex:none;color:var(--muted);font-size:.8125rem;white-space:nowrap}
+.album-detail .album-group-heading>.group-date-jump{flex:none}
+.album-detail .album-group-heading .group-date-jump{min-height:24px;padding:0;border:0;background:transparent}
+.album-detail .album-group-heading>input[type=date]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+/* Same column sizing as Photos (Phase 9 --library-grid-min). */
+.album-detail .album-media{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--library-grid-min,150px),1fr));gap:3px}
+.album-detail .album-tile{min-width:0;transition:opacity var(--spring-fade-duration,.25s) var(--spring-fade,ease),filter var(--spring-fade-duration,.25s) var(--spring-fade,ease)}
+/* Filtering by person dims other people's photos instead of colour strips. */
+.album-detail .album-tile.dimmed{opacity:.32;filter:grayscale(.6)}
+/* As in Photos, the card stays square; the tile frame inside carries the 6px corners. */
+.album-detail .album-media .media-card.square-card{border-radius:0}
+.album-detail .album-empty{display:grid;justify-items:center;padding:56px 24px;border-radius:28px;background:var(--surface);text-align:center}
+.album-detail .album-empty>span{display:grid;place-items:center;width:80px;height:80px;border-radius:24px;background:var(--tint);color:var(--accent)}
+.album-detail .album-empty h3{margin:18px 0 0;font-size:1.125rem}.album-detail .album-empty p{max-width:460px;margin:8px 0 20px;color:var(--muted);line-height:1.55}
+.album-detail .album-more{display:flex;justify-content:center;margin-top:24px}
+@media(max-width:720px){
+  .album-detail .album-media{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* The icon row keeps the 14px the count had below the cover. */
+  .album-detail .album-detail-tools{margin-top:14px}
+  /* Compact phones: --icon-btn circles inside the full --hit touch box. */
+  .album-detail .album-tool::before{inset:calc((var(--hit) - var(--icon-btn)) / 2)}
+}
+@media(prefers-reduced-motion:reduce){.album-detail .album-tile{transition:none}.album-detail .album-tool:active{transform:none}}
+@media(forced-colors:active){.album-detail .album-tile.dimmed{opacity:.5}}

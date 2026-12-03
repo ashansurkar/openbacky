@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/server_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="@color/colorPrimaryDark">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/server_title"
+            android:textColor="#10272A"
+            android:textSize="26sp"
+            android:textStyle="bold"
+            android:accessibilityHeading="true" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/server_intro"
+            android:textColor="#4E6366"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/server_current"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="#0C6660"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/server_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="#FFF1E0"
+            android:padding="12dp"
+            android:textColor="#2A1500"
+            android:textSize="15sp"
+            android:visibility="gone"
+            android:accessibilityLiveRegion="polite" />
+
+        <Button
+            android:id="@+id/server_retry"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:textAllCaps="false"
+            android:backgroundTint="#E3ECEA"
+            android:textColor="#10272A"
+            android:text="@string/server_retry"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/server_use_hosted"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:minHeight="48dp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/colorPrimary"
+            android:textColor="#FFFFFF"
+            android:text="@string/server_use_hosted" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="@string/server_own_heading"
+            android:textColor="#10272A"
+            android:textSize="19sp"
+            android:textStyle="bold"
+            android:accessibilityHeading="true" />
+
+        <EditText
+            android:id="@+id/server_address"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:autofillHints="url"
+            android:hint="@string/server_address_hint"
+            android:imeOptions="actionGo"
+            android:importantForAutofill="yes"
+            android:inputType="textUri"
+            android:singleLine="true"
+            android:textColor="#10272A"
+            android:textColorHint="#6B7F82"
+            android:backgroundTint="#4E6366" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/server_address_help"
+            android:textColor="#4E6366"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/server_check"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:textAllCaps="false"
+            android:backgroundTint="#E3ECEA"
+            android:textColor="#10272A"
+            android:text="@string/server_check" />
+
+        <ProgressBar
+            android:id="@+id/server_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/server_result"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="#10272A"
+            android:textSize="15sp"
+            android:visibility="gone"
+            android:accessibilityLiveRegion="polite" />
+
+        <Button
+            android:id="@+id/server_connect"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/colorPrimary"
+            android:textColor="#FFFFFF"
+            android:text="@string/server_connect"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

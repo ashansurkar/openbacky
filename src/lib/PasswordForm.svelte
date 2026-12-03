@@ -1,0 +1,12 @@
+<script lang="ts">
+  import { api,type User } from './api';
+  import { KeyRound } from '@lucide/svelte';
+  import WhaleLoader from './WhaleLoader.svelte';
+  import './you-sections.css';
+  export let required=false;
+  export let onChanged:(user:User)=>void;
+  let currentPassword='',newPassword='',repeat='',error='',busy=false;
+  async function submit(event:SubmitEvent){event.preventDefault();error='';if(newPassword!==repeat){error='The new passwords do not match.';return;}busy=true;try{const data=await api('/auth/password','POST',{currentPassword,newPassword});currentPassword='';newPassword='';repeat='';onChanged(data.user);}catch(e){error=(e as Error).message;}finally{busy=false;}}
+</script>
+<section class="password-card" class:required><div class="you-card-head"><span class="you-icon" aria-hidden="true"><KeyRound size={required?24:20}/></span><div><h2>{required?'Choose your own password':'Change password'}</h2></div></div><p>{required?'Replace your temporary password before opening your space.':'Changing your password signs out your other sessions.'}</p><form onsubmit={submit}><label class="you-field">{required?'Temporary password':'Current password'}<input type="password" bind:value={currentPassword} required autocomplete="current-password" maxlength={1024}/></label><label class="you-field">New password<input type="password" bind:value={newPassword} required minlength={12} maxlength={1024} autocomplete="new-password"/></label><label class="you-field">Repeat new password<input type="password" bind:value={repeat} required minlength={12} maxlength={1024} autocomplete="new-password"/></label>{#if error}<div class="error you-error" role="alert">{error}</div>{/if}<button class="primary" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{/if}Save password</button></form></section>
+<style>.password-card{max-width:480px;width:100%;min-width:0}.password-card.required{padding:28px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card)}.password-card.required .you-icon{width:52px;height:52px}.password-card h2{margin:0;font-size:1.125rem;font-weight:650}.password-card.required h2{font-size:1.375rem;letter-spacing:-.015em}.password-card p{font-size:.9375rem;color:var(--muted);line-height:1.5;margin:12px 0 20px}.password-card form{display:grid;gap:16px}.password-card form>button{justify-self:start}@media(max-width:480px){.password-card form>button{justify-self:stretch}.password-card.required{padding:22px}}</style>

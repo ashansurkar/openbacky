@@ -1,0 +1,71 @@
+/* Approved memory-first refinements. Keep controls and their permission logic intact. */
+.file-list.grid .file-icon:not(.has-preview):not(.folder),.collection-file-icon{background:transparent;box-shadow:none;color:var(--muted)}
+.media-group-heading h2{font-size:.875rem;font-weight:600}.media-group-heading>span{font-size:.75rem;color:var(--muted)}.media-card .favourite-button{opacity:0}.media-card:hover .favourite-button,.media-card:focus-within .favourite-button{opacity:1}
+@media(max-width:720px){.auth-entry{padding:calc(58px + var(--safe-top)) calc(28px + var(--safe-right)) calc(32px + var(--safe-bottom)) calc(28px + var(--safe-left))!important}.auth-entry .auth-brand{margin-bottom:40px}.auth-entry .auth-card{max-width:100%}.auth-entry .auth-card h1{font-size:1.875rem}.album-name{font-size:1.125rem!important;line-height:1.35!important}.library-collection-toolbar{gap:8px;flex-wrap:wrap}.library-browse-tools{margin-bottom:8px}.bottom-nav{justify-content:space-around}.bottom-nav>button{flex:1;min-width:0;min-height:54px}.media-grid{gap:3px!important}.media-preview{border-radius:3px!important}.file-list.grid small{font-size:.75rem;font-weight:400}.media-card .favourite-button{opacity:1}}
+@media(max-width:720px){.device-library .device-media-scroll{overscroll-behavior-y:auto!important}}
+
+/* Library: views beside the title, one filter bar and one Add entry. */
+.app-page-header:has(>.library-tabs) .app-page-title{flex:0 0 auto!important}
+.app-page-header>.library-tabs{flex:0 1 auto;width:auto;margin:0 auto 0 12px}
+.app-page-header>.library-tabs~*{flex:0 0 auto!important;margin-left:0!important}
+.app-page-header>.library-tabs button{flex:0 0 auto;min-height:44px;padding:8px 14px}
+.library-workspace .library-browse-tools{flex-direction:column!important;align-items:stretch!important;gap:10px}
+.library-workspace .library-collection-toolbar{flex:none!important;flex-wrap:wrap!important;justify-content:flex-start!important;gap:8px;min-height:48px}
+.library-collection-toolbar .storage-picker{flex:0 1 auto}
+.library-workspace .library-collection-toolbar .collection-action.library-favourites{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--line)!important;border-radius:var(--radius-pill);background:var(--surface)!important;color:var(--ink)!important}
+.library-workspace .library-collection-toolbar .collection-action.library-favourites::before{display:none}
+.library-workspace .library-collection-toolbar .collection-action.library-favourites[aria-pressed=true]{border-color:var(--selection-edge)!important;background:var(--selection)!important;color:var(--accent)!important}
+.library-collection-toolbar .library-favourites[aria-pressed=true]>svg{fill:currentColor}
+.library-collection-toolbar .library-count{margin-left:auto;padding-right:14px;border-right:1px solid var(--line);color:var(--muted);font-size:.8125rem;font-variant-numeric:tabular-nums;line-height:28px;white-space:nowrap}
+.library-collection-toolbar .library-select{margin-left:auto}
+.library-collection-toolbar .library-count~.library-select{margin-left:0}
+.library-workspace .media-group-heading h2{font-size:var(--type-heading)!important;font-weight:600;letter-spacing:-.01em}
+.library-workspace .media-group-heading span{font-size:.8125rem}
+@media(max-width:720px){
+  .app-page-header .library-header-controls:not(:has(.collection-upload)){display:none}
+  .library-workspace .library-collection-toolbar .storage-picker .storage-toggle{width:auto;max-width:100%;justify-content:flex-start;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--radius-pill)!important;background:var(--surface)!important;border:1px solid var(--line)!important;padding:9px 12px!important}
+  .library-workspace .library-collection-toolbar .storage-picker .storage-toggle>svg:first-child{display:block!important}
+  .library-workspace .library-collection-toolbar .storage-picker .storage-toggle span{text-align:left!important}
+}
+@media(min-width:721px){.library-workspace .app-page-header .library-header-controls{order:0!important;flex:0 0 auto!important;margin-left:auto!important}.library-workspace .app-page-header:has(>.library-tabs) .library-header-controls{margin-left:0!important}.library-workspace .app-page-header .library-header-controls~*{margin-left:0!important}}
+@media(max-width:1023px){
+  .library-collection-toolbar .library-count{display:none}
+  .library-collection-toolbar .library-count~.library-select{margin-left:auto}
+  .library-workspace .library-collection-toolbar .collection-action.library-favourites{width:48px;padding:0;font-size:0;gap:0}
+  .library-collection-toolbar .storage-picker{flex:1 1 80px!important;min-width:0}
+  .library-collection-toolbar :is(.library-select,.controls-trigger){flex:none;width:48px;padding:0;font-size:0!important;gap:0}
+}
+/* Media tiles keep the same hairline gap at every width. */
+.library-workspace .media-grid.album-style-grid,.album-media{gap:3px!important}
+/* Page titles keep leading above their font size on every page. */
+.app-page-header .app-page-title h1{line-height:1.2!important}
+
+/* Albums header: one Create entry on wide screens. */
+.app-page-header>.album-header-controls{flex:none;margin-left:auto}
+.app-page-header>.album-header-controls~*{margin-left:0!important}
+/* Phones create albums from the floating button on the list instead. */
+@media(max-width:720px){.app-page-header>.album-header-controls{display:none}}
+
+/* Album detail back button in the page header. */
+.app-page-title .page-back:has(.page-back-label){flex:none;width:auto;min-width:44px;gap:8px;padding:0 10px 0 6px}
+.page-back-label{color:var(--muted);font-size:1rem;font-weight:500}
+
+/* Sidebar: four groups separated by hairlines; unread Inbox items show as a badge. */
+.sidebar nav .nav-unread{margin-left:auto;min-width:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--accent)!important;color:var(--on-accent)!important;font-size:.75rem;font-weight:700;line-height:20px;text-align:center}
+
+/* Page purpose line: beside the title on wide screens, available to assistive tech on narrow ones. */
+.app-page-title .page-subtitle{min-width:0;margin:0;max-width:none;color:var(--muted);font-size:.875rem;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-page-title:has(.page-subtitle){align-items:baseline;flex:1 1 auto;min-width:0}
+@media(max-width:899px){.app-page-title .page-subtitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+
+/* Header actions stay grouped at the right edge on every page. */
+.app-page-header>.archive-search-trigger~*{margin-left:0!important}
+
+/* Storage: usage card with related pages beside it */
+
+/* Account: jump list beside grouped cards */
+/* Auto Backup: files uploaded leads, with a visible track */
+.device-backup .overview .shared-backup-summary{display:flex;flex-direction:column}.device-backup .overview .overall-upload-progress{order:-1;display:flex;flex-direction:column;margin-top:16px}.device-backup .overview .overall-upload-progress .file-progress{order:-2;margin:0 0 12px;color:var(--ink);font-size:1.125rem;font-weight:600}.device-backup .overview .overall-upload-progress .progress-heading{order:1;margin-top:8px;font-size:.8125rem;color:var(--muted)}.device-backup .overview .overall-upload-progress .progress-heading strong{font-weight:400}.device-backup .overview .overall-upload-progress>p:not(.file-progress){order:2;margin-top:2px;font-size:.8125rem}.device-backup .overview .shared-transfer-progress{height:6px;background:var(--line)}.device-backup .overview .shared-transfer-progress::-webkit-progress-bar{background:var(--line)}
+
+/* Onboarding uses the sign-in split layout */
+.auth-shell>.auth-card.collection-view{background:transparent!important;border:0!important;padding:0!important}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: switch servers even when the current server's pages can't load. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="change_server"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_change_server_short"
+        android:shortcutLongLabel="@string/shortcut_change_server_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.openbacky.android"
+            android:targetClass="app.openbacky.android.ServerChoiceActivity" />
+    </shortcut>
+</shortcuts>

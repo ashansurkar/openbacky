@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="server_title">Choose your server</string>
+    <string name="server_intro">Use the openBacky hosted service, or connect to an openBacky server you run yourself.</string>
+    <string name="server_use_hosted">Use openBacky (hosted)</string>
+    <string name="server_own_heading">Your own server</string>
+    <string name="server_address_hint">https://files.example.com</string>
+    <string name="server_address_help">Type the address you use in a browser, for example https://files.example.com or http://192.168.1.20:8080. Without http:// or https://, the app uses https://.</string>
+    <string name="server_check">Check server</string>
+    <string name="server_connect">Connect</string>
+    <string name="server_connect_to">Connect to %1$s</string>
+    <string name="server_retry">Try again</string>
+    <string name="server_current">Connected to %1$s</string>
+    <string name="server_current_hosted">Connected to openBacky (hosted)</string>
+    <string name="server_unreachable">Can\'t reach %1$s. Check that the server is running and that this phone can reach it, then try again or choose another server.</string>
+    <string name="server_found">openBacky %1$s %2$s at %3$s</string>
+    <string name="server_not_openbacky">This address answered, but it isn\'t an openBacky server.</string>
+    <string name="server_check_failed">Couldn\'t reach that address: %1$s</string>
+    <string name="server_redirects">This address redirects to %1$s. Use that address instead.</string>
+    <string name="server_origin_differs">This server says its address is %1$s. openBacky only works at that exact address, so the app will connect there.</string>
+    <string name="server_origin_loopback">This server\'s PUBLIC_ORIGIN is %1$s, which only works on the server itself. On the server, set PUBLIC_ORIGIN to the address this phone uses, such as %2$s, restart openBacky, then check again.</string>
+    <string name="server_origin_downgrade">This server says its address is %1$s, which isn\'t encrypted, but you reached it with HTTPS. On the server, set PUBLIC_ORIGIN to %2$s, restart openBacky, then check again.</string>
+    <string name="server_origin_unconfirmed">This server says its address is %1$s, but the app couldn\'t reach openBacky there. On the server, check that PUBLIC_ORIGIN is the address you use, then check again.</string>
+    <string name="server_not_encrypted">This connection isn\'t encrypted. People on the same network, or along the way, could see your files and password. Use HTTPS when you can. Passkeys need HTTPS.</string>
+    <string name="server_backup_needs_update">Phone backup isn\'t available with this server yet. Update the server or the app to use it.</string>
+    <string name="server_no_push">Notifications from this server appear in the Inbox; push notifications aren\'t available yet.</string>
+    <string name="server_switching">Signing out of the current server…</string>
+    <string name="shortcut_change_server_short">Change server</string>
+    <string name="shortcut_change_server_long">Change openBacky server</string>
+</resources>

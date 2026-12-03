@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">openBacky</string>
+    <string name="title_activity_main">openBacky</string>
+    <string name="package_name">app.openbacky.android</string>
+    <string name="custom_url_scheme">app.openbacky.android</string>
+</resources>

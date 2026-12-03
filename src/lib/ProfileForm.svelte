@@ -1,0 +1,21 @@
+<script lang="ts">
+  import {api,hasAvatar,type User} from './api';
+  import {Camera,Trash2} from '@lucide/svelte';
+  import WhaleLoader from './WhaleLoader.svelte';
+  export let user:User;
+  export let onChanged:(user:User)=>void;
+  export let onboarding=false;
+  const usernamePattern='[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]';
+  let displayName=user.displayName||user.email.split('@')[0],username=user.username||'',busy=false,error='';
+  async function save(event:SubmitEvent){event.preventDefault();busy=true;error='';try{const result=await api('/profile','PATCH',{displayName,username});onChanged(result.user);}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
+  async function avatar(file:File|undefined){if(!file)return;busy=true;error='';try{const response=await fetch('/api/profile/avatar',{method:'PUT',headers:{'X-Openbacky':'1','Content-Type':file.type},body:file}),result=await response.json();if(!response.ok)throw new Error(result.error||'Avatar upload failed.');onChanged(result.user);}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
+  async function removeAvatar(){busy=true;error='';try{const result=await api('/profile/avatar','DELETE');onChanged(result.user);}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
+</script>
+<form class:profile-form={!onboarding} class:onboarding-form={onboarding} onsubmit={save}>
+  <div class="identity-heading"><span class="profile-photo">{#if hasAvatar(user)}<img src={'/api/avatars/'+user.id+'?v='+user.avatarVersion} alt="Your avatar"/>{:else}{(user.displayName||user.email)[0].toUpperCase()}{/if}</span><div><h2>Your profile</h2><p>Your username is the stable identity people will use for private sharing.</p><div class="photo-actions"><label class="photo-button"><Camera size={15}/>Choose photo<input type="file" accept="image/jpeg,image/png,image/webp" onchange={event=>avatar(event.currentTarget.files?.[0])}/></label>{#if hasAvatar(user)}<button type="button" class="photo-button" onclick={removeAvatar}><Trash2 size={15}/>Remove</button>{/if}</div></div></div>
+  <label>Display name<input bind:value={displayName} maxlength="80" autocomplete="name" required/></label>
+  <label>Username<input bind:value={username} minlength="3" maxlength="30" pattern={usernamePattern} autocomplete="username" required/><small>3–30 lowercase letters, numbers, dots, dashes or underscores.</small></label>
+  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  <button class="primary" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{/if}{onboarding?'Continue to library':'Save profile'}</button>
+</form>
+<style>.profile-form,.onboarding-form{max-width:560px;padding:24px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);display:grid;gap:18px}.onboarding-form{padding:0;border:0;background:transparent}.identity-heading{display:flex;align-items:flex-start;gap:16px}.identity-heading>div{min-width:0}.identity-heading h2{margin:0;font-size:1.125rem;font-weight:650}.identity-heading p{font-size:.875rem;margin-top:6px;color:var(--muted);line-height:1.5}.profile-photo{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:0 0 auto;background:var(--tint);color:var(--accent);font-size:1.5rem;font-weight:650}.profile-photo img{width:100%;height:100%;object-fit:cover}.photo-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.photo-button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 16px;border:1.5px solid var(--control);border-radius:var(--radius-pill);color:var(--ink);font-size:.875rem;font-weight:600;cursor:pointer;background:var(--surface)}.photo-button:hover{background:var(--tint)}.photo-button:focus-within,.photo-button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.photo-button input{display:none}.profile-form>label,.onboarding-form>label{display:grid;gap:7px;font-weight:600}.profile-form>label input,.onboarding-form>label input{border-radius:var(--radius-field)}.profile-form>label small,.onboarding-form>label small{display:block;color:var(--muted);font-size:.8125rem;font-weight:400}.profile-form>button,.onboarding-form>button{justify-self:start}.onboarding-form>button{width:100%}</style>

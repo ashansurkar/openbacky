@@ -1,0 +1,4 @@
+# Historical findings for credentials that have been rotated. Fingerprints only; never add a live secret.
+# Backblaze application key in .env.example, rotated 2026-12-01.
+019ea3ac02f69efed703c13d7586ca34faac2415:.env.example:backblaze-application-key:12
+50a59c67a7732a0c95713ae00356b4682df3e286:.env.example:backblaze-application-key:11

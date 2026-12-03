@@ -1,0 +1,84 @@
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+import { Database } from 'bun:sqlite';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { backup, restore } from '../server/recovery.ts';
+import { createHash } from 'node:crypto';
+import { createVault } from '../server/credential-vault.ts';
+
+function fixture(run){
+  const root=mkdtempSync(join(tmpdir(),'openbacky-integrity-')),source=join(root,'source');mkdirSync(source);mkdirSync(join(source,'blobs'));
+  const db=new Database(join(source,'openbacky.sqlite'));
+  db.exec("CREATE TABLE entries(id TEXT PRIMARY KEY,kind TEXT,size INTEGER); INSERT INTO entries VALUES('original','file',5); PRAGMA user_version=1;");db.close();
+  writeFileSync(join(source,'blobs','original'),'hello');
+  try{run({root,source,snapshot:join(root,'snapshot'),target:join(root,'restored')});}finally{rmSync(root,{recursive:true,force:true});}
+}
+test('backup rejects missing originals and releases the source lock',()=>fixture(({source,snapshot})=>{
+  rmSync(join(source,'blobs','original'));
+  assert.throws(()=>backup(source,snapshot),/missing a local original/);
+  assert.equal(existsSync(snapshot),false);assert.equal(existsSync(join(source,'server.pid')),false);
+}));
+test('restore rejects changed bytes without publishing a partial destination',()=>fixture(({source,snapshot,target})=>{
+  backup(source,snapshot);writeFileSync(join(snapshot,'blobs','original'),'other');
+  assert.throws(()=>restore(snapshot,target),/integrity/);
+  assert.equal(existsSync(target),false);assert.equal(existsSync(target+'.restoring'),false);
+}));
+test('restore rejects a missing original even if it was omitted from the manifest',()=>fixture(({source,snapshot,target})=>{
+  backup(source,snapshot);const file=join(snapshot,'manifest.json'),manifest=JSON.parse(readFileSync(file,'utf8'));
+  delete manifest.files['blobs/original'];writeFileSync(file,JSON.stringify(manifest));
+  assert.throws(()=>restore(snapshot,target),/missing a local original/);assert.equal(existsSync(target),false);
+}));
+test('restore refuses to overwrite an existing destination',()=>fixture(({source,snapshot,target})=>{
+  backup(source,snapshot);mkdirSync(target);writeFileSync(join(target,'keep'),'untouched');
+  assert.throws(()=>restore(snapshot,target),/new, empty/);assert.equal(readFileSync(join(target,'keep'),'utf8'),'untouched');
+}));
+
+function partialUpload(source){
+  mkdirSync(join(source,'uploads'));writeFileSync(join(source,'uploads','partial'),'firstsecond');
+  const db=new Database(join(source,'openbacky.sqlite'));
+  db.exec(`CREATE TABLE upload_sessions(id TEXT PRIMARY KEY,connector_id TEXT,status TEXT,expires INTEGER,offset INTEGER);
+    CREATE TABLE upload_parts(session_id TEXT,offset INTEGER,size INTEGER,digest TEXT);
+    INSERT INTO upload_sessions VALUES('partial',NULL,'pending',9999999999999,11);`);
+  for(const [offset,value] of [[0,'first'],[5,'second']] as const)db.prepare('INSERT INTO upload_parts VALUES(?,?,?,?)').run('partial',offset,value.length,createHash('sha256').update(value).digest('hex'));
+  db.close();
+}
+test('backup and restore preserve verified unfinished parts and reject same-size corruption',()=>fixture(({source,snapshot,target})=>{
+  partialUpload(source);backup(source,snapshot);restore(snapshot,target);
+  assert.equal(readFileSync(join(target,'uploads','partial'),'utf8'),'firstsecond');
+  writeFileSync(join(source,'uploads','partial'),'WRONGsecond');
+  assert.throws(()=>backup(source,snapshot+'-corrupt'),/corrupted committed upload parts/);
+  assert.equal(existsSync(snapshot+'-corrupt'),false);
+}));
+test('restore checks part digests even when the manifest matches corrupted bytes',()=>fixture(({source,snapshot,target})=>{
+  partialUpload(source);backup(source,snapshot);
+  const bad=Buffer.from('firstBROKEN');writeFileSync(join(snapshot,'uploads','partial'),bad);
+  const manifestPath=join(snapshot,'manifest.json'),manifest=JSON.parse(readFileSync(manifestPath,'utf8'));
+  manifest.files['uploads/partial']=createHash('sha256').update(bad).digest('hex');writeFileSync(manifestPath,JSON.stringify(manifest));
+  assert.throws(()=>restore(snapshot,target),/corrupted committed upload parts/);
+  assert.equal(existsSync(target),false);assert.equal(existsSync(target+'.restoring'),false);
+}));
+test('backup rejects gaps in persisted part records',()=>fixture(({source,snapshot})=>{
+  partialUpload(source);const db=new Database(join(source,'openbacky.sqlite'));db.exec('DELETE FROM upload_parts WHERE offset=0');db.close();
+  assert.throws(()=>backup(source,snapshot),/inconsistent committed upload parts/);
+}));
+test('backup rejects broken database references',()=>fixture(({source,snapshot})=>{
+  const db=new Database(join(source,'openbacky.sqlite'));db.exec("PRAGMA foreign_keys=OFF; CREATE TABLE child(parent TEXT REFERENCES entries(id)); INSERT INTO child VALUES('missing');");db.close();
+  assert.throws(()=>backup(source,snapshot),/broken references/);
+}));
+test('backup verifies connector credentials before declaring a recovery point usable',()=>fixture(({source,snapshot})=>{
+  const vault=createVault(source,false),db=new Database(join(source,'openbacky.sqlite'));
+  db.exec('CREATE TABLE connectors(id TEXT PRIMARY KEY,owner TEXT,credentials TEXT)');
+  db.prepare('INSERT INTO connectors VALUES(?,?,?)').run('connector','owner',vault.seal({key:'test-only'},'different-context'));db.close();
+  assert.throws(()=>backup(source,snapshot),/cannot be decrypted/);
+  assert.equal(existsSync(snapshot),false);assert.equal(existsSync(join(source,'server.pid')),false);
+}));
+
+test('backup and restore preserve private avatar bytes while excluding derived previews',()=>fixture(({source,snapshot,target})=>{
+  mkdirSync(join(source,'avatars'));writeFileSync(join(source,'avatars','owner'),'private-avatar');
+  mkdirSync(join(source,'thumbnails'));writeFileSync(join(source,'thumbnails','derived.webp'),'disposable');
+  const manifest=backup(source,snapshot);
+  assert.ok(manifest.files['avatars/owner']);assert.equal(manifest.files['thumbnails/derived.webp'],undefined);
+  restore(snapshot,target);assert.equal(readFileSync(join(target,'avatars','owner'),'utf8'),'private-avatar');
+}));

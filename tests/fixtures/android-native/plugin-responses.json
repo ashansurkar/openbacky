@@ -1,0 +1,519 @@
+{
+  "appLock": {
+    "web": {
+      "enabled": false,
+      "available": false
+    },
+    "androidOff": {
+      "enabled": false,
+      "available": true
+    },
+    "androidOn": {
+      "enabled": true,
+      "available": true
+    },
+    "androidRecovery": {
+      "enabled": true,
+      "available": false
+    }
+  },
+  "serverChoice": {
+    "hosted": {
+      "origin": "https://app.openbacky.com",
+      "custom": false,
+      "version": 1
+    },
+    "selfHosted": {
+      "origin": "https://files.example.com",
+      "custom": true,
+      "version": 1
+    },
+    "lan": {
+      "origin": "http://192.168.1.20:8080",
+      "custom": true,
+      "version": 1
+    }
+  },
+  "webCapabilities": {
+    "nativeSync": false,
+    "pluginVersion": 1,
+    "platform": "web",
+    "androidSdk": null,
+    "minSdk": 26,
+    "selectedMediaAccess": false,
+    "userInitiatedTransfer": false,
+    "pickedUpload": false,
+    "albumUpload": false,
+    "folderBackup": false,
+    "nativePush": {
+      "available": false,
+      "provider": null,
+      "mode": "unavailable",
+      "reason": "web"
+    },
+    "cleartextAllowed": false
+  },
+  "androidCapabilities": {
+    "nativeSync": true,
+    "pluginVersion": 1,
+    "platform": "android",
+    "androidSdk": 36,
+    "minSdk": 26,
+    "selectedMediaAccess": true,
+    "userInitiatedTransfer": true,
+    "pickedUpload": true,
+    "albumUpload": true,
+    "albumPersonalCopy": true,
+    "folderBackup": true,
+    "instantFolderBackup": true,
+    "documentBackup": true,
+    "nativePush": {
+      "available": true,
+      "provider": "fcm",
+      "mode": "hosted-fcm",
+      "reason": null
+    },
+    "cleartextAllowed": false,
+    "downloadTracking": true,
+    "deviceLibrary": true,
+    "deviceMediaSort": true,
+    "deviceTrash": true,
+    "deviceCleanup": true,
+    "folderUploadCounts": true,
+    "deviceStatusCache": true,
+    "backgroundMatching": true
+  },
+  "folderUploadPreview": {
+    "count": 125,
+    "size": 2500,
+    "revision": "45bcd27d811e5b0d42d06db60781d89b72e97ecae979abb3c947c9ce529041de"
+  },
+  "instantDocumentFolder": {
+    "id": "documents-fixture:Documents",
+    "name": "Documents",
+    "path": "Documents",
+    "images": 0,
+    "videos": 0,
+    "documents": 4
+  },
+  "permissionNone": {
+    "images": "none",
+    "videos": "none",
+    "notifications": "unknown",
+    "limitedAccess": false
+  },
+  "permissionSelected": {
+    "images": "selected",
+    "videos": "none",
+    "notifications": "granted",
+    "limitedAccess": true
+  },
+  "defaultSettings": {
+    "enabled": false,
+    "paused": false,
+    "mediaTypes": [
+      "image",
+      "video"
+    ],
+    "destination": null,
+    "constraints": [
+      "unmetered"
+    ],
+    "baselineAt": null,
+    "includeExisting": false,
+    "sourceFolders": null,
+    "preserveFolders": false,
+    "createAlbums": false
+  },
+  "status": {
+    "enrolled": true,
+    "origin": "https://app.openbacky.com",
+    "deviceSessionId": "11111111-1111-4111-8111-111111111111",
+    "settings": {
+      "enabled": true,
+      "paused": false,
+      "mediaTypes": [
+        "image",
+        "video"
+      ],
+      "destination": {
+        "connectorId": null,
+        "parentId": "33333333-3333-4333-8333-333333333333"
+      },
+      "constraints": [
+        "unmetered",
+        "charging"
+      ],
+      "baselineAt": 1789718100000,
+      "includeExisting": false,
+      "sourceFolders": null,
+      "preserveFolders": false,
+      "createAlbums": false
+    },
+    "permission": {
+      "images": "full",
+      "videos": "full",
+      "notifications": "granted",
+      "limitedAccess": false
+    },
+    "counts": {
+      "queued": 2,
+      "active": 1,
+      "complete": 4,
+      "waiting": 0,
+      "blocked": 0,
+      "failed": 0
+    },
+    "lastRunAt": 1789718200000,
+    "queuedBytes": 25165824,
+    "lastErrorCode": null,
+    "stopped": false,
+    "backupCounts": {
+      "queued": 1,
+      "active": 1,
+      "complete": 3,
+      "waiting": 0,
+      "blocked": 0,
+      "failed": 0
+    },
+    "matching": {
+      "state": "complete",
+      "accountId": "account-42",
+      "deviceSessionId": "11111111-1111-4111-8111-111111111111",
+      "origin": "https://app.openbacky.com",
+      "total": 3776,
+      "checked": 3776,
+      "matched": 384,
+      "reused": 3776,
+      "updatedAt": 1789718000000,
+      "completedAt": 1789718000000,
+      "errorCode": null,
+      "metrics": {
+        "elapsedMs": 1200,
+        "sessionMs": 2,
+        "catalogMs": 500,
+        "localMetadataMs": 40,
+        "cacheReadMs": 8,
+        "sessionChecks": 3785
+      }
+    }
+  },
+  "diagnostics": {
+    "contractVersion": 1,
+    "generatedAt": 1789718300000,
+    "enrolled": true,
+    "enabled": true,
+    "paused": false,
+    "stopped": false,
+    "lastRunAt": 1789718200000,
+    "lastErrorCode": null,
+    "counts": {
+      "queued": 2,
+      "active": 1,
+      "complete": 4,
+      "waiting": 0,
+      "blocked": 0,
+      "failed": 0
+    },
+    "discovered": 7,
+    "confirmedBytes": 12582912,
+    "retriesByCategory": {
+      "UPLOAD_INCOMPLETE": 1
+    },
+    "blockedByState": {
+      "NEEDS_DESTINATION": 0
+    },
+    "lastReconciliationAt": 1789718200000,
+    "pushMode": "hosted-fcm",
+    "pushRegistered": true,
+    "requestIds": [
+      "11111111-1111-4111-8111-111111111111"
+    ]
+  },
+  "jobPage": {
+    "jobs": [
+      {
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "UPLOADING_PARTS",
+        "mediaKey": "external:10001",
+        "name": "IMG_20261018_10001.jpg",
+        "sourceFolder": {
+          "id": "external:DCIM/Camera",
+          "name": "DCIM/Camera"
+        },
+        "updatedAt": 1792569600000,
+        "mime": "image/jpeg",
+        "size": 12582912,
+        "confirmedOffset": 8388608,
+        "attempts": 1,
+        "nextAttemptAt": null,
+        "errorCode": null,
+        "destination": {
+          "connectorId": null,
+          "parentId": "33333333-3333-4333-8333-333333333333"
+        },
+        "entryId": null
+      }
+    ],
+    "nextCursor": null
+  },
+  "commandAccepted": {
+    "status": "accepted",
+    "accepted": 1
+  },
+  "enrollmentSummary": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "label": "Pixel 8",
+    "platform": "android",
+    "appVersion": "0.3.0",
+    "created": 1789718100000,
+    "lastUsed": 1789718100000,
+    "pushRegistered": false,
+    "current": true
+  },
+  "syncEvent": {
+    "kind": "syncStateChanged",
+    "status": {
+      "enrolled": true,
+      "origin": "https://app.openbacky.com",
+      "deviceSessionId": "11111111-1111-4111-8111-111111111111",
+      "counts": {
+        "queued": 1,
+        "active": 1,
+        "complete": 4,
+        "waiting": 0,
+        "blocked": 0,
+        "failed": 0
+      }
+    }
+  },
+  "pickUploads": {
+    "request": {
+      "destination": {
+        "connectorId": null,
+        "parentId": "33333333-3333-4333-8333-333333333333"
+      }
+    },
+    "albumRequest": {
+      "alsoSaveToMyStorage": true,
+      "destination": {
+        "connectorId": null,
+        "parentId": null,
+        "albumShareId": "44444444-4444-4444-8444-444444444444"
+      },
+      "mimeTypes": [
+        "image/*",
+        "video/*"
+      ],
+      "picker": "photos"
+    },
+    "queued": {
+      "status": "accepted",
+      "accepted": 3,
+      "skipped": 1
+    },
+    "queuedWhilePaused": {
+      "status": "accepted",
+      "accepted": 2,
+      "skipped": 0,
+      "code": "SYNC_PAUSED"
+    },
+    "pickerCancelled": {
+      "status": "ignored",
+      "accepted": 0,
+      "skipped": 0
+    },
+    "notEnrolled": {
+      "status": "ignored",
+      "accepted": 0,
+      "skipped": 0,
+      "code": "DEVICE_AUTH_REQUIRED"
+    }
+  },
+  "localMediaFolders": {
+    "folders": [
+      {
+        "id": "external_primary:DCIM/Camera",
+        "name": "Camera",
+        "path": "DCIM/Camera",
+        "images": 24,
+        "videos": 3
+      }
+    ],
+    "limitedAccess": false
+  },
+  "downloads": {
+    "downloads": [
+      {
+        "id": "42",
+        "name": "holiday.jpg",
+        "state": "running",
+        "received": 260,
+        "total": 1000,
+        "createdAt": 1750000000000
+      },
+      {
+        "id": "43",
+        "name": "notes.pdf",
+        "state": "complete",
+        "received": 1000,
+        "total": 1000,
+        "createdAt": 1750000000001
+      }
+    ]
+  },
+  "deviceMediaSortQuery": {"sort": "largest", "limit": 50, "folder": "external_primary:DCIM/Camera"},
+  "deviceFolderStatusQuery": {"cacheAccountId": "account-42", "deviceSessionId": "device-42"},
+  "deviceMedia": {
+    "items": [
+      {
+        "id": "external_primary:42",
+        "revision": "external_primary\u001f42\u001f7\u001f200\u001f1000\u001fimage/jpeg",
+        "name": "photo.jpg",
+        "size": 200,
+        "kind": "image",
+        "addedAt": 900,
+        "modifiedAt": 1000,
+        "folderId": "external_primary:DCIM/Camera",
+        "folderPath": "DCIM/Camera",
+        "backups": [
+          {
+            "jobId": "job-42",
+            "state": "COMPLETE",
+            "entryId": "entry-42",
+            "destination": {
+              "connectorId": null,
+              "parentId": null
+            }
+          }
+        ],
+        "takenAt": 1000,
+        "cachedStatus": {
+          "state": "backed-up",
+          "entryId": "entry-42",
+          "checkedAt": 1789718000000
+        }
+      }
+    ],
+    "total": 1,
+    "nextCursor": null,
+    "limitedAccess": false,
+    "deviceSessionId": "device-42",
+    "origin": "https://example.com"
+  },
+  "deviceCleanupSettings": {
+    "retentionMonths": 24,
+    "reminders": true
+  },
+  "folderUploads": {
+    "request": {
+      "destination": {
+        "connectorId": null,
+        "parentId": "phone-folder"
+      },
+      "deviceSessionId": "fixture-session"
+    },
+    "folder": {
+      "id": "external:DCIM/Camera",
+      "name": "Camera",
+      "path": "DCIM/Camera",
+      "images": 2200,
+      "videos": 0,
+      "uploaded": {
+        "images": 1850,
+        "videos": 0,
+        "documents": 0
+      }
+    }
+  },
+  "deviceThumbnail": {
+    "request": {
+      "items": [
+        {
+          "id": "external_primary:42",
+          "revision": "external_primary\u001f42\u001f7\u001f200\u001f1000\u001fimage/jpeg"
+        }
+      ],
+      "size": 768
+    },
+    "legacyRequest": {
+      "items": [
+        {
+          "id": "external_primary:42",
+          "revision": "external_primary\u001f42\u001f7\u001f200\u001f1000\u001fimage/jpeg"
+        }
+      ]
+    },
+    "unavailable": {
+      "data": null
+    }
+  },
+  "sharedImport": {
+    "pending": {
+      "batchId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "count": 3,
+      "deviceSessionId": "11111111-1111-4111-8111-111111111111",
+      "origin": "https://app.openbacky.com"
+    },
+    "folderRequest": {
+      "batchId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "deviceSessionId": "11111111-1111-4111-8111-111111111111",
+      "destination": {
+        "connectorId": null,
+        "parentId": "33333333-3333-4333-8333-333333333333"
+      }
+    },
+    "albumRequest": {
+      "alsoSaveToMyStorage": true,
+      "batchId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "deviceSessionId": "11111111-1111-4111-8111-111111111111",
+      "destination": {
+        "connectorId": null,
+        "parentId": null,
+        "albumId": "44444444-4444-4444-8444-444444444444"
+      }
+    },
+    "noPending": {
+      "pending": null
+    }
+  },
+  "deviceStatusCacheRequest": {
+    "accountId": "account-42",
+    "origin": "https://example.com",
+    "deviceSessionId": "device-42",
+    "items": [
+      {
+        "id": "external_primary:42",
+        "revision": "external_primary\u001f42\u001f7\u001f200\u001f1000\u001fimage/jpeg",
+        "state": "backed-up",
+        "entryId": "entry-42"
+      }
+    ]
+  },
+  "matchingOptimization": {
+    "algorithm": "sha256-8m-v1",
+    "size": 12,
+    "digests": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "fingerprint": "0c5e9bbe0bd58428cda361329b0a3febbca2116e069f0cdfb3c73b2872a87a34",
+    "catalogUnchanged": {
+      "accountId": "account-42",
+      "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "bulk": true,
+      "unchanged": true,
+      "entries": [],
+      "nextCursor": null
+    },
+    "checkRequest": {
+      "items": [
+        {
+          "id": "0",
+          "size": 12,
+          "fingerprint": "0c5e9bbe0bd58428cda361329b0a3febbca2116e069f0cdfb3c73b2872a87a34",
+          "firstDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    }
+  }
+}

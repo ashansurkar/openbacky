@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "entities": ["SyncProfile", "SyncSettings", "MediaRecord", "UploadJob", "SyncRun"],
+  "mediaIdentity": {
+    "key": "volume + mediaId",
+    "revision": ["generation", "size", "dateModified"],
+    "forbiddenIdentity": ["filesystemPath"]
+  },
+  "states": [
+    "DISCOVERED",
+    "QUEUED",
+    "WAITING_CONSTRAINTS",
+    "BLOCKED_PERMISSION",
+    "BLOCKED_AUTH",
+    "NEEDS_DESTINATION",
+    "CREATING_SESSION",
+    "UPLOADING_PARTS",
+    "COMPLETING",
+    "COMPLETE",
+    "FAILED_RETRYABLE",
+    "FAILED_PERMANENT",
+    "CANCELLED"
+  ],
+  "allowedTransitions": {
+    "DISCOVERED": ["QUEUED", "CANCELLED", "BLOCKED_PERMISSION"],
+    "QUEUED": ["WAITING_CONSTRAINTS", "BLOCKED_PERMISSION", "BLOCKED_AUTH", "NEEDS_DESTINATION", "CREATING_SESSION", "CANCELLED"],
+    "WAITING_CONSTRAINTS": ["QUEUED", "CANCELLED"],
+    "BLOCKED_PERMISSION": ["QUEUED", "CANCELLED"],
+    "BLOCKED_AUTH": ["QUEUED", "CANCELLED"],
+    "NEEDS_DESTINATION": ["QUEUED", "CANCELLED"],
+    "CREATING_SESSION": ["UPLOADING_PARTS", "FAILED_RETRYABLE", "FAILED_PERMANENT", "CANCELLED"],
+    "UPLOADING_PARTS": ["COMPLETING", "FAILED_RETRYABLE", "FAILED_PERMANENT", "WAITING_CONSTRAINTS", "CANCELLED"],
+    "COMPLETING": ["COMPLETE", "FAILED_RETRYABLE", "FAILED_PERMANENT", "CANCELLED"],
+    "COMPLETE": [],
+    "FAILED_RETRYABLE": ["QUEUED", "CANCELLED"],
+    "FAILED_PERMANENT": ["QUEUED", "CANCELLED"],
+    "CANCELLED": []
+  },
+  "sourceSignature": {
+    "volume": "external",
+    "mediaId": "10001",
+    "generation": 7,
+    "size": 12582912,
+    "dateModified": 1789718000000,
+    "mime": "image/jpeg"
+  },
+  "sanitizedDiagnostics": {
+    "allowed": ["state", "errorCode", "attempts", "confirmedOffset", "androidStopReason"],
+    "forbidden": ["secret", "token", "signedUrl", "objectKey", "filename", "contentUri"]
+  }
+}

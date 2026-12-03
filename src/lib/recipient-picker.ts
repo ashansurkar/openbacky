@@ -1,0 +1,3 @@
+export type RecipientCandidate={key:string;id:string;kind:'account'|'guest';username?:string|null;display_name?:string|null;displayName?:string|null;email?:string;avatar_version?:number;has_avatar?:boolean;avatar_path?:string|null;hasAccount:boolean;household?:boolean};
+export const isCompleteEmail=(value:string)=>/^[^ @]+@[^ @]+[.][^ @]+$/.test(value);
+export function recipientCandidates(result:any):RecipientCandidate[]{return[...(result.recipients||[]).map((person:any)=>({...person,key:'account:'+person.id,kind:'account',hasAccount:true})),...(result.guestSupported?result.guests||[]:[]).map((guest:any)=>({...guest,id:'guest:'+guest.email,key:'guest:'+guest.email,kind:'guest',hasAccount:false}))];}

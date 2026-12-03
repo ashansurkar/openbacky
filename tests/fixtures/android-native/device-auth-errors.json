@@ -1,0 +1,65 @@
+{
+  "cases": [
+    {
+      "name": "missing-device-bearer",
+      "status": 401,
+      "body": { "error": "Sign in from this device again.", "code": "DEVICE_AUTH_REQUIRED" }
+    },
+    {
+      "name": "forged-device-secret",
+      "status": 401,
+      "body": { "error": "Sign in from this device again.", "code": "DEVICE_AUTH_INVALID" }
+    },
+    {
+      "name": "revoked-device-session",
+      "status": 401,
+      "body": { "error": "This device is no longer connected.", "code": "DEVICE_AUTH_REVOKED" }
+    },
+    {
+      "name": "replayed-enrollment",
+      "status": 410,
+      "body": { "error": "That device connection code was already used.", "code": "DEVICE_ENROLLMENT_USED" }
+    },
+    {
+      "name": "expired-enrollment",
+      "status": 410,
+      "body": { "error": "That device connection code expired.", "code": "DEVICE_ENROLLMENT_EXPIRED" }
+    },
+    {
+      "name": "wrong-account-activation",
+      "status": 403,
+      "body": { "error": "This device connection belongs to another account.", "code": "DEVICE_ENROLLMENT_MISMATCH" }
+    },
+    {
+      "name": "scope-denied-trash",
+      "status": 403,
+      "body": { "error": "This device can back up files, not change account settings.", "code": "DEVICE_SCOPE_DENIED" }
+    },
+    {
+      "name": "disabled-account",
+      "status": 403,
+      "body": { "error": "This account is disabled.", "code": "DEVICE_ACCOUNT_DISABLED" }
+    },
+    {
+      "name": "session-cap",
+      "status": 409,
+      "body": { "error": "Too many connected devices. Remove one and try again.", "code": "DEVICE_SESSION_LIMIT" }
+    },
+    {
+      "name": "cleartext-origin",
+      "status": 403,
+      "body": { "error": "Device backup requires HTTPS.", "code": "DEVICE_CLEARTEXT_DENIED" }
+    },
+    {
+      "name": "cross-origin",
+      "status": 403,
+      "body": { "error": "Origin is not allowed.", "code": "DEVICE_ORIGIN_DENIED" }
+    },
+    {
+      "name": "cookie-not-accepted-as-device",
+      "status": 401,
+      "body": { "error": "Sign in from this device again.", "code": "DEVICE_AUTH_REQUIRED" },
+      "notes": "Activation and native upload requests must not treat openbacky_session cookies as a device secret."
+    }
+  ]
+}

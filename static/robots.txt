@@ -1,0 +1,5 @@
+# openBacky is a private photo and file library. Its pages and API responses,
+# including share links, send "noindex": crawlers may fetch them, but search
+# engines will not list them. Blocking crawling would hide that instruction.
+User-agent: *
+Allow: /

@@ -1,0 +1,63 @@
+// Adding to albums in both directions (plan "Adding to albums"): what a selection
+// can add, the wording of the sheets, the albums offered and the result of adding
+// to several albums at once. Adding never copies; removing never deletes.
+type Item={id:string;preview_kind?:string|null};
+export type AlbumChoice={id:string;title:string;owner?:string;permission?:string;received_share_id?:string;received_permission?:string;archived?:number|boolean;updated?:number;created?:number;item_count?:number};
+
+const isMedia=(entry:Item)=>entry.preview_kind==='image'||entry.preview_kind==='video';
+const plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
+
+/** Photos and videos go into albums; anything else is skipped and reported. */
+export function albumAddPlan<T extends Item>(items:T[]){
+  const media=items.filter(isMedia);
+  return{media,skipped:items.length-media.length};
+}
+
+/** "Add 12 photos to an album": photos and videos are both called photos, as on the Photos tab. */
+export const albumSheetTitle=(count:number)=>`Add ${plural(count,'photo','photos')} to an album`;
+export const skippedNote=(skipped:number)=>skipped?`Albums hold photos and videos only. ${plural(skipped,'other file','other files')} will be skipped.`:'';
+/** The add button: "Add to Biscuit", "Add to 2 albums", "Create and add". */
+export function addButtonLabel(chosen:AlbumChoice[],creating:boolean){
+  if(creating&&!chosen.length)return 'Create and add';
+  const total=chosen.length+(creating?1:0);
+  if(total===1&&chosen[0])return 'Add to '+chosen[0].title;
+  return total?`Add to ${total} albums`:'Choose an album';
+}
+/** The picker's bottom bar: "Add 12 to Sunday at Gran's". */
+export const pickerAddLabel=(count:number,album:string)=>count?`Add ${count} to ${album}`:'Choose photos';
+
+/** Albums the person can add to, most recently updated first, narrowed by a search. */
+export function addableAlbums(albums:AlbumChoice[],userId:string,query=''){
+  const needle=query.trim().toLowerCase();
+  return albums.filter(album=>!album.archived&&(album.owner===userId||['OWNER','CONTRIBUTE','MANAGE'].includes(album.received_share_id?album.received_permission||'':album.permission||''))&&(!needle||album.title.toLowerCase().includes(needle)))
+    .sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)||a.title.localeCompare(b.title));
+}
+export const albumItemsPath=(album:AlbumChoice)=>album.received_share_id?'/received/'+album.received_share_id+'/items':'/albums/'+album.id+'/items';
+
+export type AlbumAddResult={album:AlbumChoice;added:number;failed:string[]};
+/** Adds each item to each album in turn. One album's failure never stops the others. */
+export async function addToAlbums(albums:AlbumChoice[],items:Item[],post:(path:string,entryId:string)=>Promise<unknown>):Promise<AlbumAddResult[]>{
+  const results:AlbumAddResult[]=[];
+  for(const album of albums){
+    const result:AlbumAddResult={album,added:0,failed:[]};
+    for(const item of items){try{await post(albumItemsPath(album),item.id);result.added++;}catch{result.failed.push(item.id);}}
+    results.push(result);
+  }
+  return results;
+}
+/** Items that could not be added to at least one album stay selected. */
+export const failedItems=(results:AlbumAddResult[])=>[...new Set(results.flatMap(result=>result.failed))];
+export function addSummary(results:AlbumAddResult[]){
+  const done=results.filter(result=>result.added);
+  if(!done.length)return 'None of the photos could be added. They may already be in the album.';
+  const names=done.length===1?done[0].album.title:plural(done.length,'album','albums');
+  const added=Math.max(...done.map(result=>result.added));
+  const failed=failedItems(results).length;
+  return `Added ${plural(added,'photo','photos')} to ${names}.${failed?` ${plural(failed,'photo','photos')} could not be added everywhere and stay selected.`:''}`;
+}
+
+/** In the library picker, photos already in the album stay in place, dimmed and marked, and can't be picked. */
+export function pickerItemState(entry:{in_album?:boolean},selected:boolean){
+  const inAlbum=!!entry.in_album;
+  return{inAlbum,dimmed:inAlbum,selectable:!inAlbum,selected:selected&&!inAlbum,mark:inAlbum?'In album':''};
+}

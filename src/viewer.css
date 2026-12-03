@@ -1,0 +1,216 @@
+/* Photo and video viewer (docs/UI_UPGRADE_PLAN.md, Viewer). Imported by
+   MediaViewer.svelte only. The photo sits on the light background between a top
+   bar and one action bar; a tap shows it alone on black. Only transform, opacity,
+   clip-path and filter animate. */
+.modal-backdrop.viewer-backdrop{padding:0!important;background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.modal.media-viewer{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0!important;background:transparent!important;box-shadow:none;color:var(--ink);font-family:var(--font-ui);overflow:hidden;outline:none}
+.viewer-backdrop-layer,.viewer-black{position:absolute;inset:0;pointer-events:none}
+.viewer-backdrop-layer{background:var(--bg)}
+.viewer-black{background:#050707;opacity:0}
+.media-viewer.immersive .viewer-black{opacity:1}
+.media-viewer>header,.media-viewer>section,.media-viewer>.viewer-bottom{position:relative}
+/* Fixed rows, so the stage keeps the middle row when slideshow or fullscreen hides the bars. */
+.media-viewer>.viewer-topbar{grid-row:1}.media-viewer>.viewer-stage-shell{grid-row:2}.media-viewer>.viewer-bottom{grid-row:3}
+/* The stage keeps no stacking context of its own, so the Playback sheet inside it can cover both bars. */
+
+/* Top bar: back, the date with where the item lives, details. */
+.viewer-topbar{z-index:3!important;display:flex;align-items:center;gap:10px;padding:calc(12px + var(--safe-top,0px)) max(12px,var(--safe-right,0px)) 10px max(12px,var(--safe-left,0px))}
+.viewer-round{display:grid;place-items:center;flex:none;width:46px;height:46px;min-height:46px;padding:0;border-radius:16px;background:var(--surface);box-shadow:0 4px 14px color-mix(in srgb,var(--ink) 12%,transparent),0 0 0 1px var(--line);color:var(--ink)}
+.viewer-round:hover{background:var(--tint)}
+/* Original: a quick toggle beside Details for photos whose original differs from the preview.
+   The label stays "Original"; an image icon becomes a turning ring while it loads, then a check
+   on the accent while pressed, so the pill keeps its width. */
+.viewer-original{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:0 14px;border:0;border-radius:var(--radius-pill,999px);background:var(--surface);box-shadow:0 4px 14px color-mix(in srgb,var(--ink) 12%,transparent),0 0 0 1px var(--line);color:var(--ink);font-size:.875rem;font-weight:650;line-height:1.2;white-space:nowrap}
+/* Hover tints only the unpressed pill; pressed keeps its accent so the label stays legible. */
+@media(hover:hover){.viewer-original:hover:not(:disabled):not([aria-pressed=true]){background:var(--tint)}}
+.viewer-original[aria-pressed=true]{background:var(--accent);box-shadow:0 4px 14px color-mix(in srgb,var(--ink) 18%,transparent);color:var(--on-accent)}
+.viewer-original[aria-busy=true]{cursor:progress}
+.viewer-original:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.original-ring{flex:none;width:16px;height:16px;border:2px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;border-radius:50%;animation:original-ring .8s linear infinite}
+@keyframes original-ring{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){.viewer-original{transition:background-color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease),color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}}
+@media(prefers-reduced-motion:reduce){.original-ring{animation:none;border-right-color:currentColor}}
+.viewer-heading{flex:1;min-width:0;text-align:center}
+.viewer-heading p{max-width:none;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewer-date{color:var(--ink);font-size:1rem;font-weight:700;line-height:1.3}
+.viewer-place{color:var(--muted);font-size:.8125rem;line-height:1.4}
+
+/* Stage. Wrappers carry motion so the image's own transform stays free for zoom. */
+.viewer-stage-shell{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);min-height:0}
+.stage-lift{position:relative;display:grid;width:100%;height:100%;min-height:0;transform-origin:50% 50%}
+.media-stage{position:relative;display:grid;place-items:center;width:100%;height:100%;min-height:0;overflow:hidden;touch-action:pan-y;container-type:size;user-select:none;-webkit-user-select:none}
+.media-stage.at-top:not(.zoomed){touch-action:pan-y;touch-action:pan-down}
+.media-stage.zoomed{cursor:grab;touch-action:none}.media-stage.dragging{cursor:grabbing}
+.stage-slide{display:grid;place-items:center;width:100%;height:100%;min-width:0;min-height:0}
+.image-surface{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
+.image-surface.sized{width:min(100cqw,calc(100cqh * var(--viewer-aspect)));height:auto;max-height:100cqh;aspect-ratio:var(--viewer-aspect)}
+.media-stage.zoomed .image-surface,.media-stage.zoomed .image-surface .thumbnail.large{overflow:visible}
+.image-surface .thumbnail.large,.image-surface .original-image{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0;max-height:none;border-radius:0;background:transparent}
+.image-surface .thumbnail.large img,.image-surface .original-image img{width:100%;height:100%;object-fit:contain;transform:translate3d(var(--viewer-x),var(--viewer-y),0) scale(var(--viewer-scale));user-select:none;-webkit-user-drag:none}
+/* Pinch and pan follow the fingers 1:1; the transition below is the spring on release only. */
+.media-stage:is(.dragging,.pinching) img{transition:none!important}
+@media(prefers-reduced-motion:no-preference){.image-surface .thumbnail.large img,.image-surface .original-image img{transition:transform var(--spring-space-duration) var(--spring-space),opacity var(--spring-fade-duration) var(--spring-fade)}}
+
+/* Next and previous buttons on wider screens; on phones they stay reachable by keyboard and screen readers. */
+.viewer-nav{position:absolute;top:50%;z-index:2;display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;background:var(--surface);box-shadow:0 4px 14px color-mix(in srgb,var(--ink) 12%,transparent),0 0 0 1px var(--line);color:var(--ink);translate:0 -50%}
+.viewer-nav:hover{background:var(--tint)}.viewer-nav.previous{left:max(14px,var(--safe-left,0px))}.viewer-nav.next{right:max(14px,var(--safe-right,0px))}
+@media(min-width:700px){.viewer-stage-shell:not(.video-viewer){padding:0 76px}}
+@media(max-width:699px){.viewer-nav:not(:focus-visible){width:1px;height:1px;overflow:hidden;clip-path:inset(50%);box-shadow:none}}
+
+/* Bottom: who added it and reactions, then one action bar. */
+.viewer-bottom{z-index:3!important;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:8px max(12px,var(--safe-right,0px)) calc(14px + var(--safe-bottom,0px)) max(12px,var(--safe-left,0px))}
+.viewer-social{display:flex;align-items:center;gap:8px;width:min(100%,560px);min-height:44px;margin:0 auto}
+.viewer-uploader{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.viewer-uploader .uploader-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:10px;overflow:hidden;background:var(--shell);color:var(--on-shell);font-size:.75rem;font-weight:700}
+.viewer-uploader .uploader-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.uploader-name{min-width:0;font-size:.875rem;line-height:1.3}.uploader-name strong{font-weight:650}.uploader-name small{display:block;color:var(--muted);font-size:.78rem}
+.uploader-name,.uploader-name small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewer-social .reaction-control{margin-left:auto}
+.viewer-actions{position:relative;display:flex;width:min(100%,560px);margin:0 auto;padding:6px;box-sizing:border-box;border-radius:28px;background:var(--surface);box-shadow:0 10px 28px color-mix(in srgb,var(--ink) 16%,transparent),0 0 0 1px var(--line)}
+.viewer-actions>button,.viewer-actions .download-control>button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:44px;min-height:52px;padding:6px 2px;border-radius:22px;color:var(--ink);font-size:.75rem;font-weight:650;line-height:1.2}
+.viewer-actions .download-control{position:relative;display:flex;flex:1;min-width:44px}.viewer-actions .download-control>button{width:100%}
+.viewer-actions button:hover:not(:disabled){background:var(--tint)}
+.viewer-actions .danger-action{color:var(--danger)}
+.viewer-actions button[aria-expanded=true]{background:var(--tint)}
+/* Apricot is 1.6:1 on white, so a favourite star keeps a dark on-signal outline (3:1 or better). */
+.viewer-favourite .star{position:relative;display:grid;place-items:center}
+.viewer-favourite.chosen .star svg{color:var(--on-signal);fill:var(--signal)}
+.viewer-favourite .star i{position:absolute;inset:-9px;border:2px solid var(--signal);border-radius:50%;opacity:0;pointer-events:none}
+.viewer-note{position:absolute;left:50%;bottom:calc(100% + 2px);z-index:4;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);margin:0;padding:10px 16px;border-radius:22px;background:var(--ink);color:#fff;font-size:.9rem;font-weight:650;line-height:1.3;white-space:nowrap;translate:-50% 0;pointer-events:none}
+.viewer-note svg{fill:var(--signal);stroke:var(--signal)}
+.download-options{position:absolute;bottom:calc(100% + 14px);left:50%;z-index:5;display:grid;min-width:168px;padding:6px;border-radius:18px;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 12px 30px color-mix(in srgb,var(--ink) 18%,transparent);translate:-50% 0}
+.download-options a{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;padding:8px 12px;border-radius:12px;color:var(--ink);font-size:.875rem;font-weight:600;text-decoration:none}
+.download-options a:hover,.download-options a:focus-visible{background:var(--tint)}
+.download-options small{color:var(--muted);font-size:.75rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.preview-size-loader{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:34px;height:12px;vertical-align:middle}.preview-size-loader i{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.25;animation:preview-size-pulse 1.2s ease-in-out infinite}.preview-size-loader i:nth-child(2){animation-delay:.2s}.preview-size-loader i:nth-child(3){animation-delay:.4s}
+@keyframes preview-size-pulse{0%,60%,100%{opacity:.25}30%{opacity:.75}}
+@media(prefers-reduced-motion:reduce){.preview-size-loader i{animation:none;opacity:.55}}
+@media(max-width:360px){.viewer-actions{padding:4px}.viewer-actions>button,.viewer-actions .download-control>button{font-size:max(10.5px,.6875rem)}}
+
+/* Controls fade; nothing waits for them. Hidden controls ignore taps but stay reachable by keyboard. */
+.viewer-chrome{transition:opacity var(--spring-fade-duration) var(--spring-fade)}
+.media-viewer.immersive .viewer-chrome,.media-viewer.dismissing .viewer-chrome,.media-viewer.phase-opening .viewer-chrome{opacity:0;pointer-events:none}
+.media-viewer.immersive .viewer-chrome *,.media-viewer.dismissing .viewer-chrome *{pointer-events:none}
+.media-viewer .viewer-black{transition:opacity var(--spring-fade-duration) var(--spring-fade)}
+
+/* Status and errors over the stage. */
+.viewer-status{position:absolute;z-index:3;top:12px;left:16px;right:16px;max-width:560px;margin:0 auto;padding:12px;border-radius:14px;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.viewer-bottom>.viewer-status{position:static;width:min(100%,560px);box-sizing:border-box}
+.viewer-download{position:absolute;bottom:12px;left:50%;translate:-50% 0;z-index:2}
+
+/* Video: the picture takes the whole viewer on black, and the top bar, action bar and the player's
+   glass bar float over it. While playing they all fade after 3 seconds; a tap brings them back.
+   The backdrop stays black for video, so the hide never flashes the light viewer in and out. */
+/* The native original fallback keeps its own control strip, so it stays in the middle row, clear of the bars. */
+.media-viewer[data-kind=video]:not(:has(.native-video))>.viewer-stage-shell{grid-row:1/-1}
+.media-viewer[data-kind=video] .viewer-stage-shell>.stage-lift .viewer-status{top:calc(72px + var(--safe-top,0px))}
+.media-viewer>:is(.viewer-topbar,.viewer-stage-shell,.viewer-bottom){grid-column:1}
+.media-viewer[data-kind=video] .viewer-black{opacity:1}
+.media-viewer[data-kind=video] .thumbnail.large{background:transparent!important}
+.media-viewer[data-kind=video] .viewer-date,.media-viewer[data-kind=video] .uploader-name{color:#fff}
+.media-viewer[data-kind=video] .viewer-place,.media-viewer[data-kind=video] .uploader-name small{color:rgb(255 255 255/.78)}
+.media-viewer[data-kind=video] .viewer-heading{text-shadow:0 1px 3px rgb(0 0 0/.5)}
+.video-viewer .stage-lift{display:flex;flex-direction:column}
+.video-viewer .video-stage{position:relative;flex:1;width:100%;min-height:0}
+.video-viewer .opening-video{display:grid;place-items:center;aspect-ratio:auto!important}
+.video-viewer .opening-video .thumbnail.large,.native-poster .thumbnail.large{width:100%;height:100%;min-height:0;max-height:none;background:transparent}
+.native-video video{display:block;width:100%;height:100%;object-fit:contain}
+.native-poster{position:absolute;inset:0;pointer-events:none}
+.native-poster-play{position:absolute;top:50%;left:50%;z-index:2;display:grid;place-items:center;width:64px;height:64px;padding:0;border-radius:50%;background:var(--accent);color:var(--on-accent);translate:-50% -50%}
+.video-viewer{touch-action:pan-y;user-select:none}
+.media-viewer:fullscreen{background:#000!important}
+.media-viewer:fullscreen .viewer-backdrop-layer{background:#000}
+.media-viewer:fullscreen>.viewer-topbar,.media-viewer:fullscreen>.viewer-bottom{display:none}
+
+/* Slideshow for screen mirroring: just the picture and its controls. */
+.presenting .viewer-chrome,.presenting .viewer-nav{display:none!important}
+.presenting .viewer-backdrop-layer{background:#000}
+.presentation-controls{position:absolute;z-index:30;left:50%;bottom:calc(18px + var(--safe-bottom,0px));display:flex;align-items:center;gap:16px;max-width:calc(100vw - 24px);padding:8px 10px 8px 18px;border-radius:24px;background:var(--surface);color:var(--ink);box-shadow:0 8px 30px rgb(0 0 0/.35);translate:-50% 0}
+.presentation-controls p{max-width:165px;margin:0;color:var(--muted);font-size:.75rem;line-height:1.35}
+.presentation-controls>div{display:flex;align-items:center;gap:3px}
+.presentation-controls button{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:14px;color:var(--ink)}
+.presentation-controls button:hover,.presentation-controls button:focus-visible{background:var(--tint)}.presentation-controls button:disabled{opacity:.35}
+.presenting .video-viewer .presentation-controls{top:calc(12px + var(--safe-top,0px));bottom:auto}
+@media(max-width:600px){.presentation-controls{flex-direction:column;gap:5px;padding:8px 12px}.presentation-controls p{max-width:none;text-align:center}}
+
+/* Sheets: Details, More and Playback. The outer element enters through presence; the panel holds the detent. */
+.viewer-sheet-scrim{position:fixed;inset:0;z-index:6;background:color-mix(in srgb,var(--ink) 28%,transparent);opacity:0;pointer-events:none;transition:opacity var(--spring-fade-duration) var(--spring-fade)}
+.viewer-sheet-scrim.open{opacity:1;pointer-events:auto}
+.viewer-sheet{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;justify-content:center;pointer-events:none}
+.viewer-sheet-panel{box-sizing:border-box;display:flex;flex-direction:column;width:min(100%,640px);max-height:calc(100dvh - 64px);padding:0 18px calc(18px + var(--safe-bottom,0px));border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;background:var(--surface);box-shadow:0 -10px 40px color-mix(in srgb,var(--ink) 18%,transparent);color:var(--ink);outline:none;pointer-events:auto;overflow:hidden}
+.details-sheet .viewer-sheet-panel{height:calc(100dvh - 64px);padding-bottom:0}
+.viewer-sheet-grip{position:relative;display:grid;place-items:center;flex:none;height:30px;cursor:grab}
+.viewer-sheet-grip i{width:40px;height:5px;border-radius:5px;background:var(--line)}
+.viewer-sheet-close{position:absolute;top:8px;right:-6px;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;background:var(--bg);color:var(--ink)}
+.viewer-sheet-head{flex:none;padding-bottom:6px}.viewer-sheet-head .viewer-sheet-grip{margin:0 -18px}
+.viewer-sheet-head h3{margin:2px 0 0;font-size:1.3rem;font-weight:700;outline:none}
+.viewer-sheet-head p{max-width:none;margin:2px 0 12px;overflow:hidden;color:var(--muted);font-size:.875rem;text-overflow:ellipsis;white-space:nowrap}
+.viewer-sheet-body{flex:1;min-height:0;margin:0 -18px;padding:6px 18px calc(28px + var(--safe-bottom,0px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+
+/* Details sheet. */
+/* The close button overlaps the top of the body, so the title wraps beside it rather than under it. */
+.details-heading h3{margin:0;padding-right:42px;font-size:1.3rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere;outline:none}
+.details-name{display:flex;align-items:center;gap:2px;max-width:none;margin:2px 0 0;color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.details-rename{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border-radius:14px;color:var(--accent)}
+.details-facts{display:flex;flex-wrap:wrap;gap:6px;max-width:none;margin:10px 0 14px}
+.details-facts span{padding:6px 11px;border-radius:14px;background:var(--bg);color:var(--ink);font-size:.84rem;font-weight:600;font-variant-numeric:tabular-nums}
+.details-row{display:flex;align-items:flex-start;gap:12px;padding:13px 0;border-top:1px solid var(--line)}
+.details-row>div{flex:1;min-width:0}
+.details-row b{display:flex;align-items:center;gap:6px;font-size:.95rem;font-weight:650;color:var(--ink)}
+.details-row small{display:block;color:var(--muted);font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}
+.details-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:13px;background:var(--tint);color:var(--accent)}
+.details-action{align-self:center;min-height:44px;padding:0 8px;border-radius:12px;color:var(--accent);font-size:.9rem;font-weight:700;white-space:nowrap}
+.details-action:hover:not(:disabled){background:var(--tint)}
+.details-actions{display:flex;flex-direction:column;align-items:flex-end;align-self:center}
+.audience-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.audience-list strong{display:block;font-size:.9rem;font-weight:650}
+.audience-links{display:flex;align-items:flex-start;gap:6px;max-width:none;margin:8px 0 0;color:var(--muted);font-size:.84rem;line-height:1.45}.audience-links svg{flex:none;margin-top:2px}
+.audience-albums{margin-top:10px}.audience-albums b{font-size:.875rem}
+.audience-albums p{display:flex;flex-wrap:wrap;gap:6px;max-width:none;margin:6px 0 0}
+.audience-albums-more{min-height:44px;margin:-8px 0;padding:0 6px;color:var(--accent);font-size:.84rem;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.audience-albums p span{padding:5px 10px;border-radius:14px;background:var(--bg);color:var(--ink);font-size:.84rem;font-weight:600}
+.details-technical{display:block}.details-technical summary{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;list-style:none}
+.details-technical summary::-webkit-details-marker{display:none}.details-technical summary>span:nth-child(2){flex:1;min-width:0}
+.details-technical summary>svg{color:var(--muted)}.details-technical[open] summary>svg{rotate:180deg}
+.details-technical .media-metadata{margin:8px 0 0 48px}
+.details-technical>.details-action{margin-left:40px}
+.viewer-tags .tags{margin:0}
+.viewer-details .error{margin:8px 0}
+
+/* More sheet. */
+.more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.more-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:84px;padding:12px 4px;border-radius:20px;background:var(--bg);color:var(--ink);font-size:.82rem;font-weight:650;line-height:1.25;text-align:center;white-space:normal}
+.more-grid button svg{color:var(--accent)}
+.more-grid button:hover:not(:disabled),.more-grid button[aria-pressed=true],.more-grid button[aria-expanded=true]{background:var(--tint)}
+.more-choice{display:flex;gap:8px;margin-top:10px}.more-choice button{flex:1;border-radius:999px}
+.viewer-sheet button:focus-visible,.viewer-actions button:focus-visible,.viewer-round:focus-visible,.viewer-nav:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* Short landscape windows: compact bars so the picture keeps most of the height. */
+@media(max-height:500px) and (orientation:landscape){
+  .viewer-topbar{padding-top:calc(6px + var(--safe-top,0px));padding-bottom:4px}.viewer-round{width:40px;height:40px;min-height:40px;border-radius:14px}.viewer-place{display:none}
+  .viewer-bottom{gap:6px;padding-top:4px;padding-bottom:calc(6px + var(--safe-bottom,0px))}.viewer-social{min-height:0}
+  .viewer-actions{padding:3px}.viewer-actions>button,.viewer-actions .download-control>button{min-height:44px;padding:0}.viewer-actions>button>span:not(.star),.viewer-actions .download-control>button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .viewer-sheet-panel{max-height:calc(100dvh - 16px)}.details-sheet .viewer-sheet-panel{height:calc(100dvh - 16px)}
+}
+@media(forced-colors:active){.viewer-original{border:1px solid ButtonText}.viewer-original[aria-pressed=true]{background:Highlight;color:HighlightText}.viewer-actions,.viewer-sheet-panel,.viewer-round,.viewer-nav,.viewer-note,.download-options{border:1px solid CanvasText}.viewer-favourite.chosen .star svg{fill:Highlight;color:CanvasText}}
+
+/* Desktop (1024px and up, src/lib/shell-layout.ts): Details is a side panel. Opening it gives the
+   panel's width to the right of the grid at once; MediaViewer springs the photo from its old box
+   with a transform, and the panel slides in from the right through presence. */
+@media(width >= 1024px){
+  .media-viewer.side-panel{--details-width:min(400px,34vw)}
+  .media-viewer.details-side{padding-right:var(--details-width)}
+  .media-viewer.side-panel .viewer-stage-shell.video-viewer{padding:0 76px}
+  .media-viewer.side-panel .details-sheet{top:0;left:auto;width:var(--details-width);z-index:7;justify-content:stretch}
+  @media(prefers-reduced-motion:no-preference){.media-viewer.side-panel .details-sheet{--presence-closed:translateX(100%)}}
+  .media-viewer.side-panel .details-sheet .viewer-sheet-panel{width:100%;height:100dvh;max-height:none;padding:0 22px;border-radius:var(--radius-card) 0 0 var(--radius-card);border-left:1px solid var(--line);box-shadow:-12px 0 40px color-mix(in srgb,var(--ink) 12%,transparent);transform:none!important}
+  /* No drag in a side panel: the grip keeps only its close button. */
+  .media-viewer.side-panel .details-sheet .viewer-sheet-grip{height:20px;cursor:default;pointer-events:none}
+  .media-viewer.side-panel .details-sheet .viewer-sheet-grip i{display:none}
+  .media-viewer.side-panel .details-sheet .viewer-sheet-close{top:14px;right:-8px;pointer-events:auto}
+  .media-viewer.side-panel .details-sheet .viewer-sheet-body{margin:0 -22px;padding:14px 22px calc(28px + var(--safe-bottom,0px))}
+  .media-viewer.side-panel.details-side .viewer-sheet-scrim{display:none}
+  .media-viewer.side-panel .details-row>.details-action,.media-viewer.side-panel .details-actions{align-self:flex-start}
+  /* The info button would sit under the panel; the panel's own close button replaces it while open. */
+  .media-viewer.details-side .viewer-topbar>.viewer-round:last-child{visibility:hidden}
+}

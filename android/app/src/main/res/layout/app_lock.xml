@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:clipToPadding="false"
+    android:background="#F2F6F5" android:clickable="true" android:focusable="true">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:orientation="vertical" android:gravity="center" android:padding="32dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="openBacky" android:textColor="#0C6660" android:textSize="22sp" android:fontFamily="sans-serif-medium" android:gravity="center" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="24dp" android:text="@string/app_lock_title"
+        android:textColor="#10272A" android:textSize="28sp" android:textStyle="bold" android:fontFamily="sans-serif" android:gravity="center"
+        android:accessibilityHeading="true" />
+    <TextView android:id="@+id/app_lock_message" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:text="@string/app_lock_description"
+        android:textColor="#4E6366" android:textSize="17sp" android:fontFamily="sans-serif" android:gravity="center" android:accessibilityLiveRegion="polite" />
+    <Button android:id="@+id/app_lock_unlock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="24dp" android:minHeight="48dp" android:minWidth="160dp"
+        android:text="@string/app_lock_action" android:textAllCaps="false"
+        android:backgroundTint="#0C6660" android:textColor="#FFFFFF" android:fontFamily="sans-serif-medium" />
+  </LinearLayout>
+</ScrollView>

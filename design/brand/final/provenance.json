@@ -1,0 +1,14 @@
+{
+  "brand": "openBacky",
+  "status": "prepared assets; application unchanged",
+  "approved_reference": "design/brand/backy-approved-concept.png",
+  "reference_sha256": "a3b7b45d339d2661f963fad942f98dab28582ac0750bf35b947eda747cf34934",
+  "font_source": "https://github.com/adobe-fonts/source-sans/tree/release",
+  "font": "Source Sans 3 Semibold, weight600, outlined glyphs",
+  "review": "independent full review found contournoise; corrected and scored resolved, no material regressions",
+  "verification": [
+    "app-icon-1024.png: foreground radius 383.50 < 409.6",
+    "android-adaptive-foreground.png: foreground radius 127.24 < 132"
+  ],
+  "limits": "Native builds, physical launcher, store acceptance, layered Apple appearance projects not tested."
+}

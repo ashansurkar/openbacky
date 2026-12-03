@@ -1,0 +1,114 @@
+{
+  "sourceCommit": "122f5a9",
+  "uiCapture": "Final harbour UI from the static preview with fictional sample data and the simulated Android shell; not native Android qualification",
+  "font": "Archivo (self-hosted, static/fonts)",
+  "palette": [
+    "#0D5A55",
+    "#F2F6F5",
+    "#C8E6E1",
+    "#FFB164",
+    "#10272A"
+  ],
+  "assets": [
+    {
+      "file": "app-icon.png",
+      "size": [
+        512,
+        512
+      ],
+      "mode": "RGB",
+      "bytes": 13601,
+      "sha256": "5ecedf93c7fa27ed66be04f6fc0930ce1c8b8554533ea0d4d6894ac8e8337b3b"
+    },
+    {
+      "file": "feature-graphic.png",
+      "size": [
+        1024,
+        500
+      ],
+      "mode": "RGB",
+      "bytes": 71643,
+      "sha256": "974d3035176b6363f640a256cbc95ef21cd32b12edc6ef5c75086182014ddebd"
+    },
+    {
+      "file": "01-own-cloud.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 205568,
+      "sha256": "196c192b1555876b9c276eb8039c80dd039ce15839aee8160985ece196666676"
+    },
+    {
+      "file": "02-sharing.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 211982,
+      "sha256": "314312a42d7256de400ce7315b7915766aa16f0e344dfaf7b13f1b8f742988f0"
+    },
+    {
+      "file": "03-photos.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 880084,
+      "sha256": "e33ec7a308accde7ea68bdda4b67942a87830910dd8bb89b235e0f9ba738de59"
+    },
+    {
+      "file": "04-albums.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 1110046,
+      "sha256": "28ddac7659ace6d504dc81402d95070f83a68902c40e471cf667f3b9963621fa"
+    },
+    {
+      "file": "05-files.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 229507,
+      "sha256": "07d00e025fe10f52747fc25550900de30e0ed4c67bf40d4b831b438690b019f3"
+    },
+    {
+      "file": "06-backup.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 208756,
+      "sha256": "a1a561bd755740f530920dfdb5b2fe579e36947e080b7db229565678a44a7f95"
+    },
+    {
+      "file": "07-viewer.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 676484,
+      "sha256": "adf4d755b1e8065d76ac3129e8fbc314949a325c60476f26e5ae338b0cccd579"
+    },
+    {
+      "file": "08-themes.png",
+      "size": [
+        1080,
+        1920
+      ],
+      "mode": "RGB",
+      "bytes": 214999,
+      "sha256": "e9248424a74f6f07dc20d44f27ae1fd707ff2b131c995ce43671b55c88aa69bc"
+    }
+  ]
+}

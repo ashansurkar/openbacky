@@ -1,0 +1,73 @@
+{
+  "registerRequest": {
+    "method": "PUT",
+    "path": "/api/device-sessions/11111111-1111-4111-8111-111111111111/push",
+    "headers": {
+      "Authorization": "Bearer exampleDeviceSecret_doNotStorePlaintext___________",
+      "X-Openbacky": "1",
+      "Origin": "https://app.openbacky.com"
+    },
+    "body": {
+      "provider": "fcm",
+      "token": "exampleFcmRegistrationToken_doNotStorePlaintext"
+    }
+  },
+  "registerResponse": {
+    "status": 200,
+    "body": { "ok": true, "pushRegistered": true }
+  },
+  "storedPushRow": {
+    "device_session_id": "11111111-1111-4111-8111-111111111111",
+    "provider": "fcm",
+    "token_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "token_cipher": "aesgcm:example-ciphertext-not-a-raw-token",
+    "created": 1789718100000
+  },
+  "payload": {
+    "data": {
+      "category": "inbox_changed",
+      "route": "/inbox"
+    },
+    "android": {
+      "ttl": "300s",
+      "collapse_key": "openbacky-inbox",
+      "priority": "normal"
+    }
+  },
+  "summaryPayload": {
+    "category": "inbox_changed",
+    "route": "/inbox",
+    "kind": "contribution",
+    "count": "20",
+    "media": "photos",
+    "target": "album"
+  },
+  "forbiddenPayloadKeys": [
+    "title",
+    "body",
+    "name",
+    "email",
+    "albumId",
+    "entryId",
+    "shareId",
+    "filename",
+    "objectKey",
+    "reaction"
+  ],
+  "hostedAvailability": {
+    "available": true,
+    "provider": "fcm",
+    "mode": "hosted-fcm",
+    "reason": null
+  },
+  "selfHostedAvailability": {
+    "available": false,
+    "provider": null,
+    "mode": "self-hosted-disabled",
+    "reason": "Native collaboration push is hosted-only until an operator-owned credential or approved relay exists. Browser push and the Inbox still work."
+  },
+  "unregisterResponse": {
+    "status": 200,
+    "body": { "ok": true, "pushRegistered": false }
+  }
+}

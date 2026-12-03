@@ -1,0 +1,18 @@
+import {entryAvailableSQL} from './policy';
+import type {OrganizationDB} from './organization';
+import {sharedFolder} from './shared-folder';
+/** Ancestors are navigation labels only; content still uses the received-share routes. */
+export async function libraryShares(db:OrganizationDB,actor:{id:string;household_id?:string},url:URL,hosted=false){
+ const selectedShare=url.searchParams.get('folderShare')||'',selectedEntry=url.searchParams.get('entry')||'',after=url.searchParams.get('cursor')||'',limit=Number(url.searchParams.get('limit')||100);
+ if([after,selectedShare,selectedEntry].some(value=>value&&!/^[0-9a-f-]{36}$/.test(value))||(selectedEntry&&after)||!Number.isInteger(limit)||limit<1||limit>200)throw Object.assign(Error('Invalid Library share page.'),{status:400});
+ const rows=await db.all(`SELECT r.id,r.owner,r.entry_id,r.permission,r.allow_download,e.connector_id,c.name location_name FROM recipient_shares r JOIN entries e ON e.id=r.entry_id AND e.owner=r.owner AND e.kind='folder' AND e.deleted_at IS NULL JOIN users o ON o.id=r.owner AND o.disabled=0 JOIN users recipient ON recipient.id=r.recipient AND recipient.disabled=0 LEFT JOIN connectors c ON c.id=e.connector_id WHERE r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?) AND r.id>? AND (?='' OR r.id=?) ${selectedEntry&&!selectedShare?`AND EXISTS(WITH RECURSIVE ancestors(id,parent,depth) AS (SELECT id,parent,0 FROM entries WHERE id=? AND owner=r.owner AND connector_id IS e.connector_id AND deleted_at IS NULL UNION ALL SELECT p.id,p.parent,a.depth+1 FROM entries p JOIN ancestors a ON p.id=a.parent WHERE p.owner=r.owner AND p.connector_id IS e.connector_id AND p.deleted_at IS NULL AND a.depth<128) SELECT 1 FROM ancestors WHERE id=r.entry_id)`:''} ${hosted?'AND o.household_id=recipient.household_id AND recipient.household_id=? AND e.household_id=recipient.household_id AND (c.id IS NULL OR c.household_id=recipient.household_id)':'AND '+entryAvailableSQL('e')} ORDER BY ${selectedEntry?"CASE r.permission WHEN 'MANAGE' THEN 2 WHEN 'CONTRIBUTE' THEN 1 ELSE 0 END DESC,r.allow_download DESC,":''}r.id LIMIT ?`,[actor.id,Date.now(),after,selectedShare,selectedShare,...(selectedEntry&&!selectedShare?[selectedEntry]:[]),...(hosted?[actor.household_id]:[]),selectedEntry?1:limit+1]);
+ const folders=[];
+ for(const row of rows.slice(0,limit)){
+  const selected=selectedEntry?(await sharedFolder(db,actor,row.id,selectedEntry)).entry:null;
+  if(selected&&selected.kind!=='folder')throw Object.assign(Error('Choose a folder in this shared Library.'),{status:400});
+  const path=await db.all(`WITH RECURSIVE ancestors(id,name,parent,depth) AS (SELECT id,name,parent,0 FROM entries WHERE id=? AND owner=? AND connector_id IS ? AND kind='folder' AND deleted_at IS NULL UNION ALL SELECT e.id,e.name,e.parent,a.depth+1 FROM entries e JOIN ancestors a ON e.id=a.parent WHERE e.owner=? AND e.connector_id IS ? AND e.kind='folder' AND e.deleted_at IS NULL ${hosted?'AND e.household_id=?':''} AND a.depth<128) SELECT id,name,parent FROM ancestors ORDER BY depth DESC`,[selected?.id||row.entry_id,row.owner,row.connector_id,row.owner,row.connector_id,...(hosted?[actor.household_id]:[])]);
+  if(!path.length||path[0].parent!==null||new Set(path.map(item=>item.id)).size!==path.length)continue;
+  folders.push({id:row.id,entryId:row.entry_id,location:{id:row.connector_id||'',name:row.location_name||(hosted?'OpenBacky storage':'Local disk')},path:path.map(({id,name})=>({id,name})),permission:row.permission,allowDownload:!!row.allow_download});
+ }
+ return{folders,nextCursor:!selectedEntry&&rows.length>limit?rows[limit-1].id:null};
+}

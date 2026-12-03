@@ -1,0 +1,37 @@
+# Secret scanning for commits (.githooks/pre-commit) and PR checks.
+# Never allowlist a real credential: rotate it, then remove it.
+title = "openBacky"
+
+[extend]
+useDefault = true
+
+# The default rules miss a bare Backblaze application key with no setting name beside it.
+[[rules]]
+id = "backblaze-application-key"
+description = "Backblaze B2 application key"
+regex = '''(?:^|[^A-Za-z0-9/+])(K00[0-9][A-Za-z0-9/+]{27})(?:[^A-Za-z0-9/+]|$)'''
+secretGroup = 1
+entropy = 3.5
+keywords = ["k00"]
+
+[[allowlists]]
+description = "PostHog project tokens are public client identifiers"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)analytics\.config\.json$''']
+regexes = ['''^phc_[A-Za-z0-9]+$''']
+
+[[allowlists]]
+description = "Paddle client-side tokens are public by design"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)infra/production-config\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*PADDLE_CLIENT_TOKEN:''']
+
+[[allowlists]]
+description = "Short synthetic PEM placeholders in tests; real keys are far longer"
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''(?:^|/)tests/''']
+regexes = ['''(?s)^-----BEGIN PRIVATE KEY-----.{0,64}-----END PRIVATE KEY-----''']

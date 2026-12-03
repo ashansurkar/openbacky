@@ -1,0 +1,67 @@
+import {expect} from 'bun:test';
+type Send=(path:string,method?:string,body?:any)=>Promise<{status:number;value:any}>;
+export async function deviceMatchingCases(db:any,owner:string,other:string,send:Send){
+  const own=crypto.randomUUID(),foreign=crypto.randomUUID(),pdf=crypto.randomUUID(),pending=crypto.randomUUID();
+  const insert=db.query("INSERT INTO entries(id,owner,name,kind,size,mime,created,modified,page_key) VALUES(?,?,?,'file',1,?,1,1,?)");
+  insert.run(own,owner,'private-local-name.jpg','image/jpeg',701);insert.run(foreign,other,'foreign-name.jpg','image/jpeg',702);insert.run(pdf,owner,'document.pdf','application/pdf',703);
+  expect((await send('/uploads','POST',{id:pending,name:'incomplete.jpg',size:0,mime:'image/jpeg'})).status).toBe(201);
+  const collected:any[]=[];let cursor:string|null=null;
+  do{const page=await send('/device-sync/matches?limit=1'+(cursor?'&cursor='+cursor:''));expect(page.status).toBe(200);expect(page.value.accountId).toBe(owner);collected.push(...page.value.entries);cursor=page.value.nextCursor;}while(cursor);
+  const found=collected.find(entry=>entry.id===own);expect(found).toBeDefined();expect(found.revision).toMatch(/^[a-f0-9]{64}$/);
+  expect(collected.some(entry=>[foreign,pdf,pending].includes(entry.id))).toBe(false);
+  for(const entry of collected)expect(Object.keys(entry).sort()).toEqual(['connectorId','id','parentId','revision','size']);
+  const first=found.revision;db.query('UPDATE entries SET modified=2 WHERE id=?').run(own);
+  let changed:any;cursor=null;do{const page=await send('/device-sync/matches'+(cursor?'?cursor='+cursor:''));changed=page.value.entries.find(entry=>entry.id===own)||changed;cursor=page.value.nextCursor;}while(cursor);
+  expect(changed.revision).not.toBe(first);
+  expect((await send('/device-sync/matches?cursor=../bad')).status).toBe(400);
+  expect((await send('/device-sync/matches?space='+other)).status).toBe(403);
+  expect((await send('/device-sync/matches/'+foreign+'/status')).status).toBe(404);
+  expect((await send('/device-sync/matches/'+pdf+'/status')).status).toBe(403);
+  expect((await send('/device-sync/matches/'+own+'/download')).status).toBe(403);
+  expect((await send('/entries/'+own+'/fingerprint')).status).toBe(403);
+  expect((await send('/device-sync/matches','POST',{})).status).toBe(403);
+  expect((await send('/uploads/'+pending+'/complete','POST',{})).status).toBe(200);
+  const available=await send('/device-sync/matches/'+pending+'/status');expect(available.status).toBe(200);expect(available.value.entry.size).toBe(0);
+  const fingerprint=await send('/device-sync/matches/'+pending+'/fingerprint');expect(fingerprint.status).toBe(200);expect(fingerprint.value.digests).toEqual([]);
+  expect(fingerprint.value.entry.id).toBe(pending);expect(fingerprint.value.entry.revision).toBe(available.value.entry.revision);
+  const check=(items:any[])=>send('/device-sync/matches/check','POST',{items});
+  const key=(await import('../../server/content-fingerprints')).fingerprintIdentity({algorithm:'sha256-8m-v1',chunkSize:8388608,size:0,digests:[]});
+  const receipt={id:'local-1',size:0,entryId:pending,revision:available.value.entry.revision};
+  const byReceipt=await check([receipt]);expect(byReceipt.status).toBe(200);expect(byReceipt.value.accountId).toBe(owner);expect(byReceipt.value.results[0].entry.id).toBe(pending);
+  const byHash=await check([{id:'hash-1',size:0,fingerprint:key,firstDigest:''}]);expect(byHash.status).toBe(200);expect(byHash.value.results[0].entry.size).toBe(0);expect(db.query('SELECT owner FROM entries WHERE id=?').get(byHash.value.results[0].entry.id).owner).toBe(owner);
+  // Previously verified chunk rows are indexed lazily, without rereading originals.
+  db.query('UPDATE entry_content_fingerprints SET fingerprint=NULL WHERE entry_id=?').run(pending);
+  expect((await check([{id:'legacy',size:0,fingerprint:key,firstDigest:''}])).value.results[0].entry.size).toBe(0);
+  expect(db.query('SELECT fingerprint FROM entry_content_fingerprints WHERE entry_id=?').get(pending).fingerprint).toBe(key);
+  expect((await check([{...receipt,id:'foreign',entryId:foreign}])).value.results[0].entry).toBeNull();
+  expect((await check([{...receipt,revision:'0'.repeat(64)}])).value.results[0].entry).toBeNull();
+  expect((await check([])).status).toBe(400);expect((await check(Array.from({length:26},(_,i)=>({...receipt,id:String(i)})))).status).toBe(400);
+  expect((await check([receipt,receipt])).status).toBe(400);expect((await check([{id:'bad',size:1,fingerprint:'bad',firstDigest:'bad'}])).status).toBe(400);
+  const catalogBefore=await send('/device-sync/matches?limit=1');expect(catalogBefore.value.revision).toMatch(/^[a-f0-9]{64}$/);
+  const unchanged=await send('/device-sync/matches?knownRevision='+catalogBefore.value.revision);expect(unchanged.value.unchanged).toBe(true);expect(unchanged.value.entries).toEqual([]);
+  db.query('UPDATE entries SET modified=modified+1 WHERE id=?').run(pending);
+  expect((await send('/device-sync/matches?knownRevision='+catalogBefore.value.revision)).value.unchanged).not.toBe(true);
+  db.query('UPDATE entries SET deleted_at=1 WHERE id=?').run(pending);
+  expect((await send('/device-sync/matches/'+pending+'/status')).status).toBe(404);
+  expect((await check([receipt])).value.results[0].entry).toBeNull();
+  // First-chunk probes rule copies out only when every same-size copy has a current chunk proof.
+  expect((await send('/device-sync/matches')).value.prefix).toBe(true);
+  const big=8*1024*1024+1,proven=crypto.randomUUID(),foreignProof=crypto.randomUUID(),unproven=crypto.randomUUID();
+  const [head,tail,other1]=['1','2','3'].map(c=>c.repeat(64));
+  insert.run(proven,owner,'big.mp4','video/mp4',704);insert.run(foreignProof,other,'foreign-big.mp4','video/mp4',705);
+  db.query('UPDATE entries SET size=? WHERE id IN (?,?)').run(big,proven,foreignProof);
+  const proof=db.query("INSERT INTO entry_content_fingerprints(entry_id,algorithm,size,connector_id,object_key,version_id,digests) SELECT id,'sha256-8m-v1',size,connector_id,object_key,version_id,? FROM entries WHERE id=?");
+  proof.run(JSON.stringify([head,tail]),proven);proof.run(JSON.stringify([other1,tail]),foreignProof);
+  const probe=(firstDigest:string,size=big)=>({id:'probe',size,firstDigest,prefix:true});
+  const verdict=async(firstDigest:string)=>{const result=await check([probe(firstDigest)]);expect(result.status).toBe(200);expect(result.value.results[0].entry).toBeNull();return result.value.results[0].prefix;};
+  expect(await verdict(head)).toBe('possible');
+  // Another account's proof never reveals or influences this account's verdict.
+  expect(await verdict(other1)).toBe('none');
+  insert.run(unproven,owner,'unproven.mp4','video/mp4',706);db.query('UPDATE entries SET size=? WHERE id=?').run(big,unproven);
+  expect(await verdict(other1)).toBe('possible');
+  const mixed=await check([probe(other1),{...receipt,id:'r'}]);expect(mixed.value.results.map((r:any)=>r.id)).toEqual(['probe','r']);
+  expect((await check([probe(head,8*1024*1024)])).status).toBe(400);
+  expect((await check([{...probe(head),fingerprint:key}])).status).toBe(400);
+  expect((await check([{...probe(head),entryId:pending,revision:receipt.revision}])).status).toBe(400);
+  expect((await check([{id:'p',size:big,firstDigest:head}])).status).toBe(400);
+}

@@ -1,0 +1,9 @@
+{
+  "name": "openbacky-marketing",
+  "private": true,
+  "scripts": {
+    "dev": "bun --cwd .. scripts/marketing-preview.ts",
+    "check": "node --check main.js",
+    "deploy": "bun --cwd .. run production:deploy"
+  }
+}
