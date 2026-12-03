@@ -47,7 +47,11 @@ repository's history is never published: it contains a since-rotated storage cre
 Create the archive with
 `bun scripts/public-source.ts "$RELEASE_COMMIT" openbacky-"$RELEASE_VERSION"-source.tar.gz`.
 It holds that commit's tree without Git history and leaves out private agent, CI,
-memory and hosted-deployment tooling (listed in the script). Unpack it into an
+memory and hosted-deployment tooling, and the hosted service itself: the Cloudflare
+Worker (`cloudflare/`), its Wrangler configuration, the tests that only cover it and
+the docs on operating it (all listed in the script). Public docs name those docs as
+plain paths rather than links. Code shared by both runtimes stays, and tests that cover
+both run only their self-hosted case there (`tests/runtimes.ts`). Unpack it into an
 empty directory and run `gitleaks dir --config .gitleaks.toml .` there before
 installing anything; it must report no leaks. Then run `bun install --frozen-lockfile`,
 `bun run check`, `bun run build` and `bun run test` there before publishing it.

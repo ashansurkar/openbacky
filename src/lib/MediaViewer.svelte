@@ -1,11 +1,15 @@
 <script lang="ts">
   import { onMount,onDestroy,tick } from 'svelte';
   import {registerBackLayer} from './native-back-navigation';
+  import {App} from '@capacitor/app';
   import {requestSystemBars,type SystemBarsRequest} from './system-bars';
   let disposed=false;
-  import { Download,Save,ChevronLeft,ChevronRight,ArrowLeft,Info,Trash2,Play,Pause,Square,X,Ellipsis,Pencil,Share2,Star,ImagePlus,FolderInput,Copy,Check,Image as ImageIcon,Crop,Images,Tag,Smartphone } from '@lucide/svelte';
+  import { CloudUpload,Download,Save,ChevronLeft,ChevronRight,ArrowLeft,Info,Trash2,Play,Pause,Square,X,Ellipsis,Pencil,Share2,Star,ImagePlus,FolderInput,Copy,Check,Image as ImageIcon,Crop,Images,Tag,Smartphone } from '@lucide/svelte';
   import { resource,bytes,api } from './api';
-  import {showOriginalToggle} from './viewer-original';
+  import {automaticOriginal,canFetchAutomaticOriginal,showOriginalToggle,type PhotoConnection} from './viewer-original';
+  import {fetchViewerOriginal,privatePhotoAddress,retainedOriginal,type ViewerPhoto} from './original-cache';
+  import {previewAccountId,previewAccountSignal} from './preview-cache';
+  import {isNativeSyncAvailable,NativeSync} from './native-sync';
   import { focusDialog } from './dialog';
   import AppDialog from './AppDialog.svelte';
   import DeleteImpact from './DeleteImpact.svelte';
@@ -13,6 +17,8 @@
   import Thumbnail from './Thumbnail.svelte';
   import ThumbnailFocusEditor from './ThumbnailFocusEditor.svelte';
   import ViewerDetails from './ViewerDetails.svelte';
+  import PhoneViewerImage from './PhoneViewerImage.svelte';
+  import type {DeviceMedia,DeviceMediaSelection} from './native-sync-contract';
   import type {Entry} from './api';
   import type VidstackVideo from './VidstackVideo.svelte';
   import {formatCaptureTime,relativeTime} from './media-presentation';
@@ -32,6 +38,21 @@
   type GalleryEntry={id?:string;name:string;size:number;mime?:string|null;created?:number;modified?:number;capture_time?:number|null;preview_kind?:string|null;kind?:string|null;media_width?:number|null;media_height?:number|null;focal_x?:number|null;focal_y?:number|null;focal_manual?:number|boolean;thumbnail_uncropped?:number|boolean;duration_ms?:number|null;orientation?:number|null;codec?:string|null;container?:string|null};
   export let entry:GalleryEntry&{favourite?:boolean|number};
   export let basePath:string;
+  export let deviceItem:DeviceMedia|undefined=undefined;
+  export let phoneNavigation=false;
+  export let loadPhonePreview:((item:DeviceMediaSelection,size:number)=>Promise<string|null>)|undefined=undefined;
+  export let onBackUpPhone:(()=>void)|undefined=undefined;
+  export let onDeletePhone:(()=>void)|undefined=undefined;
+  $: deviceOnly=!!deviceItem&&!basePath;
+  let phoneFrame:{item:DeviceMedia;original:boolean;width:number;height:number;aspect:number}|undefined;
+  function displayPhone(item:DeviceMedia,original:boolean,width:number,height:number){
+    if(disposed||item!==deviceItem||!width||!height)return;
+    const previous=phoneFrame?.item===item?phoneFrame:undefined,ratio=width/height;
+    // Ignore thumbnail rounding but honour orientation or cropping differences.
+    const aspect=previous&&Math.abs(previous.width-previous.height*ratio)<=1?previous.aspect:ratio;
+    phoneFrame={item,original,width,height,aspect};thumbnailSettled('ready',endpoint('/thumbnail'));
+  }
+  $: currentFrame=deviceOnly&&phoneFrame?.item===deviceItem?phoneFrame:undefined;
   export let spaceId='';
   export let query='';
   export let reactionPath='';
@@ -112,9 +133,9 @@
   async function advancePresentation(manual=false){if(!presenting||presentationPaused&&!manual||!slideshowNext())return;const previous=entry;try{await slideshowNext()?.();await tick();}catch{/* Keep the current slide when the next page cannot be loaded. */}if(presenting&&entry===previous)presentationPaused=true;}
   function schedulePresentation(){clearTimeout(presentationTimer);if(!presenting||presentationPaused)return;if(kind==='video'||!previewReadyStatus)return;if(slideshowNext())presentationTimer=setTimeout(()=>void advancePresentation(),previewReadyStatus==='failed'?4000:8000);else presentationPaused=true;}
   function thumbnailSettled(status:'ready'|'failed',path:string){if(path!==endpoint('/thumbnail')||previewReadyStatus)return;releaseOpening?.();releaseOpening=undefined;previewReadyStatus=status;schedulePresentation();}
-  async function startPresentation(){presenting=true;sheet='';immersive=false;presentationPaused=false;adjusting=false;closeDownloads();resetZoom();schedulePresentation();video?.resumePlayback();void nativeVideo?.play().catch(()=>{});try{await viewerNode.requestFullscreen?.();}catch{/* The full-window viewer still works when browser fullscreen is unavailable. */}}
-  function stopPresentation(){presenting=false;presentationPaused=false;clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});}
-  function togglePresentationPause(){presentationPaused=!presentationPaused;if(presentationPaused){clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();}else{schedulePresentation();video?.resumePlayback();void nativeVideo?.play().catch(()=>{});}}
+  async function startPresentation(){presenting=true;sheet='';immersive=false;presentationPaused=false;adjusting=false;closeDownloads();resetZoom();schedulePresentation();video?.resumePlayback();playNative();try{await viewerNode.requestFullscreen?.();}catch{/* The full-window viewer still works when browser fullscreen is unavailable. */}}
+  function stopPresentation(){resumePlaying=false;presenting=false;presentationPaused=false;clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});}
+  function togglePresentationPause(){presentationPaused=!presentationPaused;if(presentationPaused){resumePlaying=false;clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();}else{schedulePresentation();video?.resumePlayback();playNative();}}
   function presentationEnded(){if(!presenting||presentationPaused)return;if(slideshowNext())void advancePresentation();else{presentationPaused=true;video?.pausePlayback();nativeVideo?.pause();}}
   function endpoint(action:string){return basePath+action+(query?'?'+query:'');}
   export let onClose:()=>void;
@@ -158,10 +179,14 @@
     catch(reason){if(target===entry)showNote((reason as Error).message);}
     finally{favouriteBusy=false;}
   }
-  let nativePlaying=false;
+  let nativePlaying=false,nativeWantsPlay=false,resumePlaying=false;
   let playbackType='original',playbackStatus='',qualities:number[]=[];
   let source='',error='',loading=true,video:VidstackVideo|undefined,nativeVideo:HTMLVideoElement|undefined,VideoComponent:typeof VidstackVideo|undefined,resumeAt=0,revision=0,retrying=false,retryError='',playbackFailed=false,playerLoadFailed=false,nativeSource='',nativeFailed=false,canRetryPreview=false,mediaDetails:any=null,mediaTimer:ReturnType<typeof setTimeout>,playbackTimer:ReturnType<typeof setTimeout>;
-  let originalUrl='',originalLoading=false,originalError='',originalPixels='',originalController:AbortController|undefined;
+  type PhotoView={address:string;account:string;controller:AbortController;manual:boolean;suppressed:boolean;
+    available?:Promise<ViewerPhoto|undefined>;download?:Promise<ViewerPhoto>;decoded?:()=>void};
+  let originalUrl='',candidateUrl='',candidateFromPhone=false,originalLoading=false,originalError='',originalPixels='';
+  $: showingPhoneOriginal=!!currentFrame?.original||!!originalUrl&&candidateFromPhone;
+  let photoView:PhotoView|undefined,photoMounted=false,photoVisible=true,upgradeTimer:ReturnType<typeof setTimeout>|undefined;
   // Tapping the photo hides every control and shows it on black; another tap brings them back.
   let immersive=false,gestureMoved=false;
   $: chromeHidden=kind==='video'?!videoControlsVisible&&!sheet&&!downloadsOpen&&!confirmDelete:immersive;
@@ -188,7 +213,12 @@
     if(kind==='image'&&!presenting&&scale===1&&document.fullscreenElement!==viewerNode)closeToTile(surface(),viewerTile(entry===openedEntry?opener:null,entry.name,viewerNode),backdrop?.value.opacity??1);
     onClose();
   }
-  function go(direction:-1|1,velocity=0){const navigate=direction>0?onNext:onPrevious;if(!navigate)return;if(kind==='image'&&scale===1)slideOut(surface(),direction,velocity);slideSpring()?.jump({x:0,y:0,scale:1,opacity:0});arrival=direction;navigate();}
+  async function go(direction:-1|1,velocity=0){
+    const navigate=direction>0?onNext:onPrevious;if(!navigate)return;
+    const current=entry;if(kind==='image'&&scale===1)slideOut(surface(),direction,velocity);
+    slideSpring()?.jump({x:0,y:0,scale:1,opacity:0});arrival=direction;
+    try{await navigate();await tick();}finally{if(!disposed&&entry===current){arrival=0;void arrive();}}
+  }
   async function arrive(){
     const direction=arrival;arrival=0;dismissing=false;
     await tick();
@@ -212,57 +242,187 @@
   $: folderPlace=typeof mediaDetails?.libraryPath==='string'?mediaDetails.libraryPath.split(' / ').slice(0,-1).map((part:string,index:number)=>index===0&&part==='OpenBacky'?'openBacky storage':part):[];
   $: place=context||(folderPlace.length?[folderPlace[0],...folderPlace.slice(1).slice(-1)].join(' · '):kind==='pdf'?'First page preview':entry.name);
   $: audienceEntry=audienceId!==undefined?audienceId:basePath.startsWith('/entries/')&&entry.id?entry.id:'';
-  $: imageAspect=Number(entry.media_width||mediaDetails?.width)>0&&Number(entry.media_height||mediaDetails?.height)>0?Number(entry.media_width||mediaDetails.width)/Number(entry.media_height||mediaDetails.height):0;
+  $: imageAspect=Number(entry.media_width||mediaDetails?.width)>0&&Number(entry.media_height||mediaDetails?.height)>0?Number(entry.media_width||mediaDetails.width)/Number(entry.media_height||mediaDetails.height):currentFrame?.aspect||0;
   $: videoAspect=Number(mediaDetails?.width||entry.media_width)>0&&Number(mediaDetails?.height||entry.media_height)>0?Number(mediaDetails?.width||entry.media_width)/Number(mediaDetails?.height||entry.media_height):16/9;
   $: addedBy=uploader?relativeTime((entry as {added_at?:number}).added_at||entry.created||0):'';
-  async function playback(resume=false,quiet=false){
-    const target=entry;clearTimeout(playbackTimer);
-    if(!quiet){loading=true;error='';playbackFailed=false;nativeFailed=false;nativeSource='';resumeAt=resume?video?.currentTime()||0:0;source='';}
+  let videoRequest=0,videoTicket='',probingDevice=false,appPaused=false,suspendedAt:number|null=null;
+  const phoneVideoOrigin='https://device-videos.openbacky.invalid';
+  function releaseTicket(ticket:string){if(ticket)void NativeSync.releaseDeviceVideo({ticket}).catch(()=>{});}
+  function leavePhoneVideo(){releaseTicket(videoTicket);videoTicket='';probingDevice=false;}
+  function stopPhoneVideo(){
+    ++videoRequest;leavePhoneVideo();source='';nativeSource='';clearTimeout(playbackTimer);
+  }
+  function deviceVideoRequest(){
+    if(!isNativeSyncAvailable()||!previewAccountId())return;
+    if(!basePath&&deviceItem?.kind==='video')return {items:[{id:deviceItem.id,revision:deviceItem.revision}]};
+    if(allowDownload&&/^\/(entries\/[^/]+|albums\/[^/]+\/items\/[^/]+)$/.test(basePath))return {path:resource(endpoint('/viewer-local-original'),spaceId)};
+  }
+  function position(){return video?.currentTime()||nativeVideo?.currentTime||0;}
+  function wantsPlayback(){
+    if(video)return video.wantsPlayback();
+    if(!nativeVideo||nativeVideo.ended)return false;
+    return nativeVideo.error?nativeWantsPlay:!nativeVideo.paused;
+  }
+  function playNative(){
+    const player=nativeVideo;if(!player)return;
+    nativeWantsPlay=true;void player.play().catch(()=>{if(nativeVideo===player&&player.paused&&!player.error)nativeWantsPlay=false;});
+  }
+  async function playback(resume=false,quiet=false,tryDevice=true,startAt?:number){
+    const target=entry,id=quiet?videoRequest:++videoRequest,active=()=>!disposed&&id===videoRequest&&target===entry;
+    clearTimeout(playbackTimer);
+    if(!quiet){
+      resumeAt=startAt??(resume?position():0);
+      resumePlaying=resume&&!document.hidden&&!appPaused&&wantsPlayback();
+      nativeWantsPlay=false;nativePlaying=false;loading=true;error='';playbackFailed=false;nativeFailed=false;nativeSource='';source='';playbackStatus='';leavePhoneVideo();
+    }
     try{
+      const request=!quiet&&tryDevice?deviceVideoRequest():undefined;
+      if(request){
+        probingDevice=true;
+        const ticket=(await NativeSync.prepareDeviceVideo(request).catch(()=>null))?.ticket;
+        if(!active()){if(ticket)releaseTicket(ticket);return;}
+        probingDevice=false;
+        if(ticket&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(ticket)){
+          videoTicket=ticket;qualities=[];playbackType='device';source=phoneVideoOrigin+'/'+ticket;
+          if(playerLoadFailed)nativeSource=source;
+          return;
+        }
+      }
+      if(!basePath)throw Error('This video is no longer available on this phone.');
       const response=await fetch(resource(endpoint('/playback')+(originalChosen?'':(query?'&':'?')+'adaptive=1'),spaceId),{cache:'no-store'}),data=await response.json();
-      if(disposed||target!==entry)return;
+      if(!active())return;
       if(!response.ok)throw new Error(data.error);
       if(typeof data.url!=='string'||!data.url)throw new Error('Video playback is unavailable. Try again.');
       const nextType=data.type||'original';
-      if(!quiet||data.url!==source||nextType!==playbackType){if(quiet)resumeAt=video?.currentTime()||0;source=data.url;playbackType=nextType;if(quiet&&nextType==='hls'&&!playerLoadFailed&&(!nativeSource||nativeFailed)){error='';playbackFailed=false;nativeFailed=false;nativeSource='';}}
+      if(!quiet||data.url!==source||nextType!==playbackType){if(quiet)resumeAt=position();source=data.url;playbackType=nextType;if(quiet&&nextType==='hls'&&!playerLoadFailed&&(!nativeSource||nativeFailed)){error='';playbackFailed=false;nativeFailed=false;nativeSource='';}}
       playbackStatus=data.status||'';
       qualities=playbackType==='hls'&&Array.isArray(data.qualities)?data.qualities.filter((value:unknown)=>Number.isSafeInteger(value)&&Number(value)>0):[];
       if(playbackStatus==='pending'||playbackStatus==='processing')playbackTimer=setTimeout(()=>void playback(false,true),5000);
-    }catch(e){if(!disposed&&target===entry){if(!quiet)error=(e as Error).message;else playbackTimer=setTimeout(()=>void playback(false,true),5000);}}
-    finally{if(!quiet&&!disposed&&target===entry)loading=false;}
+      if(playerLoadFailed&&!nativeSource&&!quiet)void originalPlayback();
+    }catch(e){if(active()){if(!quiet)error=(e as Error).message;else playbackTimer=setTimeout(()=>void playback(false,true),5000);}}
+    finally{if(!quiet&&active())loading=false;}
   }
   // The Playback sheet's Original plays the file as uploaded through the same player.
   let originalChosen=loadPlayerPreferences().quality==='original';
   function chooseOriginal(original:boolean){if(original===originalChosen)return;originalChosen=original;void playback(true);}
   async function originalPlayback(){
-    const target=entry,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+    if(videoTicket){nativeSource=source;return;}
+    if(!basePath)return;
+    const target=entry,id=videoRequest,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+    const needed=()=>!disposed&&id===videoRequest&&target===entry&&(playerLoadFailed||playbackFailed);
     try{
       const response=await fetch(resource(endpoint('/playback'),spaceId),{cache:'no-store',signal:controller.signal}),data=await response.json();
-      if(disposed||target!==entry)return;
+      if(!needed())return;
       if(!response.ok||typeof data.url!=='string'||!data.url)throw new Error(data.error||'Original video is unavailable.');
       nativeSource=data.url;
-    }catch{if(!disposed&&target===entry){nativeFailed=true;error='Video playback is unavailable. Download the original to open it in another player.';}}
+    }catch{if(needed()){nativeFailed=true;error='Video playback is unavailable. Download the original to open it in another player.';}}
     finally{clearTimeout(timer);}
   }
-  function playbackError(){if(playbackFailed)return;playbackFailed=true;void originalPlayback();}
+  function phoneVideoError(){
+    if(!videoTicket)return false;
+    if(basePath)void playback(true,false,false);
+    else{stopPhoneVideo();loading=false;nativeFailed=true;error='This video could not be played from the phone.';}
+    return true;
+  }
+  function playbackError(){if(disposed||suspendedAt!==null||playbackFailed||phoneVideoError())return;resumeAt=position()||resumeAt;resumePlaying=video?.wantsPlayback()??resumePlaying;playbackFailed=true;void originalPlayback();}
+  function nativeVideoError(){if(disposed||suspendedAt!==null||phoneVideoError())return;nativeFailed=true;error='This phone cannot play the original video. Download it to open in another player.';}
+  function videoVisibility(){
+    if(document.hidden||appPaused){
+      if(videoTicket||probingDevice){suspendedAt=position();stopPhoneVideo();loading=true;}
+    }else if(suspendedAt!==null&&kind==='video'){const at=suspendedAt;suspendedAt=null;void playback(false,false,true,at);}
+  }
   async function loadPlayer(){
     let timer:ReturnType<typeof setTimeout>|undefined;
     try{
       const component=await Promise.race([import('./VidstackVideo.svelte'),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('Player load timed out.')),8000);})]);
       if(!disposed){VideoComponent=component.default;playerLoadFailed=false;}
     }
-    catch{if(!disposed){playerLoadFailed=true;void originalPlayback();}}
+    catch{if(!disposed){playerLoadFailed=true;if(source)void originalPlayback();}}
     finally{clearTimeout(timer);}
   }
   async function retryPreview(){if(retrying)return;retrying=true;retryError='';try{const response=await fetch(resource(basePath+'/retry-preview',spaceId),{method:'POST',headers:{'X-Openbacky':'1'}});if(!response.ok){const result=await response.json();throw Error(result.error||'The preview could not be queued.');}viewerSession.forget(resource(endpoint('/thumbnail'),spaceId));revision++;void loadMediaInfo();}catch(e){retryError=(e as Error).message;}finally{retrying=false;}}
-  async function loadMediaInfo(){clearTimeout(mediaTimer);const target=entry;try{const response=await fetch(resource(endpoint('/media'),spaceId));if(!response.ok)return;const data=await response.json();if(disposed||target!==entry)return;mediaDetails=data;canRetryPreview=data.canRetryPreview===true;if(['pending','processing','thumbnail_ready'].includes(data.status)&&!canRetryPreview)mediaTimer=setTimeout(loadMediaInfo,5000);}catch{/* Preview controls remain hidden when status cannot be read. */}}
-  async function showOriginal(){if(originalLoading||originalUrl||kind!=='image'||!allowDownload)return;originalLoading=true;originalError='';const controller=new AbortController();originalController=controller;try{const response=await fetch(resource(endpoint('/download'),spaceId),{cache:'no-store',signal:controller.signal});if(!response.ok)throw Error('The original could not be loaded.');const blob=await response.blob();if(controller.signal.aborted)return;originalUrl=URL.createObjectURL(blob.slice(0,blob.size,entry.mime||mediaDetails?.mime||blob.type));resetZoom();}catch(reason){if(!controller.signal.aborted)originalError=(reason as Error).message;}finally{if(originalController===controller)originalLoading=false;}}
-  function originalFailed(){originalLoading=false;if(originalUrl)URL.revokeObjectURL(originalUrl);originalUrl='';originalPixels='';originalError='This browser cannot display the original, or access changed. You can try downloading it instead.';}
-  function usePreview(){clearOriginal();previewReadyStatus='';resetZoom();}
-  function toggleOriginal(){if(originalUrl)usePreview();else void showOriginal();}
+  async function loadMediaInfo(){clearTimeout(mediaTimer);if(!basePath)return;const target=entry;try{const response=await fetch(resource(endpoint('/media'),spaceId));if(!response.ok)return;const data=await response.json();if(disposed||target!==entry)return;mediaDetails=data;canRetryPreview=data.canRetryPreview===true;if(['pending','processing','thumbnail_ready'].includes(data.status)&&!canRetryPreview)mediaTimer=setTimeout(loadMediaInfo,5000);}catch{/* Preview controls remain hidden when status cannot be read. */}}
+  function clearOriginal(){
+    clearTimeout(upgradeTimer);photoView?.controller.abort();photoView=undefined;
+    if(candidateUrl)URL.revokeObjectURL(candidateUrl);
+    candidateUrl='';candidateFromPhone=false;originalUrl='';originalPixels='';originalLoading=false;originalError='';
+  }
+  function configurePhoto(address:string,enabled:boolean,suppressed=false){
+    clearOriginal();if(!enabled)return;
+    const controller=new AbortController();
+    previewAccountSignal()?.addEventListener('abort',clearOriginal,{once:true,signal:controller.signal});
+    photoView={address,account:previewAccountId(),controller,manual:false,suppressed};
+  }
+  async function availablePhoto(view:PhotoView){
+    const url=privatePhotoAddress(view.address),signal=view.controller.signal;
+    if(!url||!view.account)return;
+    if(isNativeSyncAvailable()&&/^\/api\/(entries|albums)\//.test(url.pathname)){
+      const probe=new URL(url);probe.pathname=probe.pathname.replace(/\/download$/,'/viewer-local-original');
+      try{
+        const response=await fetch(probe,{cache:'no-store',signal,headers:{'X-Openbacky-Viewer':'local'}});
+        if(response.status===200&&response.headers.get('X-Openbacky-Local')==='verified'){
+          const bytes=await response.blob();if(bytes.size>0)return {bytes,fromPhone:true};
+        }
+      }catch{signal.throwIfAborted();}
+    }
+    return retainedOriginal(url,view.account,signal);
+  }
+  async function automaticNetwork(){
+    const info=(navigator as Navigator&{connection?:PhotoConnection}).connection;
+    if(!navigator.onLine||!canFetchAutomaticOriginal(entry.size,info))return false;
+    if(isNativeSyncAvailable())return NativeSync.viewerNetwork().then(result=>result.unmetered).catch(()=>false);
+    const handheld=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    return canFetchAutomaticOriginal(entry.size,info,handheld);
+  }
+  async function showOriginal(view:PhotoView,mode:'available'|'auto'|'manual'){
+    const signal=view.controller.signal;
+    if(signal.aborted||originalUrl||view.suppressed&&mode!=='manual')return;
+    if(mode==='manual'){view.manual=true;originalLoading=true;originalError='';}
+    try{
+      let photo=await (view.available??=availablePhoto(view));
+      if(!photo){
+        if(mode==='available'||(mode==='auto'&&(!await automaticNetwork()||document.hidden)))return;
+        signal.throwIfAborted();originalLoading=true;
+        photo=await (view.download??=fetchViewerOriginal(view.address,view.account,signal,entry.size,mode==='auto'&&!view.manual));
+      }
+      signal.throwIfAborted();if(candidateUrl)return;
+      const blob=photo.bytes;view.decoded=photo.decoded;candidateFromPhone=!!photo.fromPhone;originalLoading=true;
+      candidateUrl=URL.createObjectURL(blob.slice(0,blob.size,mediaDetails?.mime||entry.mime||deviceItem?.mime||blob.type));
+    }catch(reason){
+      if(signal.aborted)return;
+      view.suppressed=true;view.available=undefined;view.download=undefined;originalLoading=false;
+      if(view.manual)originalError=(reason as Error).message;
+    }
+  }
+  async function originalLoaded(image:HTMLImageElement){
+    const view=photoView,url=image.src;
+    try{await image.decode();}catch{originalFailed(url);return;}
+    if(!view||view!==photoView||view.controller.signal.aborted||url!==candidateUrl||!image.naturalWidth)return;
+    if(candidateFromPhone&&viewerNode?.contains(document.activeElement)&&document.activeElement?.hasAttribute('data-quality-toggle')){
+      const target=document.activeElement.closest('.viewer-sheet')?.querySelector<HTMLElement>('[data-sheet-focus]')||viewerNode;
+      target.focus({preventScroll:true});
+    }
+    originalPixels=image.naturalWidth+' × '+image.naturalHeight;originalUrl=url;originalLoading=false;
+    view.decoded?.();view.decoded=undefined;view.available=undefined;view.download=undefined;
+    thumbnailSettled('ready',endpoint('/thumbnail'));
+  }
+  function originalFailed(url:string){
+    if(!photoView||candidateUrl!==url)return;
+    URL.revokeObjectURL(url);candidateUrl='';candidateFromPhone=false;originalUrl='';originalPixels='';originalLoading=false;
+    photoView.decoded=undefined;photoView.available=undefined;photoView.download=undefined;
+    if(photoView.manual)originalError='This browser could not display the original. You can still download it.';
+  }
+  function toggleOriginal(){if(!photoView)return;if(originalUrl){configurePhoto(photoView.address,true,true);previewReadyStatus='';}else void showOriginal(photoView,'manual');}
   // The top bar's quick Original toggle, beside Details; More and Details keep their own.
   $: originalToggle=!!originalUrl||showOriginalToggle({kind:kind||'',allowDownload,mime:entry.mime||mediaDetails?.mime,width:entry.media_width||mediaDetails?.width,height:entry.media_height||mediaDetails?.height});
-  function clearOriginal(){originalController?.abort();originalController=undefined;if(originalUrl)URL.revokeObjectURL(originalUrl);originalUrl='';originalPixels='';originalLoading=false;originalError='';}
+  function scheduleOriginal(view:PhotoView|undefined,mime:string|null|undefined,improves:boolean,ready:boolean,visible:boolean,knownPhonePhoto:boolean){
+    clearTimeout(upgradeTimer);
+    if(!view||view.suppressed||!visible||!view.account||!privatePhotoAddress(view.address))return;
+    const automatic=automaticOriginal(mime);
+    if(!automatic&&!(isNativeSyncAvailable()&&(/^image\/(?:gif|bmp|heic|heif)$/i.test(mime||'')||!mime&&knownPhonePhoto)))return;
+    void showOriginal(view,'available');
+    if(automatic&&ready&&improves)upgradeTimer=setTimeout(()=>void showOriginal(view,'auto'),750);
+  }
   function resetZoom(){scale=1;translateX=0;translateY=0;dragging=false;pinching=false;pointers.clear();}
   function toggleZoom(point:Point){if(kind!=='image')return;const box=surfaceBox();if(!box)return;const next=toggleZoomAt({scale,x:translateX,y:translateY},point,box);if(next.scale===1)resetZoom();else applyZoom(next);}
   function wheel(event:WheelEvent){if(kind!=='image'||(!event.ctrlKey&&!event.metaKey))return;event.preventDefault();scale=Math.min(4,Math.max(1,scale-event.deltaY*.003));if(scale===1){translateX=0;translateY=0;}}
@@ -379,13 +539,27 @@
     else if((event.key==='+'||event.key==='=')&&kind==='image'){event.preventDefault();scale=Math.min(4,scale+.5);}
     else if(event.key==='-'&&kind==='image'){event.preventDefault();scale=Math.max(1,scale-.5);settlePan();}
   }
-  $: if(entry!==lastEntry){lastEntry=entry;void arrive();taps.cancel();moveChoice=false;videoControlsVisible=true;cancelPrefetch();prefetchReady=false;adjusting=false;focalError='';clearTimeout(playbackTimer);closeDownloads();confirmDelete=false;deleteError='';previewSize=null;qualities=[];nativeSource='';nativeFailed=false;nativePlaying=false;clearOriginal();previewReadyStatus='';resetZoom();revision++;mediaDetails=null;canRetryPreview=false;void loadMediaInfo();if(kind==='video'){void loadPlayer();void playback();}schedulePresentation();}
+  $: if(entry!==lastEntry){stopPhoneVideo();suspendedAt=null;lastEntry=entry;void arrive();taps.cancel();moveChoice=false;videoControlsVisible=true;cancelPrefetch();prefetchReady=false;adjusting=false;focalError='';clearTimeout(playbackTimer);closeDownloads();confirmDelete=false;deleteError='';previewSize=null;qualities=[];nativeSource='';nativeFailed=false;nativePlaying=false;previewReadyStatus='';resetZoom();revision++;mediaDetails=null;canRetryPreview=false;void loadMediaInfo();if(kind==='video'){void loadPlayer();void playback();}schedulePresentation();}
   // Escape can arrive before focus has moved into the viewer; overlays that were already open must not take it.
   const overlays='[role=dialog],[role=alertdialog],.dropdown-panel';let olderOverlays=new Set<Element>();
+  $: configurePhoto(resource(basePath+'/download'+(query?'?'+query:''),spaceId),photoMounted&&!!basePath&&kind==='image'&&allowDownload);
+  $: scheduleOriginal(photoView,entry.mime||mediaDetails?.mime||deviceItem?.mime,originalToggle,prefetchReady,photoVisible,!!deviceItem);
+  function photoVisibility(){
+    photoVisible=!document.hidden;
+    if(!photoVisible&&photoView&&!photoView.manual&&!photoView.suppressed&&!originalUrl)configurePhoto(photoView.address,true);
+  }
   function earlyEscape(event:KeyboardEvent){const target=event.target as Element|null;if(event.key!=='Escape'||!viewerNode||!target||viewerNode.contains(target))return;const host=target.closest?.(overlays);if(host&&!olderOverlays.has(host))return;event.stopImmediatePropagation();keydown(event);event.preventDefault();}
   onMount(()=>{
+    photoMounted=true;photoVisibility();document.addEventListener('visibilitychange',photoVisibility);
     olderOverlays=new Set(document.querySelectorAll(overlays));olderOverlays.delete(viewerNode);
     const desktop=matchMedia(desktopQuery),syncSide=()=>sidePanel=desktop.matches;syncSide();desktop.addEventListener('change',syncSide);
+    document.addEventListener('visibilitychange',videoVisibility);
+    const listeners=isNativeSyncAvailable()?[
+      App.addListener('pause',()=>{appPaused=true;videoVisibility();}).catch(()=>undefined),
+      App.addListener('resume',()=>{appPaused=false;videoVisibility();}).catch(()=>undefined),
+    ]:[];
+    const account=previewAccountSignal(),resetAccountVideo=()=>{suspendedAt=null;stopPhoneVideo();};
+    account?.addEventListener('abort',resetAccountVideo);
     const removePreviewBack=registerBackLayer(()=>presenting?stopPresentation():requestClose());
     systemBars=requestSystemBars(chromeHidden||presenting||kind==='video'?'dark':'light');
     if(noteNode)presence(noteNode,'toast');
@@ -401,34 +575,52 @@
     // The video's glass bar floats just above the action bar, which overlays the picture.
     const stopBottomSpace=trackBottomSpace(viewerNode);
     void loadMediaInfo();if(kind==='video'){void loadPlayer();void playback();}else loading=false;
-    return()=>{stopBottomSpace();desktop.removeEventListener('change',syncSide);disposed=true;removePreviewBack();systemBars?.release();systemBars=undefined;removeEventListener('resize',resize);clearTimeout(mediaTimer);clearTimeout(playbackTimer);document.body.style.overflow=previous;};
+    return()=>{for(const listener of listeners)void listener.then(handle=>handle?.remove()).catch(()=>{});account?.removeEventListener('abort',resetAccountVideo);document.removeEventListener('visibilitychange',videoVisibility);document.removeEventListener('visibilitychange',photoVisibility);stopBottomSpace();desktop.removeEventListener('change',syncSide);disposed=true;removePreviewBack();systemBars?.release();systemBars=undefined;removeEventListener('resize',resize);clearTimeout(mediaTimer);clearTimeout(playbackTimer);document.body.style.overflow=previous;};
   });
-  onDestroy(()=>{disposed=true;releaseOpening?.();taps.cancel();clearTimeout(noteTimer);viewerSession.clear();cancelPrefetch();clearTimeout(presentationTimer);closeDownloads();clearOriginal();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});});
+  onDestroy(()=>{disposed=true;stopPhoneVideo();releaseOpening?.();taps.cancel();clearTimeout(noteTimer);viewerSession.clear();cancelPrefetch();clearTimeout(presentationTimer);closeDownloads();clearOriginal();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});});
+  $: videoPoster=basePath&&!videoTicket&&!(loading&&isNativeSyncAvailable())?endpoint('/thumbnail'):'';
   $: actionLabel=kind==='video'?'Video actions':kind==='image'?'Photo actions':'File actions';
   $: canSlideshow=kind==='image'||kind==='video';
   $: canRename=!!renamePath&&(kind==='image'||kind==='video');
   $: canAdjust=kind==='image'&&!!onFocalChanged&&!!entry.id;
 </script>
 <svelte:window onkeydowncapture={earlyEscape} onpointerdown={event=>{const target=event.target as Element;if(downloadsOpen&&!target.closest('.download-control,.more-sheet'))closeDownloads();}}/>
-<div class="modal-backdrop viewer-backdrop" role="presentation"><div bind:this={viewerNode} class="modal media-viewer" class:phase-opening={viewerPhase==='opening'} class:dismissing class:immersive={chromeHidden} class:presenting class:sheet-open={!!sheet&&!sideDetails} class:details-open={sheet==='details'} class:side-panel={sidePanel} class:details-side={sideDetails} data-chrome={chromeHidden?'hidden':'shown'} data-kind={kind} role="dialog" aria-modal="true" aria-labelledby="media-title" tabindex="-1" use:focusDialog onkeydown={keydown} onpointermove={viewerActivity} onfocusin={focusIn}>
+<div class="modal-backdrop viewer-backdrop" role="presentation"><div bind:this={viewerNode} class="modal media-viewer" class:phone-navigation={phoneNavigation&&kind==='image'} class:phase-opening={viewerPhase==='opening'} class:dismissing class:immersive={chromeHidden} class:presenting class:sheet-open={!!sheet&&!sideDetails} class:details-open={sheet==='details'} class:side-panel={sidePanel} class:details-side={sideDetails} data-chrome={chromeHidden?'hidden':'shown'} data-kind={kind} role="dialog" aria-modal="true" aria-labelledby="media-title" tabindex="-1" use:focusDialog onkeydown={keydown} onpointermove={viewerActivity} onfocusin={focusIn}>
   <div class="viewer-backdrop-layer" bind:this={backdropNode} aria-hidden="true"></div>
   <div class="viewer-black" aria-hidden="true"></div>
   <header class="viewer-topbar viewer-chrome" bind:this={topbarNode} inert={(!!sheet&&!sideDetails)||playbackOpen}>
     <button class="viewer-round" aria-label="Close preview" onclick={requestClose}><ArrowLeft size={22}/></button>
-    <div class="viewer-heading"><h2 id="media-title" class="visually-hidden">{entry.name}</h2><p class="viewer-date">{topDate}</p><p class="viewer-place">{place}</p></div>
-    {#if originalToggle}<button class="viewer-original" aria-pressed={!!originalUrl} aria-busy={originalLoading||undefined} aria-disabled={originalLoading||undefined} title={originalUrl?'Back to the preview':'Show the original'} onclick={toggleOriginal}>{#if originalLoading}<span class="original-ring" aria-hidden="true"></span>{:else if originalUrl}<Check class="original-check" size={16} aria-hidden="true"/>{:else}<ImageIcon size={16} aria-hidden="true"/>{/if}<span>Original</span></button>{/if}
+    <div class="viewer-heading"><h2 id="media-title" class="visually-hidden">{entry.name}</h2><p class="viewer-date">{topDate}</p><p class="viewer-place" title={place}>{place}</p></div>
+    {#if originalToggle&&!showingPhoneOriginal}<button class="viewer-original" data-quality-toggle aria-pressed={!!originalUrl} aria-busy={originalLoading||undefined} title={originalUrl?'Back to the preview':'Show the original'} onclick={toggleOriginal}>{#if originalLoading}<span class="original-ring" aria-hidden="true"></span>{:else if originalUrl}<Check class="original-check" size={16} aria-hidden="true"/>{:else}<ImageIcon size={16} aria-hidden="true"/>{/if}<span>Original</span></button>{/if}
     <button class="viewer-round" aria-label="Show file information" title="Details (I)" aria-keyshortcuts="I" aria-expanded={sheet==='details'} aria-controls="viewer-details-sheet" onclick={()=>openSheet('details')}><Info size={22}/></button>
   </header>
   <section class="viewer-stage-shell" bind:this={stageShell} class:video-viewer={kind==='video'} aria-label="Media preview" inert={!!sheet&&!sideDetails} use:videoSwipe>
     <div class="stage-lift" bind:this={liftNode}>
       {#if kind==='video'}
-        {#if loading||(source&&!VideoComponent&&!playerLoadFailed)||((playerLoadFailed||playbackFailed)&&!nativeSource&&!nativeFailed)}{#key revision}<div class="video-stage opening-video" style={`aspect-ratio:${videoAspect}`} aria-label="Opening video…"><Thumbnail path={endpoint('/thumbnail')} {spaceId} variant="viewer" kind="video"/></div>{/key}{/if}
+        {#if loading||(source&&!VideoComponent&&!playerLoadFailed)||(source&&(playerLoadFailed||playbackFailed)&&!nativeSource&&!nativeFailed)}{#key revision}<div class="video-stage opening-video" style={`aspect-ratio:${videoAspect}`} aria-label="Opening video…">{#if videoPoster}<Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/>{/if}</div>{/key}{/if}
         {#if playbackStatus==='failed'}<p class="viewer-status" role="status">Adaptive playback could not be prepared. Playing the original.</p>{/if}
-        {#if source&&!playbackFailed&&!playerLoadFailed&&!nativeSource&&VideoComponent}<div class="video-stage" bind:this={slideNode}>{#key entry.id||entry.name}<VideoComponent bind:this={video} {source} {playbackType} {qualities} title={entry.name} {resumeAt} {spaceId} aspect={videoAspect} posterPath={endpoint('/thumbnail')} presentation={presenting&&!presentationPaused} onEnded={presentationEnded} onError={playbackError} fullscreenTarget={viewerNode} controlsPinned={!!sheet||downloadsOpen||confirmDelete} onControlsVisibleChange={visible=>videoControlsVisible=visible} onSettingsChange={open=>playbackOpen=open} original={originalChosen} onOriginalChange={chooseOriginal} originalSize={entry.size}/>{/key}</div>{/if}
-        {#if nativeSource&&!nativeFailed}<div class="video-stage native-video"><!-- svelte-ignore a11y_media_has_caption --><video bind:this={nativeVideo} src={nativeSource} controls playsinline preload="metadata" aria-label={entry.name} onloadedmetadata={()=>{if(presenting&&!presentationPaused)void nativeVideo?.play().catch(()=>{});}} onplaying={()=>nativePlaying=true} onended={()=>{nativePlaying=false;presentationEnded();}} onerror={()=>{nativeFailed=true;error='This phone cannot play the original video. Download it to open in another player.';}}></video>{#if !nativePlaying}<div class="native-poster"><Thumbnail path={endpoint('/thumbnail')} {spaceId} variant="viewer" kind="video"/></div><button class="native-poster-play" aria-label="Play video" onclick={()=>void nativeVideo?.play().catch(()=>{})}><Play size={24} fill="currentColor"/></button>{/if}</div>{/if}
-        {#if nativeFailed}<Thumbnail path={endpoint('/thumbnail')} {spaceId} variant="viewer" kind="video"/>{/if}
+        {#if source&&!playbackFailed&&!playerLoadFailed&&!nativeSource&&VideoComponent}<div class="video-stage" bind:this={slideNode}>{#key entry.id||entry.name}<VideoComponent bind:this={video} {source} {playbackType} {qualities} title={entry.name} {resumeAt} {resumePlaying} {spaceId} aspect={videoAspect} posterPath={videoPoster} presentation={presenting&&!presentationPaused} onEnded={presentationEnded} onError={playbackError} fullscreenTarget={viewerNode} controlsPinned={!!sheet||downloadsOpen||confirmDelete} onControlsVisibleChange={visible=>videoControlsVisible=visible} onSettingsChange={open=>playbackOpen=open} original={!!videoTicket||originalChosen} onOriginalChange={videoTicket?undefined:chooseOriginal} originalSize={entry.size}/>{/key}</div>{/if}
+        {#if nativeSource&&!nativeFailed}<div class="video-stage native-video"><!-- svelte-ignore a11y_media_has_caption --><video bind:this={nativeVideo} src={nativeSource} controls playsinline preload="metadata" aria-label={entry.name} onloadedmetadata={()=>{if(nativeVideo&&resumeAt>0)nativeVideo.currentTime=resumeAt;if(!document.hidden&&!appPaused&&(presenting?!presentationPaused:resumePlaying))playNative();}} onplay={()=>nativeWantsPlay=true} onpause={()=>{if(!nativeVideo?.error)nativeWantsPlay=false;}} onplaying={()=>nativePlaying=true} onended={()=>{nativeWantsPlay=false;nativePlaying=false;presentationEnded();}} onerror={nativeVideoError}></video>{#if !nativePlaying}{#if videoPoster}<div class="native-poster"><Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/></div>{/if}<button class="native-poster-play" aria-label="Play video" onclick={()=>playNative()}><Play size={24} fill="currentColor"/></button>{/if}</div>{/if}
+        {#if nativeFailed}{#if videoPoster}<Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/>{/if}{/if}
         {#if error}<div class="error viewer-status" role="alert">{error}<button onclick={()=>{if(playerLoadFailed)void loadPlayer();void playback(true);}}>Refresh playback</button></div>{/if}
-      {:else}<div class="media-stage" role="group" aria-label={kind==='image'?(originalUrl?'Original photo':'Photo preview'):'Media preview'} class:zoomed={scale>1} class:dragging class:pinching class:at-top={atTop} onwheel={wheel} onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp} style={`--viewer-scale:${scale};--viewer-x:${translateX}px;--viewer-y:${translateY}px;--viewer-aspect:${imageAspect||1}`}><div class="stage-slide" bind:this={slideNode}><div class="image-surface" class:sized={!!imageAspect}>{#if originalUrl}<span class="original-image thumbnail large"><img src={originalUrl} alt={entry.name} draggable="false" onload={event=>{const image=event.currentTarget as HTMLImageElement;originalPixels=image.naturalWidth+' × '+image.naturalHeight;originalLoading=false;thumbnailSettled('ready',endpoint('/thumbnail'));}} onerror={originalFailed}/></span>{:else}{#key revision}<Thumbnail path={endpoint('/thumbnail')} {spaceId} variant="viewer" kind={kind||'image'} {viewerSession} onSettled={thumbnailSettled} onPreviewSettled={previewSettled}/>{/key}{/if}</div></div></div>{/if}
+      {:else}<div class="media-stage" role="group" aria-label={kind==='image'?(originalUrl||currentFrame?.original?'Original photo':'Photo preview'):'Media preview'} class:zoomed={scale>1} class:dragging class:pinching class:at-top={atTop} onwheel={wheel} onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp} style={`--viewer-scale:${scale};--viewer-x:${translateX}px;--viewer-y:${translateY}px;--viewer-aspect:${imageAspect||1}`}>
+        <div class="stage-slide" bind:this={slideNode}>
+          <div class="image-surface" class:sized={!!imageAspect}>
+            <div class="photo-zoom">
+              {#if deviceOnly&&deviceItem&&loadPhonePreview}
+                {#key deviceItem.id+'|'+deviceItem.revision}
+                  <PhoneViewerImage item={deviceItem} loadPreview={loadPhonePreview} onDisplay={displayPhone} onFailure={()=>thumbnailSettled('failed',endpoint('/thumbnail'))}/>
+                {/key}
+              {:else if !originalUrl}
+                {#key revision}<Thumbnail path={endpoint('/thumbnail')} {spaceId} variant="viewer" kind={kind||'image'} {viewerSession} onSettled={thumbnailSettled} onPreviewSettled={previewSettled}/>{/key}
+              {/if}
+              {#if candidateUrl}
+                <span class="original-image" class:decoding={!originalUrl}><img src={candidateUrl} alt={entry.name} draggable="false" onload={event=>void originalLoaded(event.currentTarget as HTMLImageElement)} onerror={event=>originalFailed((event.currentTarget as HTMLImageElement).src)}/></span>
+              {/if}
+            </div>
+          </div>
+        </div>
+      </div>{/if}
     </div>
     {#if kind!=='video'||sidePanel}{#if onPrevious}<button class="viewer-nav previous viewer-chrome" aria-label="Previous item" title="Previous (←)" aria-keyshortcuts="ArrowLeft" onclick={(event)=>{event.stopPropagation();go(-1);}}><ChevronLeft size={22}/></button>{/if}{#if onNext}<button class="viewer-nav next viewer-chrome" aria-label="Next item" title="Next (→)" aria-keyshortcuts="ArrowRight" onclick={(event)=>{event.stopPropagation();go(1);}}><ChevronRight size={22}/></button>{/if}{/if}
     {#if kind==='pdf'&&allowDownload}<a class="button viewer-download viewer-chrome" href={resource(endpoint('/download'),spaceId)} data-sveltekit-reload><span>Original</span><Download size={17}/></a>{/if}
@@ -442,6 +634,8 @@
     </div>{/if}
     <p class="viewer-note" bind:this={noteNode} role="status"><Star size={16} fill="currentColor"/>{note}</p>
     <div class="viewer-actions" role="group" aria-label={actionLabel}>
+      {#if onBackUpPhone}<button onclick={onBackUpPhone}><CloudUpload size={21} aria-hidden="true"/><span>Back up</span></button>{/if}
+      {#if onDeletePhone}<button class="danger-action" aria-label="Delete from this phone" onclick={onDeletePhone}><Trash2 size={21} aria-hidden="true"/><span>Delete</span></button>{/if}
       {#if onShare}<button aria-label="Share" onclick={()=>void openActionDialog(onShare!)}><Share2 size={21}/><span>Share</span></button>{/if}
       {#if favouritePath}<button class="viewer-favourite" class:chosen={favourite} aria-label={favourite?'Remove from favourites':'Add to favourites'} title="Favourite (F)" aria-keyshortcuts="F" aria-pressed={favourite} disabled={favouriteBusy} onclick={toggleFavourite}><span class="star" bind:this={starNode}><Star size={21} fill={favourite?'currentColor':'none'}/><i bind:this={sparkNode} aria-hidden="true"></i></span><span>Favourite</span></button>{/if}
       {#if onAddToAlbum}<button aria-label="Add to album" onclick={()=>void openActionDialog(onAddToAlbum!)}><ImagePlus size={21}/><span>Album</span></button>{/if}
@@ -455,7 +649,7 @@
     <div class="viewer-sheet-panel" tabindex="-1">
       <div class="viewer-sheet-grip" data-sheet-handle><i></i><button class="viewer-sheet-close" aria-label="Close details" title="Close details (Esc)" onclick={closeSheet}><X size={20}/></button></div>
       <div class="viewer-sheet-body">
-        <ViewerDetails {entry} {kind} media={mediaDetails} heading={headingDate} open={sheet==='details'} {spaceId} audienceId={audienceEntry} onRename={canRename?()=>fromSheet(openRename):undefined} onShare={onShare?()=>fromSheet(onShare!):undefined} {allowDownload} showingOriginal={!!originalUrl} {originalLoading} {originalPixels} onToggleOriginal={toggleOriginal} onAdjust={canAdjust?()=>adjusting=true:undefined} onRevert={canAdjust?resetFocal:undefined} reverting={resettingFocal} {focalError} {tagEntryId} {tagAlbumId} {canTag} {manageTags} canRetryPreview={canRetryPreview&&!basePath.startsWith('/public/')} {retrying} onRetry={retryPreview} errors={[retryError,originalError]}/>
+        <ViewerDetails {entry} {kind} media={currentFrame?.original?{width:currentFrame.width,height:currentFrame.height}:mediaDetails} heading={headingDate} open={sheet==='details'} {spaceId} audienceId={audienceEntry} onRename={canRename?()=>fromSheet(openRename):undefined} onShare={onShare?()=>fromSheet(onShare!):undefined} {allowDownload} phoneOnly={deviceOnly} {showingPhoneOriginal} showingOriginal={!!originalUrl||!!currentFrame?.original} {originalLoading} originalPixels={currentFrame?.original?currentFrame.width+' × '+currentFrame.height:originalPixels} onToggleOriginal={showingPhoneOriginal||deviceOnly?undefined:toggleOriginal} onAdjust={canAdjust?()=>adjusting=true:undefined} onRevert={canAdjust?resetFocal:undefined} reverting={resettingFocal} {focalError} {tagEntryId} {tagAlbumId} {canTag} {manageTags} canRetryPreview={canRetryPreview&&!basePath.startsWith('/public/')} {retrying} onRetry={retryPreview} errors={[retryError,originalError]}/>
       </div>
     </div>
   </div>
@@ -466,7 +660,7 @@
         {#if canSlideshow}<button aria-label="Start slideshow" onclick={()=>fromSheet(()=>void startPresentation())}><Play size={22}/><span>Slideshow</span></button>{/if}
         {#if canRename}<button aria-label="Rename file" onclick={()=>fromSheet(openRename)}><Pencil size={22}/><span>Rename</span></button>{/if}
         {#if onMove||onCopy}<button aria-expanded={onMove&&onCopy?moveChoice:undefined} onclick={()=>{if(onMove&&onCopy)moveChoice=!moveChoice;else fromSheet((onMove||onCopy)!);}}><FolderInput size={22}/><span>{onMove&&onCopy?'Move or copy':onMove?'Move':'Copy'}</span></button>{/if}
-        {#if kind==='image'&&allowDownload}<button disabled={originalLoading} onclick={()=>{sheet='';toggleOriginal();}}><ImageIcon size={22}/><span>{originalUrl?'Show preview':'Show original'}</span></button>{/if}
+        {#if kind==='image'&&allowDownload&&!showingPhoneOriginal}<button data-quality-toggle disabled={originalLoading} onclick={()=>{sheet='';toggleOriginal();}}><ImageIcon size={22}/><span>{originalUrl?'Show preview':'Show original'}</span></button>{/if}
         {#if allowDownload}<button onclick={()=>{sheet='';toggleDownloads();}}><Download size={22}/><span>Download options</span></button>{/if}
         {#if canAdjust}<button onclick={()=>{sheet='';adjusting=true;}}><Crop size={22}/><span>Thumbnail</span></button>{/if}
         {#if onSetCover&&kind==='image'}<button onclick={()=>{sheet='';void onSetCover?.();}}><Images size={22}/><span>Album cover</span></button>{/if}

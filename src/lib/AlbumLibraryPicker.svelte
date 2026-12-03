@@ -143,9 +143,9 @@
   .album-picker-tile.selected{box-shadow:inset 0 0 0 3px var(--accent);background:var(--tint)}
   .album-picker-tile.dimmed :global(.thumbnail){filter:grayscale(.4) brightness(.62)}
   .album-picker-tile[aria-disabled='true']{cursor:default}
-  .pick-circle{position:absolute;left:6px;top:6px;display:grid;place-items:center;width:24px;height:24px;border:2px solid #fff;border-radius:50%;background:color-mix(in srgb,var(--ink) 28%,transparent);color:var(--on-accent);box-shadow:0 1px 4px rgb(0 0 0 / .3)}
+  .pick-circle{position:absolute;left:6px;top:6px;display:grid;place-items:center;width:24px;height:24px;border:2px solid #fff;border-radius:50%;background:color-mix(in srgb,var(--shade) 28%,transparent);color:var(--on-accent);box-shadow:0 1px 4px rgb(0 0 0 / .3)}
   .selected .pick-circle{border-color:var(--accent);background:var(--accent)}
-  .in-album-mark{position:absolute;left:6px;bottom:6px;padding:3px 8px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--ink) 72%,transparent);backdrop-filter:blur(6px);color:#fff;font-size:.75rem;font-weight:650}
+  .in-album-mark{position:absolute;left:6px;bottom:6px;padding:3px 8px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--shade) 72%,transparent);backdrop-filter:blur(6px);color:#fff;font-size:.75rem;font-weight:650}
   .album-picker-tile:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   .album-picker-empty{padding:40px 0;color:var(--muted);text-align:center}
   .album-picker-sentinel{height:1px}.album-picker-more{display:flex;justify-content:center}

@@ -2,6 +2,22 @@
 
 Current worktree checkpoint: 2026-09-24. These V1 changes are implemented locally and are **not a released or deployed V1**. Older sections retain their original verification dates.
 
+## Android Photos viewer — 2026-12-03 (local, unpublished)
+
+Phone-only photos and backed-up photos share the full-screen viewer and follow
+the visible timeline when swiping or using Previous and Next. Never-backed-up
+photos can display the original from MediaStore. A backed-up phone tile can
+open its verified original even before the corresponding server entry appears
+in the timeline. Displaying a phone original hides the redundant quality toggle.
+
+## Preview-first photo originals — 2026-12-03 (local, unpublished)
+
+The signed-in photo viewer can upgrade its current preview to a verified
+Android local original, an authorized cached copy, or the full file from
+storage. Both server editions support a metadata-only version check on the
+existing download grant. The Original control remains available. Network and
+device-storage limits are documented in [Media and user management](MEDIA_AND_USERS.md#opening-a-photo).
+
 ## Harbour emails and plan-change notices — 2026-11-30 (local, unpublished)
 
 Every hosted email now uses the harbour teal and apricot design from one
@@ -17,7 +33,7 @@ headline text, a three-step checklist with the plan-specific next step (connect
 your bucket, upload, or invite your family), a plan facts grid and a sign-off
 from Ashish as founder. Plan changes on an active subscription now send one
 email per applied change through a new outbox (D1 0061, hosted schema 61);
-see [HOSTED_BILLING.md](HOSTED_BILLING.md). Self-hosted has no billing and is
+see `docs/HOSTED_BILLING.md`. Self-hosted has no billing and is
 unchanged. Rendering was checked in headless Chromium at 375 and 600 px only;
 Gmail, Outlook and Apple Mail rendering remain unverified until a real send.
 
@@ -86,7 +102,7 @@ are preserved. Migration 0057 adds identity mapping and one-use challenges.
 Production public client IDs are configured; no Google secret or staging client
 is required. Automated tests use synthetic provider credentials. Production
 release and real Google/connected-phone testing are still pending.
-See [GOOGLE_AUTH.md](GOOGLE_AUTH.md).
+See `docs/GOOGLE_AUTH.md`.
 
 ## Frontend error tracking — 2026-10-30 (local, unpublished)
 
@@ -99,7 +115,7 @@ Raw messages and private context are discarded; replay, console capture and
 Cloudflare logging settings remain unchanged. Both API runtimes validate and
 echo request correlation IDs without replacing server-generated audit IDs.
 Native background failures and queue/provider trace propagation are outside
-this slice. Source-map upload is not configured. See [ANALYTICS.md](ANALYTICS.md).
+this slice. Source-map upload is not configured. See `docs/ANALYTICS.md`.
 
 ## Optional hosted analytics — 2026-10-28 (local, unpublished)
 
@@ -109,7 +125,7 @@ the capped Free plan. Explicit events cover acquisition, sign-in/onboarding,
 storage, albums, sharing and upload summaries. Private URLs/content are filtered;
 autocapture, session replay and location enrichment are off. Self-hosted,
 development and staging origins remain untracked by default. See
-[ANALYTICS.md](ANALYTICS.md) for event definitions, build steps and limits.
+`docs/ANALYTICS.md` for event definitions, build steps and limits.
 Account setup is complete; this frontend and the privacy disclosure are not deployed.
 Android uses a separate default-off switch under You → Privacy with a quiet,
 six-month review reminder in You; website consent is never inherited. The
@@ -119,7 +135,7 @@ The 29 October deletion check adds a reference-bearing email-draft flow under
 Privacy/Analytics choices and an explicit operator procedure for account-linked
 and anonymous erasure. Withdrawal is immediate locally; historical erasure is
 manual and verified asynchronously. No customer data was deleted in the check.
-See [ANALYTICS_DELETION.md](ANALYTICS_DELETION.md).
+See `docs/ANALYTICS_DELETION.md`.
 
 ## Shared Hono search pilot — 2026-10-27 (local, unpublished)
 
@@ -396,7 +412,7 @@ paid plans, including applicable tax. Three sandbox SaaS prices are configured;
 projection and forward migration 0046 are local. Native billing stays hidden.
 Actual test-card checkout/webhook delivery and storage-accounting qualification
 remain pending; paid checkout is disabled without complete provider settings.
-See [HOSTED_BILLING.md](HOSTED_BILLING.md).
+See `docs/HOSTED_BILLING.md`.
 
 ### Recovery and upload reliability audit — 2026-10-14 (local, not deployed)
 
@@ -475,7 +491,7 @@ All 81 published GitHub branches were copied to the private Gitea repository
 `origin`; GitHub remains `github`. Local worktrees and unfinished branches are
 preserved. Provider-specific factory guidance and staging Actions are provided
 on the `staging` branch for review. No historical issue/PR metadata, deployment credentials,
-runner registrations or branch protections were transferred. See [GITEA.md](GITEA.md).
+runner registrations or branch protections were transferred. See `docs/GITEA.md`.
 
 ### Alchemy staging infrastructure — 2026-10-02 (local, not deployed)
 
@@ -487,7 +503,7 @@ Branch-scoped Gitea Actions with an explicit deploy enable flag, local checks/bu
 are implemented. Production commands remain unchanged. Local declarations,
 migrations, hosted contracts, builds and compiled Worker routing pass;
 Docker image validation and live email/media acceptance remain unverified.
-No cloud resources or remote migrations were applied. See [STAGING.md](STAGING.md).
+No cloud resources or remote migrations were applied. See `docs/STAGING.md`.
 
 ### Hosted preview edge cache — 2026-10-01 (local, not deployed)
 
@@ -499,11 +515,21 @@ fallbacks retain existing delivery. Browser responses stay private/no-store,
 and the account-local browser cache remains. Cache-result headers, Server-Timing
 and sanitized structured logs support later measurements. The checked-in
 `OPENBACKY_EDGE_PREVIEWS=1` enables this hosted-only optimization; no schema
-change or production publish is included. See [HOSTED_PREVIEW_CACHE.md](HOSTED_PREVIEW_CACHE.md).
+change or production publish is included. See `docs/HOSTED_PREVIEW_CACHE.md`.
+
+### Hosted household storage gifts — 2026-12-04 (local)
+
+In Admin → Configuration → Storage gifts, the browser superadmin finds an active
+account by email and sets its household’s total complimentary managed storage in
+whole GB. The gift is added to the effective allowance on any plan and persists
+through billing changes. Entering zero removes it. Reductions must fit existing
+managed files (including Trash) and active reservations. Recovery and retention
+use the Free allowance plus the gift. D1 migration 0064 stores gifts separately
+from subscriptions. Self-hosted installations retain their operator-set limits.
 
 ### Hosted superadmin configuration — 2026-09-29 (local, not deployed)
 
-A configured `SUPERADMIN_EMAIL` can open `/config` to manage global feature flags and non-secret variables in D1. The API restricts reads and writes to that signed-in browser account and records audit actions without setting names or values. Existing Worker bindings continue to control behavior until individual settings are connected to D1. Migration `0039_runtime_config.sql` is authored locally and has not been applied remotely. See [HOSTED_CONFIGURATION.md](HOSTED_CONFIGURATION.md).
+A configured `SUPERADMIN_EMAIL` can open `/config` to manage global feature flags and non-secret variables in D1. The API restricts reads and writes to that signed-in browser account and records audit actions without setting names or values. Existing Worker bindings continue to control behavior until individual settings are connected to D1. Migration `0039_runtime_config.sql` is authored locally and has not been applied remotely. See `docs/HOSTED_CONFIGURATION.md`.
 
 ### Album detail layout — 2026-10-01 (local, not deployed)
 
@@ -572,7 +598,7 @@ validation is blocked by an unresponsive Docker daemon; Worker-only dry run pass
 
 ### Hosted email sign-up — 2026-09-24 (local, not deployed)
 
-Hosted visitors can request a one-use, 15-minute email verification link. Redeeming it creates an independent household and its administrator account, then starts a magic session and profile onboarding. `ALLOWD_USER` is an optional comma-separated list of permitted sign-up email addresses; when unset, any valid new email can register. Requests for ineligible and existing emails have the same response. New households receive 10 GiB managed storage, a 512 MiB upload limit, one member initially, two connectors, and 100 private shares. Hosted administrators cannot raise allowances through the API. D1 migrations `0036_public_signup.sql` and `0038_hosted_storage_quota_10_gib.sql` are authored locally; they have not been applied remotely. See [HOSTED_SIGNUP.md](HOSTED_SIGNUP.md).
+Hosted visitors can request a one-use, 15-minute email verification link. Redeeming it creates an independent household and its administrator account, then starts a magic session and profile onboarding. `ALLOWD_USER` is an optional comma-separated list of permitted sign-up email addresses; when unset, any valid new email can register. Requests for ineligible and existing emails have the same response. New households receive 10 GiB managed storage, a 512 MiB upload limit, one member initially, two connectors, and 100 private shares. Hosted administrators cannot raise allowances through the API. D1 migrations `0036_public_signup.sql` and `0038_hosted_storage_quota_10_gib.sql` are authored locally; they have not been applied remotely. See `docs/HOSTED_SIGNUP.md`.
 
 ### Guided Device Backup — 2026-09-25 (local, not deployed)
 
@@ -598,7 +624,7 @@ of that optional folder creation.
 
 ### Android background picker uploads — 2026-09-23 (local, not deployed)
 
-In the Android app, Library uploads from a connected device now hand chosen files to the Kotlin sync engine, so they continue after the app is closed or the WebView is killed, on any network, independently of automatic backup. Album, shared-collection and guest uploads, and all browser uploads, keep the existing WebView uploader because device credentials are own-space only. Room schema 2 stores picked file names. See [ANDROID_NATIVE_CONTRACTS.md](ANDROID_NATIVE_CONTRACTS.md#in-app-picked-uploads); physical-device qualification and FCM credentials ([ANDROID_FCM_SETUP.md](ANDROID_FCM_SETUP.md)) remain operator steps.
+In the Android app, Library uploads from a connected device now hand chosen files to the Kotlin sync engine, so they continue after the app is closed or the WebView is killed, on any network, independently of automatic backup. Album, shared-collection and guest uploads, and all browser uploads, keep the existing WebView uploader because device credentials are own-space only. Room schema 2 stores picked file names. See [ANDROID_NATIVE_CONTRACTS.md](ANDROID_NATIVE_CONTRACTS.md#in-app-picked-uploads); physical-device qualification and FCM credentials (`docs/ANDROID_FCM_SETUP.md`) remain operator steps.
 
 Since 2026-09-29 (local, not deployed), opening the signed-in Android app auto-enrolls an unconnected phone so Library picker uploads stay on the native background path. Auto-connect never turns on automatic backup, and a current-session revoke suppresses it until the user reconnects from Device backup; a plain sign-out does not, so signing back in reconnects on the next app open and revokes that phone's prior server session rather than accumulating sessions.
 
@@ -743,6 +769,25 @@ chunk. Historical periods without retry-capable reports display a dash.
 A failed report logs `admin_analytics_failed` with PostHog's HTTP status, error
 type/code or the error class (for example `TimeoutError`), never the key or
 response text.
+Since 2026-12-04 (local, not deployed) the report covers 7 or 28 days
+(`?days=7|28`, anything else returns 400). It shows one funnel from visitor to
+first backup, with step conversion and change against the prior period. Changes
+are absolute amounts until the prior value reaches 20, points for rates, and gold
+when worse. "Backed up again" compares the period with the equally long period before it.
+The tab merges up to eight marketing sources across both periods, with names merged
+after the length cap. One PostHog query covering both periods counts pricing views,
+Android and self-host clicks, storage connections, albums, shares, finished onboarding,
+active identified app accounts and app `$exception` reports. That makes six queries
+in two rounds of three. The click-to-signup step shows no conversion, because clicks
+include anonymous visitors and signups count only opted-in people. Separately, and with
+or without a PostHog key, `cloudflare/admin-activity.ts` counts from D1 new households
+(by `households.created`), how many had an account upload its own file within seven days
+of creation (guest and other accounts' contributions excluded), accounts added to existing
+households, and new households per rolling week for 12 weeks. First-backup changes have no
+good/bad tone, because recent households can still back up. A D1 failure is logged as
+`admin_activity_failed` and shown in place of those counts. These superadmin-only aggregates
+include every account and do not depend on analytics consent. The period switch is disabled
+while a report loads, and a failed switch keeps the range on screen.
 
 Hosted Admin’s Storage tab (`GET /api/admin/storage`, `cloudflare/admin-storage.ts`)
 shows managed usage, BYO usage and file counts for the 500 accounts using the most
@@ -755,6 +800,17 @@ bytes, with usage and percentage labels. Each account counts once per provider
 it uses. A connected provider with no files shows zero usage. The report exposes aggregate connector
 metrics and basic account identity to the hosted superadmin. Self-hosted
 administrators can see per-member usage on their Users page.
+Since 2026-12-04 (local, not deployed) the tab lists accounts as ranked rows that
+stay readable on a phone, with search, location and Disabled filter chips, sorting
+and a CSV export that neutralises spreadsheet formulas (web only). Each row adds
+bytes in Trash, the last upload and the household's plan, enforced managed usage
+and limit, from the same `entitlements()`, `managedHouseholdUsage` and recovery
+check as that household's Storage page; the report resolves at most 50 households,
+largest accounts first. The summary adds Trash, file-type bytes and plan counts. The
+5-minute cron records one row of totals per UTC day in `admin_storage_snapshots`
+(D1 migration `0063_admin_storage_snapshots.sql`, kept 400 days, not backfilled), and
+the tab draws the last 90 days of managed storage after 7 days and a 90-day B2
+cost projection after 14. The migration has not been applied remotely.
 Activation is attributed to the signup week and can mature for seven days.
 Background Android work is included when the existing opted-in status observer
 reports it; fully offline/background activity can be missed.

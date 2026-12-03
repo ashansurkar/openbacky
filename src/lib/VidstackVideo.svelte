@@ -7,6 +7,7 @@
   export let title:string;
   export let onError:()=>void;
   export let resumeAt=0;
+  export let resumePlaying=false;
   export let posterPath='';
   export let spaceId='';
   export let aspect=16/9;
@@ -21,10 +22,11 @@
   export let onSettingsChange:(open:boolean)=>void=()=>{};
   let player:CustomVideoPlayer;
   export function currentTime(){return player?.currentTime()||0;}
+  export function wantsPlayback(){return player?.wantsPlayback()??false;}
   export function pausePlayback(){player?.pausePlayback();}
   export function resumePlayback(){player?.resumePlayback();}
   export function closeQuality(){return player?.closeQuality()||false;}
   export function revealControls(){player?.revealControls();}
 </script>
 
-<CustomVideoPlayer bind:this={player} {source} {playbackType} {qualities} {title} {onError} {resumeAt} {posterPath} {spaceId} {aspect} {presentation} {onEnded} {fullscreenTarget} {controlsPinned} {onControlsVisibleChange} {original} {onOriginalChange} {originalSize} {onSettingsChange}/>
+<CustomVideoPlayer bind:this={player} {source} {playbackType} {qualities} {title} {onError} {resumeAt} {resumePlaying} {posterPath} {spaceId} {aspect} {presentation} {onEnded} {fullscreenTarget} {controlsPinned} {onControlsVisibleChange} {original} {onOriginalChange} {originalSize} {onSettingsChange}/>

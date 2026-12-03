@@ -15,7 +15,7 @@
 <button type="button" class="public-app-menu" bind:this={trigger} aria-label="openBacky apps" title="openBacky apps" aria-haspopup="dialog" aria-expanded={open} onclick={()=>open=true}><LayoutGrid size={21} aria-hidden="true"/></button>
 <Sheet bind:open title="openBacky" description="Keep your photos in your own cloud." origin={trigger} className="public-apps-sheet" closeLabel="Close openBacky apps">
   <div class="public-apps-list">
-    <a href="/" data-sveltekit-reload referrerpolicy="no-referrer"><span class="public-apps-icon"><img src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="28" height="28"/></span><span><strong>Open app</strong><small>Sign in, or continue in your browser</small></span><ArrowUpRight size={18} aria-hidden="true"/></a>
+    <a href="/" data-sveltekit-reload referrerpolicy="no-referrer"><span class="public-apps-icon"><img class="backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="28" height="28"/></span><span><strong>Open app</strong><small>Sign in, or continue in your browser</small></span><ArrowUpRight size={18} aria-hidden="true"/></a>
     {#if showAndroid}<a href={play} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span class="public-apps-icon"><Smartphone size={20} aria-hidden="true"/></span><span><strong>Get the Android app</strong><small>Back up your phone automatically</small></span><ArrowUpRight size={18} aria-hidden="true"/></a>{/if}
   </div>
 </Sheet>
@@ -29,7 +29,7 @@
   .public-app-menu:hover{background:rgb(255 255 255 / .14)}
   /* Over a cover, the pills sit on the hero's ink scrim like the app's header controls. */
   :global(.shell-header.has-backdrop) .public-app-link{background:var(--hero-scrim)!important;box-shadow:none;color:var(--on-shell)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-  :global(.shell-header.has-backdrop) .public-app-link:hover{background:color-mix(in srgb,var(--ink) 84%,transparent)!important}
+  :global(.shell-header.has-backdrop) .public-app-link:hover{background:color-mix(in srgb,var(--shade) 84%,transparent)!important}
   :global(.shell-header.has-backdrop) :is(.public-app-link,.public-app-menu):focus-visible{outline-color:var(--on-shell);box-shadow:0 0 0 2px var(--ink)}
   :global(.shell-header.has-backdrop) .public-app-menu{background:var(--hero-scrim)}
   @media(max-width:720px){

@@ -2,6 +2,7 @@
 // Every reuse first checks the authenticated endpoint; cached bytes confer no access.
 import {mediaTrace,mediaTraceId,setMediaDiagnosticsAccount} from './media-trace';
 import {clearVisiblePreviews} from './visible-preview';
+import {clearOriginalCache} from './original-cache';
 const PREFIX='openbacky-previews-v1-';
 const BUDGET=64*1024*1024;
 let account='',epoch=0;
@@ -16,14 +17,17 @@ const sharedCache={
 };
 let accountController=new AbortController(),maintenance=Promise.resolve(),trimming=Promise.resolve(),trimTimer:ReturnType<typeof setTimeout>|undefined;
 export function previewAccountSignal(){return account?accountController.signal:undefined;}
+export function previewAccountId(){return account;}
 export function setPreviewAccount(id:string){
   setMediaDiagnosticsAccount(id);
   if(account===id)return;
   const previous=account;account=id;epoch++;sharedRecords.clear();sharedBytes=0;accountController.abort();accountController=new AbortController();clearTimeout(trimTimer);trimTimer=undefined;clearVisiblePreviews();
+  if(previous)void clearOriginalCache(previous);
   if(previous&&typeof caches!=='undefined')void Promise.all([maintenance,trimming]).then(()=>caches.delete(PREFIX+previous)).catch(()=>{});
 }
 export async function clearPreviewCache(){
   setMediaDiagnosticsAccount('');account='';epoch++;sharedRecords.clear();sharedBytes=0;accountController.abort();accountController=new AbortController();clearTimeout(trimTimer);trimTimer=undefined;clearVisiblePreviews();
+  await clearOriginalCache();
   if(typeof caches==='undefined')return;
   await Promise.all([maintenance,trimming]).catch(()=>{});
   await Promise.all((await caches.keys()).filter(key=>key.startsWith(PREFIX)).map(key=>caches.delete(key)));

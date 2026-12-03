@@ -158,7 +158,7 @@ Copy `.env.example` to `.env` to configure Docker Compose or a local Bun process
 
 Adaptive video is off by default. Set `OPENBACKY_ADAPTIVE_VIDEO=1` only after
 qualifying CPU, memory, disk and the formats you intend to support. Hosted Worker
-settings and deployment are separate; see [production](docs/PRODUCTION.md).
+settings and deployment are separate and documented privately (`docs/PRODUCTION.md`).
 
 Quota is a logical allowance for managed local storage, **not** a measurement of disk free space or total bucket usage. Connected storage is tracked separately and is not charged against the local-storage quota. Leave room for the database, uploads, and backups. Out-of-space writes fail and remain invisible to users.
 
@@ -231,6 +231,10 @@ gate. An MIT application license does not replace dependency redistribution duti
 ## Contributing and hosted development
 
 Task PRs target `staging`; releases promote accepted staging to `main`.
-See [project state](docs/PROJECT_STATE.md) and [hosted staging](docs/STAGING.md).
+See [project state](docs/PROJECT_STATE.md). Hosted staging and production are
+documented privately (`docs/STAGING.md`, `docs/PRODUCTION.md`).
 Cloudflare publishing and remote migrations are separate from self-hosted Docker
-distribution.
+distribution. The public source on GitHub is the self-hosted product: it leaves out
+the hosted service (`cloudflare/`, its Wrangler configuration, hosted-only tests and
+hosted operations docs), so the `cf:*`, `staging:*` and `production:*` scripts do not
+apply there.

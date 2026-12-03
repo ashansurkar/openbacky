@@ -2,6 +2,13 @@ import {test,expect} from 'bun:test';
 import {Database} from 'bun:sqlite';
 import {fingerprintSchema,fingerprintIndexSchema,fingerprintIdentity,verifiedPartsSchema,entryFingerprint,fingerprintBytes,objectFingerprintRevision} from '../server/content-fingerprints';
 import {contentFingerprint,fingerprintFromParts,FINGERPRINT_CHUNK} from '../src/lib/content-fingerprint';
+
+test('a weak tag or null object version alone cannot authorize exact-byte reuse',()=>{
+  expect(objectFingerprintRevision({VersionId:'null',ETag:'W/"weak"'})).toBeNull();
+  expect(objectFingerprintRevision({version:'null'})).toBeNull();
+  expect(objectFingerprintRevision({ETag:'"strong"'})).toBe(JSON.stringify([null,'"strong"']));
+  expect(objectFingerprintRevision({version:'immutable-version'})).toBe(JSON.stringify(['immutable-version',null]));
+});
 const sha=(bytes:Uint8Array|string)=>new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 async function* source(bytes:Uint8Array){for(let offset=0;offset<bytes.length;offset+=65371)yield bytes.subarray(offset,offset+65371);}
 function fixture(){

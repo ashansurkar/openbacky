@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,existsSync} from 'node:
 import {join,dirname} from 'node:path';
 
 const root=new URL('..',import.meta.url).pathname,source=join(root,'docs/self-hosting'),site=join(root,'marketing-site');
-export const RELEASE='0.3.0-rc.1',REPOSITORY='https://github.com/ashishventures/openbacky';
+export const RELEASE='0.3.0-rc.1',REPOSITORY='https://github.com/ashansurkar/openbacky';
 export type Page={slug:string;title:string;description:string;order:number;body:string;updated:string};
 
 export function readPages():Page[]{
@@ -38,28 +38,30 @@ export function renderMarkdown(markdown:string){
   });
 }
 
-// The site chrome comes from the privacy page so the docs always match the rest of openbacky.com.
+// The site chrome (header, footer, stylesheet, scheme script, main.js) comes from the privacy page so the docs
+// always match the rest of openbacky.com.
 function chrome(){
  const privacy=readFileSync(join(site,'privacy/index.html'),'utf8');
- const header=/<header class="site-nav wrap legal-nav">[\s\S]*?<\/header>/.exec(privacy)?.[0];
- const footer=/<footer class="site-footer wrap" id="footer">[\s\S]*?<\/footer>/.exec(privacy)?.[0];
+ const header=/<header class="bar" id="bar">[\s\S]*?<\/header>/.exec(privacy)?.[0];
+ const footer=/<footer class="foot" id="footer">[\s\S]*?<\/footer>/.exec(privacy)?.[0];
  const stylesheet=/<link rel="stylesheet" href="\/styles\.css\?v=[^"]+">/.exec(privacy)?.[0];
+ const scheme=/<script>\(\(\)=>\{const d=document\.documentElement;[\s\S]*?<\/script>/.exec(privacy)?.[0];
  const script=/<script src="\/main\.js\?v=[^"]+" defer><\/script>/.exec(privacy)?.[0];
- if(!header||!footer||!stylesheet||!script)throw Error('privacy page layout changed; update scripts/build-docs.ts');
- const current='<a href="/privacy" aria-current="page">Privacy</a>';
- if(!header.includes(current))throw Error('privacy header link changed; update scripts/build-docs.ts');
- return {header:header.replace(current,'<a href="/docs/" aria-current="page">Self-host</a>'),footer,stylesheet,script};
+ if(!header||!footer||!stylesheet||!scheme||!script)throw Error('privacy page layout changed; update scripts/build-docs.ts');
+ const current='<a href="/privacy" aria-current="page">Privacy policy</a>';
+ if(!footer.includes(current))throw Error('privacy footer link changed; update scripts/build-docs.ts');
+ return {header,footer:footer.replace(current,'<a href="/privacy">Privacy policy</a>').replace('<a href="/docs/">Self-hosting docs</a>','<a href="/docs/" aria-current="page">Self-hosting docs</a>'),stylesheet,scheme,script};
 }
 
 export function renderPage(page:Page,pages:Page[]){
- const {header,footer,stylesheet,script}=chrome(),url=`https://openbacky.com${pagePath(page.slug)}`,title=`${page.title} — openBacky self-hosting`;
+ const {header,footer,stylesheet,scheme,script}=chrome(),url=`https://openbacky.com${pagePath(page.slug)}`,title=`${page.title} — openBacky self-hosting`;
  const nav=pages.map(item=>`<li><a href="${pagePath(item.slug)}"${item.slug===page.slug?' aria-current="page"':''}>${escape(item.slug==='index'?'Overview':item.title)}</a></li>`).join('');
  return `<!doctype html>
-<html lang="en">
+<html lang="en" class="no-js">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f2f6f5">
+    <meta name="theme-color" content="#161b25">
     <meta name="description" content="${escape(page.description)}">
     <link rel="canonical" href="${url}">
     <meta property="og:type" content="article">
@@ -69,22 +71,24 @@ export function renderPage(page:Page,pages:Page[]){
     <meta property="og:description" content="${escape(page.description)}">
     <meta property="og:image" content="https://openbacky.com/assets/og-image.png">
     <meta name="twitter:card" content="summary">
-    <link rel="icon" href="/assets/favicon.ico?v=harbour" sizes="any">
-    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link rel="icon" href="/assets/favicon.ico?v=ink" sizes="any">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=ink">
     <link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
     ${stylesheet}
     <title>${escape(title)}</title>
+    ${scheme}
     <link rel="stylesheet" href="/analytics.css">
     <script type="module" src="/analytics.js"></script>
   </head>
   <body>
-    <div class="marketing legal-page docs-page">
+    <div class="marketing">
       <a class="skip" href="#docs">Skip to the guide</a>
       ${header}
 
       <main id="docs">
+        <div class="page-hero"><svg class="tides back" data-tides="page" viewBox="0 0 2400 160" preserveAspectRatio="none" aria-hidden="true"></svg>
         <section class="legal-hero wrap" aria-labelledby="doc-title">
-          <div>
+          <div><p class="kicker">openBacky</p>
             <h1 id="doc-title">${escape(page.title)}</h1>
             <p class="legal-intro">${escape(page.description)}</p>
           </div>
@@ -94,6 +98,7 @@ export function renderPage(page:Page,pages:Page[]){
             <div><dt>Source</dt><dd><a href="${REPOSITORY}" target="_blank" rel="noreferrer">GitHub</a></dd></div>
           </dl>
         </section>
+        </div>
 
         <div class="legal-layout docs-layout wrap">
           <article class="legal-copy docs-copy">

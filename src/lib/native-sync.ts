@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin, WebPlugin } from '@capacitor/core';
 import { setSystemBarsBase, setSystemBarsOverShell } from './system-bars';
-import { shellBarsSurface } from './theme';
+import { pageBarsSurface, shellBarsSurface } from './theme';
 import { App } from '@capacitor/app';
 import { api } from './api';
 import { nativeContractSupported, SERVER_NATIVE_CONTRACT } from './server-info';
@@ -50,6 +50,7 @@ const emptyStatus: SyncStatus = {
 
 class NativeSyncWeb extends WebPlugin implements NativeSyncPlugin {
   getCapabilities() { return Promise.resolve(WEB_CAPABILITIES); }
+  viewerNetwork() { return Promise.resolve({unmetered:false}); }
   getPermissionState() { return Promise.resolve(permissionNone); }
   requestMediaAccess(_options: MediaAccessRequest) { return Promise.resolve(permissionNone); }
   openMediaAccessSettings() { return Promise.resolve(permissionNone); }
@@ -62,6 +63,9 @@ class NativeSyncWeb extends WebPlugin implements NativeSyncPlugin {
   cacheDeviceMediaStatus(_input:import('./native-sync-contract').DeviceStatusCacheRequest) { return Promise.resolve(accepted); }
   deviceThumbnail(_input:import('./native-sync-contract').DeviceThumbnailRequest) { return Promise.resolve({data:null}); }
   openDeviceMedia(_input:{items:DeviceMediaSelection[]}) { return Promise.resolve(accepted); }
+  prepareDevicePhoto(_input:{items:DeviceMediaSelection[]}) { return Promise.resolve({ticket:null}); }
+  prepareDeviceVideo(_input:{items:DeviceMediaSelection[]}|{path:string}) { return Promise.resolve({ticket:null}); }
+  async releaseDeviceVideo(_input:{ticket:string}) {}
   uploadDeviceMedia(_input:DeviceUploadRequest) { return Promise.resolve({jobs:[],skipped:0}); }
   getDeviceCleanupSettings() { return Promise.resolve({retentionMonths:24,reminders:false}); }
   updateDeviceCleanupSettings(_input:import('./native-sync-contract').DeviceCleanupSettings) { return this.getDeviceCleanupSettings(); }
@@ -121,12 +125,13 @@ export function applyNativeSystemBars() {
 
 /**
  * The page's base system bar style: light icons over the shell header in the
- * signed-in app, dark icons over light pages elsewhere. Full-screen layers request
- * their own style on top through `requestSystemBars`.
+ * signed-in app; elsewhere icons that read on the theme's page (dark on the light
+ * themes, light on the dark one). Full-screen layers request their own style on
+ * top through `requestSystemBars`.
  */
 export function setNativeSystemBars(surface: 'shell' | 'light') {
   if (surface === 'shell') setSystemBarsOverShell(shellBarsSurface());
-  else setSystemBarsBase('light');
+  else setSystemBarsBase(pageBarsSurface());
 }
 
 const deepLinks = new Set<string>(NATIVE_DEEP_LINKS);

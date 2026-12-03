@@ -1,7 +1,7 @@
 import type {Entry} from './api';
 import type {DeviceMedia} from './native-sync-contract';
 import {mediaDate,type MediaSort,type SortDirection} from './media-presentation';
-import {nativeMissing,pendingDeviceMedia} from './device-library';
+import {deviceMediaEntry,nativeMissing,pendingDeviceMedia} from './device-library';
 import type {FileTypeFilter} from './file-type-filter';
 
 /**
@@ -68,7 +68,7 @@ export function entryCandidates(item:DeviceMedia){
 
 /** Presentation only: a phone tile never gets stored-file actions or API paths. */
 export function phoneEntry(item:DeviceMedia):Entry{
-  return {id:PHONE_PREFIX+item.id,parent:null,name:item.name,kind:'file',size:item.size,mime:item.kind==='video'?'video/mp4':'image/jpeg',created:item.addedAt,capture_time:timelineStamp(item),modified:item.modifiedAt,connector_id:null,preview_kind:item.kind==='video'?'video':'image'};
+  return {...deviceMediaEntry(item),id:PHONE_PREFIX+item.id,capture_time:timelineStamp(item)};
 }
 
 const inFlight=(item:DeviceMedia)=>item.backups.some(backup=>!['COMPLETE','CANCELLED','FAILED_PERMANENT'].includes(backup.state));

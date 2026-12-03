@@ -86,14 +86,14 @@ class SharedPhotoImportTest {
             val info = importer.getPending().getJSONObject("pending")
             val id = info.getString("batchId")
             block = true
-            val first = async { importer.upload(id, "session", app.openbacky.sync.state.SyncDestination(null, null)) }
+            val first = async { importer.upload(id, "session", app.openbacky.sync.state.SyncDestination(null, null), alsoSaveToMyStorage = false) }
             entered.await()
             try {
                 val saved = Bundle(); importer.saveState(saved)
                 assertNull(saved.getString("openbacky.share-batch"))
                 @Suppress("DEPRECATION")
                 assertTrue(saved.getParcelableArrayList<Uri>("openbacky.pending-share")!!.isEmpty())
-                assertTrue(runCatching { importer.upload(id, "session", app.openbacky.sync.state.SyncDestination(null, null)) }.isFailure)
+                assertTrue(runCatching { importer.upload(id, "session", app.openbacky.sync.state.SyncDestination(null, null), alsoSaveToMyStorage = false) }.isFailure)
                 assertTrue(runCatching { importer.cancel(id) }.isFailure)
                 val recreated = SharedPhotoImport(host) { true }
                 recreated.restoreState(saved)

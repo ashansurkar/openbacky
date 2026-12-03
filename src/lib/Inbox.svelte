@@ -63,7 +63,7 @@
  {#if error}<p class="error you-error" role="alert">{error}</p>{/if}
  <div role="status" class="visually-hidden">{unread} unread notifications</div>
  {#if loading&&!items.length}<ContentSkeleton mode="rows" label="Loading notifications…"/>
- {:else if !visible.length&&!error&&hasLoaded}<div class="empty you-empty"><span class="you-backy" aria-hidden="true"><img src="/icons/brand/whale-128.png" alt="" width="48" height="48"/></span><h3>{onlyUnread?'No unread activity here.':'You’re all caught up.'}</h3><p>{onlyUnread&&nextCursor?'Load older activity to check for more unread updates.':'Sharing and album updates will appear here.'}</p></div>{/if}
+ {:else if !visible.length&&!error&&hasLoaded}<div class="empty you-empty"><span class="you-backy" aria-hidden="true"><img class="backy-mark" src="/icons/brand/whale-128.png" alt="" width="48" height="48"/></span><h3>{onlyUnread?'No unread activity here.':'You’re all caught up.'}</h3><p>{onlyUnread&&nextCursor?'Load older activity to check for more unread updates.':'Sharing and album updates will appear here.'}</p></div>{/if}
  {#each days as day (day.label)}<h2 class="day-heading">{day.label}</h2><div class="inbox-day you-list">{#each day.items as item (item.id)}
   <article class:unread={!item.read}>
    <span class="event-icon you-icon" aria-hidden="true">{#if item.kind==='contribution'}<Images size={20}/>{:else if item.kind==='reaction'}<Heart size={20}/>{:else if item.kind==='access-removed'}<ShieldAlert size={20}/>{:else if item.kind==='private-share'||item.kind==='album-access'||item.kind==='album-shared'||item.kind==='share-access'}<UserRound size={20}/>{:else}<Bell size={20}/>{/if}</span>

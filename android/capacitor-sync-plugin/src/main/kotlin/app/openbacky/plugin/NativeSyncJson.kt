@@ -48,6 +48,8 @@ internal object NativeSyncJson {
         put("downloadTracking", true)
         put("deviceCleanup", Build.VERSION.SDK_INT >= 30)
         put("deviceLibrary", true)
+        put("devicePhotoOriginal", true)
+        put("deviceVideoPlayback", true)
         put("deviceMediaSort", true)
         put("deviceStatusCache", true)
         put("deviceTrash", Build.VERSION.SDK_INT >= 30)

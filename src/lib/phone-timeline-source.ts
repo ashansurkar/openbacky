@@ -6,8 +6,8 @@ import type {DeviceMedia,DeviceMediaPage,NativeSyncPlugin,SyncStatus} from './na
 
 /** `access`: photo access is off, so Photos offers to ask for it. `off`: today's server-only Photos. */
 /** `deviceTrash`: this phone can move items to its trash (Android 11+), so phone deletes are offered. */
-export type PhoneTimelineState={status:'off'|'starting'|'access'|'ready';limited:boolean;deviceTrash:boolean;items:DeviceMedia[];more:boolean;oldestAdded:number;receipts:ReadonlyMap<string,ReceiptVerdict>;loading:boolean};
-const idle:PhoneTimelineState={status:'off',limited:false,deviceTrash:false,items:[],more:false,oldestAdded:Infinity,receipts:new Map(),loading:false};
+export type PhoneTimelineState={status:'off'|'starting'|'access'|'ready';limited:boolean;deviceTrash:boolean;deviceVideoPlayback:boolean;items:DeviceMedia[];more:boolean;oldestAdded:number;receipts:ReadonlyMap<string,ReceiptVerdict>;loading:boolean};
+const idle:PhoneTimelineState={status:'off',limited:false,deviceTrash:false,deviceVideoPlayback:false,items:[],more:false,oldestAdded:Infinity,receipts:new Map(),loading:false};
 const pageSize=100,pagesPerStep=3;
 
 type Native=Pick<NativeSyncPlugin,'getCapabilities'|'getStatus'|'getPermissionState'|'listDeviceMedia'|'requestMediaAccess'|'openMediaAccessSettings'|'checkDeviceBackups'>;
@@ -35,7 +35,7 @@ export function createPhoneTimeline(deps:{native?:Native;available?:()=>boolean;
     try{
       const capabilities=await native.getCapabilities();if(token!==generation)return;
       if(!capabilities.deviceLibrary){set({status:'off'});return;}
-      set({deviceTrash:!!capabilities.deviceTrash});
+      set({deviceTrash:!!capabilities.deviceTrash,deviceVideoPlayback:!!capabilities.deviceVideoPlayback});
       const status=await native.getStatus();if(token!==generation)return;
       if(!status.enrolled){set({status:'off'});return;}
       const permission=await native.getPermissionState();if(token!==generation)return;

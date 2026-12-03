@@ -202,10 +202,12 @@ corners stay square (4px) apart from the folded corner; filters use the shared
 `album-scope` chip row. The sidebar groups sharing, device/storage and
 household/account items with dividers, and Inbox unread is a badge.
 
-From 1100px, sign-in, setup and onboarding pair the form with
-`static/auth/backy-harbour.svg`, Backy carrying a folder of files across a calm
-harbour in the harbour palette (no photography or third-party imagery). It is decorative,
-hidden from assistive technology and in forced-colours mode.
+From 1100px, sign-in, setup and onboarding pair the form with `AuthArt`
+(2026-12-04): a panel in the theme's shell colour with ink Backy and openbacky.com's
+rolling headline "Your photos. Your own cloud." (no photography or third-party imagery).
+It replaced the harbour-teal illustration, which clashed with the other themes. It is
+decorative, hidden from assistive technology and in forced-colours mode, and still under
+reduced motion.
 
 Not built from the concept because they need server data or would change tested
 behaviour: per-type storage bar and Trash size, Household invite header and

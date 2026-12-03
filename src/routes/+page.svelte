@@ -44,6 +44,7 @@
   import {saveSnapshot,readSnapshot,clearSnapshots} from '$lib/offline';
   import {setPreviewAccount} from '$lib/preview-cache';
   import Inbox from '$lib/Inbox.svelte';
+  import AuthArt from '$lib/AuthArt.svelte';
   import LibrarySearch from '$lib/LibrarySearch.svelte';
   import ArchiveSearch from '$lib/ArchiveSearch.svelte';
   import {readSearchViewState,writeSearchViewState} from '$lib/search-view-state';
@@ -110,13 +111,12 @@
   import {librarySlots,type PendingUpload} from '$lib/library-pending';
   import {pendingJobStates} from '$lib/transfer-state';
   import PendingLibraryItem from '$lib/PendingLibraryItem.svelte';
-  import PhoneMediaViewer from '$lib/PhoneMediaViewer.svelte';
   import PhoneActions,{type OpenBackyDelete} from '$lib/PhoneActions.svelte';
-  import {deleteEverywhere,planPhoneActions,serverIds,slotKind} from '$lib/phone-actions';
+  import {deleteEverywhere,openBackyId,planPhoneActions,serverIds,slotKind} from '$lib/phone-actions';
   import DeviceMediaThumbnail from '$lib/DeviceMediaThumbnail.svelte';
   import {createDeviceThumbnailLoader} from '$lib/device-thumbnails';
   import {createPhoneTimeline} from '$lib/phone-timeline-source';
-  import {isPhoneSlot,mergeTimeline,phoneScope,readPhoneShow,receiptTargets,showSlots,timelineHorizon,type PhoneShow,type TimelineSlot} from '$lib/phone-timeline';
+  import {isPhoneSlot,mergeTimeline,phoneScope,presenceLabels,readPhoneShow,receiptTargets,showSlots,timelineHorizon,type PhoneShow,type TimelineSlot} from '$lib/phone-timeline';
   import LibrarySkeleton from '$lib/LibrarySkeleton.svelte';
   import ContentSkeleton from '$lib/ContentSkeleton.svelte';
   import Dropdown from '$lib/Dropdown.svelte';
@@ -159,6 +159,7 @@
   import DeviceBackupHub,{type PhoneTask} from '$lib/DeviceBackupHub.svelte';
   import DeviceSessions from '$lib/DeviceSessions.svelte';
   import {phoneFolderName} from '$lib/device-backup-setup';
+  import {allowanceLabel} from '$lib/hosted-plans';
   import AdminPage from '$lib/AdminPage.svelte';
   import {applyNativeSystemBars,setNativeSystemBars,ensureNativeConnection,listenNativeDeepLinks,listenNativeSyncStatus,isNativeSyncAvailable,nativeCaughtMessage,nativePickedUploadReady,NativeSync,pickedUploadMessage,signOutNativeDevice} from '$lib/native-sync';
   import {androidAppMagicUrl,listenMagicHandoff,magicSurface,parseMagicHandoff,shouldHandoffMagic,type MagicHandoff} from '$lib/magic-handoff';
@@ -219,11 +220,11 @@
   $: libraryFeedView=view==='files'&&(libraryMode==='media'||libraryMode==='documents')&&!parent&&!q&&!spaceId&&!receivedShare;
   $: previewAccess=preview?itemAccess(preview):access;
   function entryHasMenu(entry:Entry){const access=itemAccess(entry),item=entry as SharedEntry;return access.rename(item)||access.move||access.copy||(access.album&&item.kind==='file'&&['image','video'].includes(item.preview_kind||''))||!!item.preview_kind||(access.download&&item.kind==='file')||access.details||access.share||access.remove(item);}
-  let preview:Entry|null=null,publicPreview=false;
+  let preview:TimelineSlot|null=null,publicPreview=false;
   $: managedName=authProvider==='magic'?'openBacky storage':'Local disk';
   $: locationName=locationId==='root'?'Library':locationId==='all'?'All files':libraryLocations.find(c=>c.id===locationId)?.name||managedName;
   $: locationCrumb=locationId==='root'?'All locations':locationId==='all'?'All files':locationId?libraryLocations.find(c=>c.id===locationId)?.name||'Storage':managedName;
-  let storage:{plan?:string;used:number;quota:number;maxUpload:number;files:number;managedUsed?:number;connectedUsed?:number;householdManagedUsed?:number;recovery?:{state:string;deadline:number;daysRemaining:number;limitBytes:number}|null}={used:0,quota:0,maxUpload:0,files:0}, q='', loading=false, message='', loadError='', limit=500, grid=true, sidebar=false, sidebarExpanded=false;
+  let storage:{plan?:string;giftBytes?:number;used:number;quota:number;maxUpload:number;files:number;managedUsed?:number;connectedUsed?:number;householdManagedUsed?:number;recovery?:{state:string;deadline:number;daysRemaining:number;limitBytes:number}|null}={used:0,quota:0,maxUpload:0,files:0}, q='', loading=false, message='', loadError='', limit=500, grid=true, sidebar=false, sidebarExpanded=false;
   const selectionLimit=100;
   let selecting=false,selectionToast='',libraryControlsOpen=false;
   // Wide screens keep the Library views beside the page title; narrower ones give them their own row.
@@ -339,15 +340,14 @@
       pausedUploadIds=matched;
     }catch{if(request===pausedRequest)pausedQuery='';}
   }
-  $: slideshowEntries=sortedEntries.filter(entry=>entry.kind==='file'&&(entry.preview_kind==='image'||entry.preview_kind==='video'));
   // Photos on the Android app merges this phone's media by date (src/lib/phone-timeline.ts has the rules).
   // Phone tiles can be selected (bulkSelected holds their `phone:` ids), but every server action reads
   // bulkItems, which serverIds() keeps to openBacky entries; phone actions go through PhoneActions.
   const phoneTimeline=createPhoneTimeline();
-  let phoneShow:PhoneShow='all',phoneViewer:TimelineSlot|null=null,phoneAccessDismissed=false,phoneExtendedFor='',phoneThumbnailUser='';
+  let phoneShow:PhoneShow='all',phoneAccessDismissed=false,phoneExtendedFor='',phoneThumbnailUser='';
   let phoneThumbnails=createDeviceThumbnailLoader(input=>NativeSync.deviceThumbnail(input));
   // A phone preview cache never outlives the account that loaded it.
-  $: if((user?.id||'')!==phoneThumbnailUser){phoneThumbnailUser=user?.id||'';phoneThumbnails.dispose();phoneThumbnails=createDeviceThumbnailLoader(input=>NativeSync.deviceThumbnail(input));phoneAccessDismissed=readPhoneAccessDismissed();}
+  $: if((user?.id||'')!==phoneThumbnailUser){if(phoneThumbnailUser&&preview?.phone)preview=null;phoneThumbnailUser=user?.id||'';phoneThumbnails.dispose();phoneThumbnails=createDeviceThumbnailLoader(input=>NativeSync.deviceThumbnail(input));phoneAccessDismissed=readPhoneAccessDismissed();}
   $: phoneRules=phoneScope({available:isNativeSyncAvailable(),photosFeed:photosView&&libraryFeedView&&online&&!sharedLibrary&&!libraryShareId,sort:librarySort,direction:libraryDirection,location:locationId,favourite:libraryFavourite,tag:libraryTag,name:libraryName,from:libraryFrom,to:libraryTo,fileType:libraryFileType});
   $: phoneTimeline.activate(user&&phoneRules.marks?user.id+':'+listRequest:'',user?.id||'');
   $: phoneReady=phoneRules.marks&&$phoneTimeline.status==='ready';
@@ -372,8 +372,8 @@
   function openPhoneSlot(slot:TimelineSlot){
     if(librarySelection){toggleSelection(slot);return;}
     if(!slot.phone)return;
-    if(slot.phone.kind==='video'){void NativeSync.openDeviceMedia({items:[{id:slot.phone.id,revision:slot.phone.revision}]}).catch(error=>toast(nativeCaughtMessage(error)));return;}
-    phoneViewer=slot;
+    if(slot.phone.kind==='video'&&!$phoneTimeline.deviceVideoPlayback){void NativeSync.openDeviceMedia({items:[{id:slot.phone.id,revision:slot.phone.revision}]}).catch(error=>toast(nativeCaughtMessage(error)));return;}
+    preview=slot;
   }
   function openPhoneBackup(){navigate('device-backup');backupTab='phone';writeRoute(true);}
   // Step 2 actions (src/lib/phone-actions.ts has the rules). PhoneActions owns every phone trash and
@@ -382,7 +382,18 @@
   $: if(modal!=='delete')phoneDelete=null;
   $: if(phoneReady&&!retentionAsked){retentionAsked=true;void api('/trash?limit=1').then(result=>{const days=Number(result.retentionDays);trashRetentionDays=Number.isFinite(days)&&days>0?days:null;}).catch(()=>{retentionAsked=false;});}
   $: notBackedUpItems=notBackedUp?timelineSlots.filter(slot=>slot.presence==='phone'&&slot.phone).map(slot=>slot.phone!):[];
-  $: previewPhoneCopy=phoneReady&&preview?timelineSlots.find(slot=>slot.id===preview?.id)?.phoneCopy:undefined;
+  $: previewPhoneCopy=phoneReady&&preview?(preview.phone&&preview.copyId?preview.phone:timelineSlots.find(slot=>slot.id===preview?.id)?.phoneCopy):undefined;
+  $: storedPreview=!!preview&&!preview.phone;
+  $: viewerEntry=preview?.phone&&preview.copyId?{...preview,id:preview.copyId,created:undefined}:preview;
+  $: viewerBase=preview?.phone?(preview.copyId?'/entries/'+encodeURIComponent(preview.copyId):''):preview?itemPaths(preview).base:'';
+  $: phoneContext=preview?.phone?[preview.presence&&preview.presence!=='checking'?presenceLabels[preview.presence]:'Checking backup…',preview.phone.folderPath].filter(Boolean).join(' · '):'';
+  function backUpViewerPhoto(){const item=preview?.phone;preview=null;if(item)void phoneActions?.backUp([item]);}
+  function deleteViewerPhonePhoto(){const slot=preview;preview=null;if(slot?.phone)void phoneActions?.deleteFromPhone([slot]);}
+  $: viewerEntries=(view==='files'&&libraryMode==='media'&&!q?timelineSlots:sortedEntries as TimelineSlot[]).filter(slot=>slot.kind==='file'&&slot.preview_kind&&!slot.pendingUpload&&!(slot.phone?.kind==='video'&&!slot.copyId&&!$phoneTimeline.deviceVideoPlayback));
+  $: slideshowEntries=viewerEntries.filter(slot=>slot.preview_kind==='image'||slot.preview_kind==='video');
+  $: viewerIndex=preview?previewIndex(viewerEntries,preview):-1;
+  $: slideIndex=preview?previewIndex(slideshowEntries,preview):-1;
+  $: moreViewerEntries=!!nextCursor||phoneMore;
   /** After a phone action: re-read the feed and the phone so the marks move. */
   async function phoneChanged(forget:string[]){clearSelection();wakeActivity();await refresh();await phoneTimeline.refresh(forget);}
   async function freeUpSelected(){if(phonePlan&&await phoneActions?.freeUp(phonePlan.freeUp))clearSelection();}
@@ -728,7 +739,22 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
   function browseSpace(id:string,email:string){if(active||collectionUploads.count){toast('Finish or cancel uploads before switching spaces.');return;}spaceId=id===user?.id?'':id;spaceEmail=spaceId?email:'';setSpace(spaceId);lastLibraryLocation=null;locationId='root';navigate('files');}
   async function reviewDuplicate(entry:Entry){spaceId='';spaceEmail='';setSpace('');receivedShare=null;receivedDetail=null;sharedLibrary=false;libraryShareId='';clearSelection();q='';libraryFavourite=false;libraryTag='';libraryFrom='';libraryTo='';libraryName='';libraryFileType='';view='files';parent=entry.parent;locationId=entry.connector_id||'';libraryMode='files';writeRoute();await refresh();const seen=new Set<string>();while(view==='files'&&parent===entry.parent&&locationId===(entry.connector_id||'')&&!entries.some(item=>item.id===entry.id)&&nextCursor&&!loadError&&!seen.has(nextCursor)){seen.add(nextCursor);await loadMore();}if(view==='files'&&parent===entry.parent&&locationId===(entry.connector_id||'')){const current=entries.find(item=>item.id===entry.id);if(current){selecting=true;bulkSelected=new Set([current.id]);toast('Review the selected copy before moving it to Trash.');}else toast('This file moved or is no longer in this folder. Scan again to review it.');}}
   function openEntry(entry:Entry,origin?:HTMLElement|null){if((entry as LibraryFolder).householdShared){morphIntoFolder(origin,entry.name,()=>openHouseholdFolder(entry.id,entry.connector_id||''));return;}if(entry.kind==='folder'){if(sharedLibrary&&(libraryShareId||receivedShare)){morphIntoFolder(origin,entry.name,()=>openSharedChild(entry.id));return;}morphIntoFolder(origin,entry.name,()=>{locationId=entry.connector_id||'';navigate('files',entry.id);});}else if(entry.preview_kind)preview=entry;else if(itemAccess(entry).download)location.assign(resource(itemPaths(entry).download));}
-  async function adjacentPreview(direction:-1|1,slideshow=false){if(!preview)return;const current=preview.id,availableEntries=()=>slideshow?slideshowEntries:sortedEntries.filter(entry=>entry.kind==='file'&&entry.preview_kind);let available=availableEntries(),index=available.findIndex(entry=>entry.id===current),next=available[index+direction];while(!next&&direction===1&&nextCursor){const cursor=nextCursor;await loadMore();await tick();available=availableEntries();index=available.findIndex(entry=>entry.id===current);next=available[index+1];if(cursor===nextCursor)break;}if(next&&preview?.id===current)preview=next;}
+  function previewIndex(items:TimelineSlot[],current:TimelineSlot){
+    const exact=items.findIndex(item=>item.id===current.id);if(exact>=0)return exact;
+    const copy=openBackyId(current),stored=copy?items.findIndex(item=>openBackyId(item)===copy):-1;if(stored>=0)return stored;
+    const phone=current.phone||current.phoneCopy;
+    return phone?items.findIndex(item=>{const other=item.phone||item.phoneCopy;return other?.id===phone.id&&other.revision===phone.revision;}):-1;
+  }
+  async function adjacentPreview(direction:-1|1,slideshow=false){
+    const current=preview;if(!current)return;
+    const neighbour=()=>{const list=slideshow?slideshowEntries:viewerEntries,index=previewIndex(list,current);return index<0?undefined:list[index+direction];};
+    const position=()=>[nextCursor,$phoneTimeline.oldestAdded,$phoneTimeline.items.length,phoneMore].join('|');
+    let next=neighbour();
+    while(!next&&direction===1&&moreViewerEntries&&preview===current){
+      const before=position();await loadMoreMedia();await tick();next=neighbour();if(before===position())break;
+    }
+    if(next&&preview===current)preview=next;
+  }
   function renamedPreview(id:string,name:string){
     if(preview?.id===id)preview.name=name;
     entries=entries.map(item=>item.id===id?{...item,name}:item);
@@ -995,7 +1021,7 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
 
 <svelte:head><title>{publicToken?'Shared file':user?title:'Your files'} · openBacky</title><meta name="description" content="A personal home for your files. Self-hosted, simple, and yours."/><meta property="og:image" content="/icons/brand/social-card-1200x630.png"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/></svelte:head>
 
-{#snippet entryBrand()}<div class="brand auth-brand"><img class="brand-whale" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/>open<span>Backy</span>{#if authProvider==='magic'} <small class="beta-tag">Beta</small>{/if}</div>{/snippet}
+{#snippet entryBrand()}<div class="brand auth-brand"><img class="brand-whale backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/>open<span>Backy</span>{#if authProvider==='magic'} <small class="beta-tag">Beta</small>{/if}</div>{/snippet}
 {#if !ready}
   <WhaleLoader />
 {:else if publicToken}
@@ -1025,11 +1051,11 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
     {#if authProvider==='magic'&&signupEnabled&&!magicHandoff}<button class="auth-switch" disabled={busy} onclick={()=>switchAuth(!signupMode)}>{signupMode?'Sign in':'Create an account'}</button>{/if}
     {#if authProvider==='magic'}<p class="auth-help">Need help signing in? <a href={signInHelpHref}>Email {supportEmail}</a></p>{/if}
     {#if !magicSent&&!magicHandoff}<ServerChoiceLink disabled={busy}/>{/if}
-  </section></div><div class="auth-art" aria-hidden="true"><p>A home for every original.</p></div></main>
+  </section></div><AuthArt/></main>
 {:else if user.mustChangePassword}
-  <main class="auth-shell auth-entry password-shell"><div class="auth-pane">{@render entryBrand()}<PasswordForm required onChanged={passwordChanged}/><button class="secondary wide" onclick={logout}>Sign out</button></div><div class="auth-art" aria-hidden="true"><p>A home for every original.</p></div></main>
+  <main class="auth-shell auth-entry password-shell"><div class="auth-pane">{@render entryBrand()}<PasswordForm required onChanged={passwordChanged}/><button class="secondary wide" onclick={logout}>Sign out</button></div><AuthArt/></main>
 {:else if user.onboardingComplete===false}
-  <main class="auth-shell auth-entry onboarding-shell"><div class="auth-pane">{@render entryBrand()}<section class="auth-card onboarding-card"><p class="eyebrow">Your openBacky profile</p><h1>Make this space yours</h1><p>Choose how your name appears to others. A photo is optional, and you can change it later.</p><ProfileForm {user} onboarding onChanged={onboardingChanged}/><button class="secondary wide" onclick={logout}>Sign out</button></section><p class="auth-foot">Your private files stay private until you choose to share them.</p></div><div class="auth-art" aria-hidden="true"><p>A home for every original.</p></div></main>
+  <main class="auth-shell auth-entry onboarding-shell"><div class="auth-pane">{@render entryBrand()}<section class="auth-card onboarding-card"><p class="eyebrow">Your openBacky profile</p><h1>Make this space yours</h1><p>Choose how your name appears to others. A photo is optional, and you can change it later.</p><ProfileForm {user} onboarding onChanged={onboardingChanged}/><button class="secondary wide" onclick={logout}>Sign out</button></section><p class="auth-foot">Your private files stay private until you choose to share them.</p></div><AuthArt/></main>
 {:else}
   <div class="app-shell">
 
@@ -1095,9 +1121,9 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
             {#if authProvider==='magic'}<section class="you-danger account-delete" aria-labelledby="account-delete-title"><h3 id="account-delete-title">Delete your account</h3><p>Deletion is by request. The privacy page explains what is removed, what must be kept and how to ask; nothing is deleted from this page.</p><a class="secondary button you-danger-action" href="https://openbacky.com/privacy/?from=app#delete-data" target="_blank" rel="noopener noreferrer">Request account deletion<ArrowUpRight size={18}/></a></section>{/if}</div></div>
         {:else if view==='storage'}
           <div class="storage-page you-reveal">
-            {#if storage.recovery?.state==='recovering'||storage.recovery?.state==='hold'}<div class="notice you-note warn storage-recovery" role="status"><TriangleAlert size={20} aria-hidden="true"/><div><p><strong>Managed uploads and backups are paused.</strong> Your household is over the Free 10 GB managed allowance. You can still download and permanently delete your own files. The current recovery deadline is {new Date(storage.recovery.deadline).toLocaleString(undefined,{timeZone:'UTC',timeZoneName:'short',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}, with {storage.recovery.daysRemaining} days remaining.</p><div class="you-actions"><button class="secondary" onclick={()=>navigate('files')}>Open my files</button><button class="secondary" onclick={()=>navigate('trash')}>Review my Trash</button></div></div></div>{/if}
+            {#if storage.recovery?.state==='recovering'||storage.recovery?.state==='hold'}<div class="notice you-note warn storage-recovery" role="status"><TriangleAlert size={20} aria-hidden="true"/><div><p><strong>Managed uploads and backups are paused.</strong> Your household is over the Free managed allowance of {allowanceLabel(storage.recovery.limitBytes)}. You can still download and permanently delete your own files. The current recovery deadline is {new Date(storage.recovery.deadline).toLocaleString(undefined,{timeZone:'UTC',timeZoneName:'short',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}, with {storage.recovery.daysRemaining} days remaining.</p><div class="you-actions"><button class="secondary" onclick={()=>navigate('files')}>Open my files</button><button class="secondary" onclick={()=>navigate('trash')}>Review my Trash</button></div></div></div>{/if}
             <section class="storage-overview you-card" aria-label="Storage usage">
-            {#if storageBreakdownAvailable}<div class="storage-title you-card-head"><span class="storage-chip you-icon" aria-hidden="true"><HardDrive size={20}/></span><div><h2>{managedName}</h2>{#if authProvider==='magic'}<p class="storage-included">{bytes(storage.quota)} included{storage.plan==='free'?' · Free forever':''}</p>{/if}</div></div>
+            {#if storageBreakdownAvailable}<div class="storage-title you-card-head"><span class="storage-chip you-icon" aria-hidden="true"><HardDrive size={20}/></span><div><h2>{managedName}</h2>{#if authProvider==='magic'}<p class="storage-included">{#if storage.giftBytes}{allowanceLabel(storage.quota)} included with your {allowanceLabel(storage.giftBytes)} storage gift{:else}{bytes(storage.quota)} included{storage.plan==='free'?' · Free forever':''}{/if}</p>{/if}</div></div>
             <p class="storage-capacity"><strong><CountRoll value={bytes(managedUsed)}/></strong> of {bytes(storage.quota)} used in this space</p>
             <!-- One meter: your use, then the rest of your household's, against the shared allowance. -->
             <div class="meter storage-meter" role="meter" aria-label={managedName+' used in this space'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={personalPercentage} aria-valuetext={bytes(managedUsed)+' of '+bytes(storage.quota)+' used in this space'}><i style:--fill={personalPercentage/100}></i>{#if householdOthers>0}<b style:--start={personalPercentage/100} style:--fill={Math.min(1-personalPercentage/100,householdOthers/storage.quota)}></b>{/if}</div>
@@ -1105,7 +1131,7 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
             <p class="storage-available">{#if storage.householdManagedUsed!==undefined}Your household uses {bytes(storage.householdManagedUsed)} of {bytes(storage.quota)}{:else}{personalPercentage.toFixed(1)}% used{/if} · {bytes(Math.max(0,storage.quota-(storage.householdManagedUsed??managedUsed)))} available</p>
             <div class="storage-actions you-actions"><button class="secondary" onclick={()=>navigate('files')}><FolderOpen size={18}/>Open files</button>{#if authProvider==='magic'&&!Capacitor.isNativePlatform()}<button class="secondary" onclick={()=>navigate('billing')}>Get more room</button>{/if}</div>
             {#if connections.length||connectedUsed>0}<div class="storage-connected-usage"><span class="you-icon" aria-hidden="true"><Cloud size={20}/></span><div><h3>Your storage (BYO)</h3><p><strong>{bytes(connectedUsed,'iec')}</strong> used</p></div></div>{/if}
-            {:else}<div class="you-empty storage-unavailable"><span class="you-backy" aria-hidden="true"><img src="/icons/brand/whale-128.png" alt=""/></span><h2>Storage usage</h2><p>Separate usage figures are unavailable. Refresh to try again.</p></div>{/if}
+            {:else}<div class="you-empty storage-unavailable"><span class="you-backy" aria-hidden="true"><img class="backy-mark" src="/icons/brand/whale-128.png" alt=""/></span><h2>Storage usage</h2><p>Separate usage figures are unavailable. Refresh to try again.</p></div>{/if}
             <div class="storage-facts"><div><strong><CountRoll value={bytes(storage.used)}/></strong><span>Total across all locations</span></div><div><strong><CountRoll value={storage.files.toLocaleString()}/></strong><span>Files in your space</span></div><div><strong>{bytes(storage.maxUpload)}</strong><span>Maximum file size</span></div></div>
             <p class="storage-hint">Usage includes files in Trash until permanently deleted. Only files added through openBacky are shown for your storage.</p>
           </section>
@@ -1138,7 +1164,7 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
             {#if phoneReady&&$phoneTimeline.limited}<p class="phone-note" role="status">Showing only the phone photos Android lets openBacky see. <button class="text-button" onclick={()=>allowPhoneAccess(true)}>Manage access</button></p>{/if}
             {#if notBackedUp}<div class="phone-card" role="region" aria-labelledby="phone-backup-title"><span class="phone-card-icon signal" aria-hidden="true"><Smartphone size={20}/></span><div><h2 id="phone-backup-title">{notBackedUp.toLocaleString()}{phoneMore||nextCursor?'+':''} {notBackedUp===1?'photo isn’t':'photos aren’t'} backed up yet</h2><p>Back them up now, or turn on Auto Backup for this folder.</p><div class="phone-card-actions"><button class="primary" disabled={phoneActionsBusy||!notBackedUpItems.length} onclick={()=>phoneActions?.backUp(notBackedUpItems.slice(0,100))}>{notBackedUpItems.length>100?'Back up the first 100':'Back up '+notBackedUpItems.length.toLocaleString()+(phoneMore||nextCursor?' shown':'')}</button><button class="secondary" onclick={()=>navigate('device-backup')}>Auto Backup</button></div></div></div>{/if}
             {#if loading&&!entries.length}<ContentSkeleton mode="media" label="Loading your media…"/>
-            {:else if !mediaGroups.some(group=>group.entries.length)}<div class="empty"><div class="empty-icon" class:empty-backy={!libraryFilterActive&&!entries.length&&!sharedLibrary}>{#if !libraryFilterActive&&!entries.length&&!sharedLibrary}<img src="/icons/brand/whale-128.png" alt="" width="56" height="56"/>{:else}<FileImage size={40}/>{/if}</div><h2>{libraryFilterActive?'No media matches these filters.':entries.length?'No media here.':sharedLibrary?'No media in this folder.':'Your media will appear here.'}</h2><p>{libraryFilterActive?'Adjust or clear the filters to see more media.':entries.length?'All items shown.':sharedLibrary?'Photos and videos in this folder appear here.':'Upload photos or videos and they\'ll be gathered here automatically.'}</p>{#if libraryFilterActive}<button class="secondary" onclick={clearLibraryFilters}>Clear filters</button>{:else if !entries.length&&!sharedLibrary}<button class="primary" disabled={uploadUnavailable} onclick={selectFiles}><Upload size={18}/>Upload media</button>{/if}</div>
+            {:else if !mediaGroups.some(group=>group.entries.length)}<div class="empty"><div class="empty-icon" class:empty-backy={!libraryFilterActive&&!entries.length&&!sharedLibrary}>{#if !libraryFilterActive&&!entries.length&&!sharedLibrary}<img class="backy-mark" src="/icons/brand/whale-128.png" alt="" width="56" height="56"/>{:else}<FileImage size={40}/>{/if}</div><h2>{libraryFilterActive?'No media matches these filters.':entries.length?'No media here.':sharedLibrary?'No media in this folder.':'Your media will appear here.'}</h2><p>{libraryFilterActive?'Adjust or clear the filters to see more media.':entries.length?'All items shown.':sharedLibrary?'Photos and videos in this folder appear here.':'Upload photos or videos and they\'ll be gathered here automatically.'}</p>{#if libraryFilterActive}<button class="secondary" onclick={clearLibraryFilters}>Clear filters</button>{:else if !entries.length&&!sharedLibrary}<button class="primary" disabled={uploadUnavailable} onclick={selectFiles}><Upload size={18}/>Upload media</button>{/if}</div>
             {:else}{#each mediaGroups as group (group.key)}<section id={'library-group-'+group.key} class="media-group">{#if group.key!=='all'}<div class="media-group-heading"><h2>{group.label}</h2><span>{group.entries.length} item{group.entries.length===1?'':'s'}</span>{#if isDateSort(librarySort)}<button type="button" class="group-date-jump" aria-label={'Jump to a date from '+group.label} title="Jump to a date" aria-haspopup="dialog" onclick={event=>timeline?.openJump(event.currentTarget)}><CalendarDays size={16}/></button>{/if}<GroupSelectionCheckbox ids={groupFileIds(group.entries)} selected={bulkSelected} label={group.label} disabled={loading||!!loadError} onToggle={()=>toggleLibraryGroup(group.entries)}/></div>{/if}<div class="media-grid" class:album-style-grid={view==='files'}>{#each group.entries as entry (entry.id)}{#if entry.pendingUpload}<PendingLibraryItem name={entry.name} paused={pausedUploadIds.has(entry.id)} active={transfers.some(transfer=>transfer.id===entry.id&&transfer.status==='uploading')} progress={transfers.find(transfer=>transfer.id===entry.id&&transfer.status==='uploading')?.progress??null} mode="media"/>{:else if isPhoneSlot(entry)&&entry.phone}{@const item=entry.phone}<MediaCard {entry} thumbnailPath="" square presence={entry.presence} selected={bulkSelected.has(entry.id)} selectable selectionMode={librarySelection} onOpen={()=>openPhoneSlot(entry)} onSelect={toggleSelection} onDragSelect={dragSelect}>{#snippet thumbnail()}<DeviceMediaThumbnail {item} loadThumbnail={phoneThumbnails.load}/>{/snippet}</MediaCard>{:else}<MediaCard owner={entry.libraryShare?.person||(access.shareId?sharedOwner:null)} {entry} presence={phoneReady?entry.presence:undefined} square={view==='files'} thumbnailPath={itemPaths(entry).thumbnail} {spaceId} selected={bulkSelected.has(entry.id)} selectable selectionMode={librarySelection} onOpen={openEntry} onSelect={toggleSelection} favouritePath={itemPaths(entry).favourite} onFavourite={value=>{entry.favourite=value;entries=[...entries];}} onMore={openTileActions} onDragSelect={dragSelect}/>{/if}{/each}</div></section>{/each}{/if}
             {#if nextCursor||phoneMore}<div class="panel-footer"><button class="secondary" disabled={loading||$phoneTimeline.loading} onclick={()=>loadMoreMedia()}>{loading&&loadAction==='more'||$phoneTimeline.loading?'Loading more…':'Load more media'}</button></div>{/if}
           </section>
@@ -1146,7 +1172,7 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
           {#if shownPinned.length&&!libraryFilterActive}<PinnedFolders folders={shownPinned} fresh={pinnedFresh} storageName={folder=>allStorage?(folder.connector_id?libraryLocations.find(c=>c.id===folder.connector_id)?.name||'External storage':managedName):''} onOpen={openPinned} onMore={(folder,origin)=>openFolderSettings({id:folder.id,parent:folder.parent,name:folder.name,kind:'folder',size:0,mime:null,created:0,modified:0,connector_id:folder.connector_id,owner:folder.owner.id,...(folder.shared?{householdShared:true,sharedBy:folder.owner,sharedPermission:folder.libraryShare?.permission}:{})} as Entry,origin)}/>{/if}
           <section class:folder-view={!!parent} class:files-view={libraryMode==='files'||libraryMode==='documents'} class="file-panel" aria-busy={loading} aria-label={access.shareId?'Shared folder contents':undefined}><div class="panel-toolbar"><h2>{q?'Results':libraryMode==='documents'?'Documents':'Files & folders'}</h2><div class="folder-toolbar-actions"></div></div>
           {#if loading&&!entries.length}<ContentSkeleton mode={grid?'cards':'rows'} label="Loading your files…"/>
-          {:else if !displayedEntries.length}{@const firstRun=!libraryFilterActive&&!q&&!sharedLibrary&&libraryMode!=='documents'}<div class="empty"><div class="empty-icon" class:empty-backy={firstRun}>{#if firstRun}<img src="/icons/brand/whale-128.png" alt="" width="56" height="56"/>{:else if libraryMode==='documents'}<FileText size={40}/>{:else}<FolderOpen size={40}/>{/if}</div><h2>{libraryFilterActive?(libraryMode==='documents'?'No documents match these filters.':'No files match these filters.'):q?'No matching files.':sharedLibrary?'This folder is empty.':libraryMode==='documents'?'No documents here yet.':'A fresh space for your files.'}</h2><p>{libraryFilterActive?'Adjust or clear the filters to see more files.':q?'Try a different name or a shorter search.':sharedLibrary?(access.upload?'Add files to this shared folder.':'Files added by the owner will appear here.'):libraryMode==='documents'?'PDFs, text, spreadsheets and presentations appear here.':'Upload files or create a folder to get started.'}</p>{#if libraryFilterActive}<button class="secondary" onclick={clearLibraryFilters}>Clear filters</button>{:else if sharedLibrary&&access.upload&&access.shareId&&parent}<CollectionUpload destination={{folderShareId:access.shareId,parent}} label="Add files to folder" onComplete={()=>refresh()}/>{:else if !q&&!sharedLibrary}<button class="primary" disabled={uploadUnavailable} onclick={selectFiles}><Upload size={18}/>{libraryMode==='documents'?'Upload documents':'Upload files'}</button><small>Up to {bytes(storage.maxUpload)} per file</small>{/if}</div>
+          {:else if !displayedEntries.length}{@const firstRun=!libraryFilterActive&&!q&&!sharedLibrary&&libraryMode!=='documents'}<div class="empty"><div class="empty-icon" class:empty-backy={firstRun}>{#if firstRun}<img class="backy-mark" src="/icons/brand/whale-128.png" alt="" width="56" height="56"/>{:else if libraryMode==='documents'}<FileText size={40}/>{:else}<FolderOpen size={40}/>{/if}</div><h2>{libraryFilterActive?(libraryMode==='documents'?'No documents match these filters.':'No files match these filters.'):q?'No matching files.':sharedLibrary?'This folder is empty.':libraryMode==='documents'?'No documents here yet.':'A fresh space for your files.'}</h2><p>{libraryFilterActive?'Adjust or clear the filters to see more files.':q?'Try a different name or a shorter search.':sharedLibrary?(access.upload?'Add files to this shared folder.':'Files added by the owner will appear here.'):libraryMode==='documents'?'PDFs, text, spreadsheets and presentations appear here.':'Upload files or create a folder to get started.'}</p>{#if libraryFilterActive}<button class="secondary" onclick={clearLibraryFilters}>Clear filters</button>{:else if sharedLibrary&&access.upload&&access.shareId&&parent}<CollectionUpload destination={{folderShareId:access.shareId,parent}} label="Add files to folder" onComplete={()=>refresh()}/>{:else if !q&&!sharedLibrary}<button class="primary" disabled={uploadUnavailable} onclick={selectFiles}><Upload size={18}/>{libraryMode==='documents'?'Upload documents':'Upload files'}</button><small>Up to {bytes(storage.maxUpload)} per file</small>{/if}</div>
           {:else}<div class:grid class="file-list" role="list" aria-label={libraryMode==='documents'?'Documents':'Files and folders'}>
             {#if !grid}<div class="table-head" aria-hidden="true"><span></span><span>Name</span><span>Last modified</span><span>File size</span><span></span></div>{/if}
              {#each fileGroups as group (group.key)}<div class="file-section" role={group.key==='all'?'presentation':'listitem'} aria-labelledby={group.key==='all'?undefined:'file-group-'+group.key}>{#if group.key!=='all'}<div class="file-group-heading"><strong id={'file-group-'+group.key}>{group.label}</strong><span>{group.entries.length.toLocaleString()+(group.key!=='folders'?(group.entries.length===1?' item':' items'):'')}</span><GroupSelectionCheckbox ids={groupFileIds(group.entries)} selected={bulkSelected} label={group.label} disabled={loading||!!loadError} onToggle={()=>toggleLibraryGroup(group.entries)}/></div>{/if}<div class="file-section-items" role={group.key==='all'?'presentation':'list'} aria-labelledby={group.key==='all'?undefined:'file-group-'+group.key}>{#each group.entries as entry (entry.id)}{#if entry.pendingUpload}<PendingLibraryItem name={entry.name} paused={pausedUploadIds.has(entry.id)} active={transfers.some(transfer=>transfer.id===entry.id&&transfer.status==='uploading')} mode={grid?'grid':'row'}/>{:else}{@const EntryIcon=icon(entry)}{@const rowAccess=itemAccess(entry)}<div class:selected-row={bulkSelected.has(entry.id)} class:selection-mode={librarySelection&&entry.kind==='file'} class:folder-row={entry.kind==='folder'} class:media-thumbnail={grid&&!!entry.preview_kind} class:menu-open={menu===entry.id} class:shared-folder={!!(entry as LibraryFolder).householdShared} class="file-row" data-entry-id={entry.id} role="listitem" aria-labelledby={'file-label-'+entry.id} oncontextmenu={event=>{if(librarySelection||!(entry.kind==='folder'||entryHasMenu(entry)))return;event.preventDefault();const row=event.currentTarget as HTMLElement;if(entry.kind==='folder')openFolderSettings(entry,row.querySelector('.file-icon'));else menu=entry.id;}}>
@@ -1174,7 +1200,7 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
         {/if}
         {/snippet}
         {#if view==='files'&&!q&&libraryMode==='media'}<div class="library-view-panel" id="library-view-panel">{@render libraryContent(user)}</div>{:else if view==='files'&&!q}<div class="library-view-panel" id="library-view-panel" role="tabpanel" aria-labelledby={'library-tab-'+libraryMode} tabindex="0">{@render libraryContent(user)}</div>{:else}{@render libraryContent(user)}{/if}
-        {#if view==='files'&&!q}<MobileTimeline bind:this={timeline} direction={libraryDirection} months={libraryFeedView?libraryMonths:null} target="#library-view-panel" items={timelineFiles.map(entry=>({id:entry.id,stamp:librarySort==='created'?(entry.capture_time||entry.created):entry.created}))} context={String(listRequest)} hasMore={!!nextCursor||phoneMore} busy={loading||$phoneTimeline.loading} suspended={!!modal||!!preview||!!phoneViewer||sidebar||!!menu||libraryControlsOpen||actionSheet} chronological={librarySort==='created'||librarySort==='uploaded'} onJump={jumpToLibraryDate}/>{/if}
+        {#if view==='files'&&!q}<MobileTimeline bind:this={timeline} direction={libraryDirection} months={libraryFeedView?libraryMonths:null} target="#library-view-panel" items={timelineFiles.map(entry=>({id:entry.id,stamp:librarySort==='created'?(entry.capture_time||entry.created):entry.created}))} context={String(listRequest)} hasMore={!!nextCursor||phoneMore} busy={loading||$phoneTimeline.loading} suspended={!!modal||!!preview||sidebar||!!menu||libraryControlsOpen||actionSheet} chronological={librarySort==='created'||librarySort==='uploaded'} onJump={jumpToLibraryDate}/>{/if}
       </main>
     </div>
     {#if view==='files'&&!sharedLibrary&&!librarySelection}<div class="shell-blob"><BlobButton bind:element={blobButton} label="Add" expanded={addSheet||photosAdd} controls={addSheet||photosAdd?'shell-add-sheet':undefined} disabled={libraryNavigationOnly} onclick={()=>photosView?openPhotosAdd():openFilesAdd()}/></div>{/if}
@@ -1195,11 +1221,26 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
   </div>
 {/if}
 
-{#if phoneViewer?.phone}<PhoneMediaViewer item={phoneViewer.phone} presence={phoneViewer.presence||'checking'} loadPreview={phoneThumbnails.load} onClose={()=>phoneViewer=null}
-  onBackUp={phoneViewer.presence!=='both'&&!phoneActionsBusy?()=>{const item=phoneViewer?.phone;phoneViewer=null;if(item)void phoneActions?.backUp([item]);}:undefined}
-  onDelete={$phoneTimeline.deviceTrash&&!phoneActionsBusy?()=>{const slot=phoneViewer;phoneViewer=null;if(slot)void phoneActions?.deleteFromPhone([slot]);}:undefined}/>{/if}
 {#if user&&isNativeSyncAvailable()}<PhoneActions bind:this={phoneActions} bind:busy={phoneActionsBusy} userId={user.id} deviceTrash={$phoneTimeline.deviceTrash} retentionDays={trashRetentionDays} {toast} onChanged={phoneChanged} onOpenBackyDelete={openPhoneDelete}/>{/if}
-{#if preview}<MediaViewer renamePath={previewAccess.rename(preview as SharedEntry)&&(previewAccess.shareId||!spaceId||spaceId===user?.id)?(previewAccess.shareId?'/received/'+previewAccess.shareId+'/items/':'/entries/')+preview.id:''} onRenamed={renamedPreview} entry={preview} query={itemPaths(preview).query} tagEntryId={!previewAccess.shareId&&(!spaceId||spaceId===user?.id)?preview.id:''} canTag={!previewAccess.shareId} favouritePath={(!previewAccess.shareId&&spaceId&&spaceId!==user?.id)?'':itemPaths(preview).favourite} basePath={itemPaths(preview).base} allowDownload={previewAccess.download} onSaveCopy={previewAccess.saveCopy?()=>{const current=preview;if(current)savingItems=[current];}:undefined} onShare={previewAccess.share?()=>{const current=preview;if(current)void openModal('share',current);}:undefined} onAddToAlbum={previewAccess.album&&['image','video'].includes(preview.preview_kind||'')?()=>{const current=preview;if(current)void openAlbumPicker(current);}:undefined} onMove={previewAccess.move?()=>{const current=preview;if(current)void openModal('move',current);}:undefined} onCopy={previewAccess.copy?()=>{const current=preview;if(current)void openModal('copy',current);}:undefined} {spaceId} onRemoveFromPhone={previewPhoneCopy&&$phoneTimeline.deviceTrash&&!phoneActionsBusy?()=>{if(previewPhoneCopy)void phoneActions?.freeUp([previewPhoneCopy]);}:undefined} onDelete={(previewAccess.shareId?previewAccess.remove(preview as SharedEntry):!spaceId||spaceId===user?.id)?deletePreview:undefined} onFocalChanged={!previewAccess.shareId&&(!spaceId||spaceId===user?.id)?updated=>{entries=entries.map(item=>item.id===updated.id?{...item,...updated}:item);preview=entries.find(item=>item.id===updated.id)||preview;}:undefined} onPrevious={sortedEntries.filter(entry=>entry.kind==='file'&&entry.preview_kind).findIndex(entry=>entry.id===preview?.id)>0?()=>void adjacentPreview(-1):undefined} onNext={sortedEntries.filter(entry=>entry.kind==='file'&&entry.preview_kind).findIndex(entry=>entry.id===preview?.id)<sortedEntries.filter(entry=>entry.kind==='file'&&entry.preview_kind).length-1||!!nextCursor?()=>adjacentPreview(1):undefined} onSlideshowPrevious={slideshowEntries.findIndex(entry=>entry.id===preview?.id)>0?()=>void adjacentPreview(-1,true):null} onSlideshowNext={slideshowEntries.findIndex(entry=>entry.id===preview?.id)<slideshowEntries.length-1||!!nextCursor?()=>adjacentPreview(1,true):null} onClose={()=>preview=null}/>{/if}
+{#if preview&&viewerEntry}<MediaViewer entry={viewerEntry} basePath={viewerBase} query={storedPreview?itemPaths(preview).query:''} context={phoneContext}
+  deviceItem={preview.phone||previewPhoneCopy} phoneNavigation={phoneReady} loadPhonePreview={phoneThumbnails.load}
+  allowDownload={preview.phone?!!preview.copyId:previewAccess.download}
+  renamePath={storedPreview&&previewAccess.rename(preview as SharedEntry)&&(previewAccess.shareId||!spaceId||spaceId===user?.id)?(previewAccess.shareId?'/received/'+previewAccess.shareId+'/items/':'/entries/')+preview.id:''} onRenamed={renamedPreview}
+  tagEntryId={storedPreview&&!previewAccess.shareId&&(!spaceId||spaceId===user?.id)?preview.id:''} canTag={storedPreview&&!previewAccess.shareId}
+  favouritePath={storedPreview&&(previewAccess.shareId||!spaceId||spaceId===user?.id)?itemPaths(preview).favourite:''}
+  onSaveCopy={storedPreview&&previewAccess.saveCopy?()=>{if(preview)savingItems=[preview];}:undefined}
+  onShare={storedPreview&&previewAccess.share?()=>{if(preview)void openModal('share',preview);}:undefined}
+  onAddToAlbum={storedPreview&&previewAccess.album&&['image','video'].includes(preview.preview_kind||'')?()=>{if(preview)void openAlbumPicker(preview);}:undefined}
+  onMove={storedPreview&&previewAccess.move?()=>{if(preview)void openModal('move',preview);}:undefined}
+  onCopy={storedPreview&&previewAccess.copy?()=>{if(preview)void openModal('copy',preview);}:undefined} {spaceId}
+  onBackUpPhone={preview.phone&&!preview.copyId&&!phoneActionsBusy?backUpViewerPhoto:undefined}
+  onDeletePhone={preview.phone&&!preview.copyId&&$phoneTimeline.deviceTrash&&!phoneActionsBusy?deleteViewerPhonePhoto:undefined}
+  onRemoveFromPhone={previewPhoneCopy&&$phoneTimeline.deviceTrash&&!phoneActionsBusy?()=>{if(previewPhoneCopy)void phoneActions?.freeUp([previewPhoneCopy]);}:undefined}
+  onDelete={storedPreview&&(previewAccess.shareId?previewAccess.remove(preview as SharedEntry):!spaceId||spaceId===user?.id)?deletePreview:undefined}
+  onFocalChanged={storedPreview&&!previewAccess.shareId&&(!spaceId||spaceId===user?.id)?updated=>{entries=entries.map(item=>item.id===updated.id?{...item,...updated}:item);preview=entries.find(item=>item.id===updated.id)||preview;}:undefined}
+  onPrevious={viewerIndex>0?()=>adjacentPreview(-1):undefined} onNext={viewerIndex>=0&&(viewerIndex<viewerEntries.length-1||moreViewerEntries)?()=>adjacentPreview(1):undefined}
+  onSlideshowPrevious={slideIndex>0?()=>adjacentPreview(-1,true):null} onSlideshowNext={slideIndex>=0&&(slideIndex<slideshowEntries.length-1||moreViewerEntries)?()=>adjacentPreview(1,true):null}
+  onClose={()=>preview=null}/>{/if}
 {#if savingItems}<ShareSaveCopy shareId={savingItems[0]?.libraryShare?.downloadId||(receivedShare?'':libraryDownloadShare)||access.shareId} items={savingItems} onClose={()=>savingItems=null} onBatch={batch=>{savingItems=null;bulkSelected=new Set();receivedBatch(batch);}}/>{/if}
 
 {#if publicPreview&&sharedFile}{#key publicToken}<MediaViewer entry={sharedFile} basePath={'/public/'+publicToken} onClose={()=>publicPreview=false}/>{/key}{/if}

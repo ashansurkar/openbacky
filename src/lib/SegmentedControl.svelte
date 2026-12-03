@@ -28,7 +28,7 @@
 <style>
   .segmented{position:relative;display:grid;grid-template-columns:repeat(var(--segments),minmax(0,1fr));width:100%;padding:4px;border-radius:var(--radius-pill);background:var(--tint);isolation:isolate}
   .segmented:focus{outline:none}
-  .segmented-pill{position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / var(--segments));border-radius:var(--radius-pill);background:var(--surface);box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 14%,transparent),0 0 0 1px var(--selection-edge,var(--line));transform:translateX(calc(var(--chosen) * 100%))}
+  .segmented-pill{position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / var(--segments));border-radius:var(--radius-pill);background:var(--surface);box-shadow:0 1px 3px color-mix(in srgb,var(--shade) 14%,transparent),0 0 0 1px var(--selection-edge,var(--line));transform:translateX(calc(var(--chosen) * 100%))}
   .segmented button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:44px;height:44px;padding:0 12px;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted);font-size:.9375rem;font-weight:600;white-space:nowrap}
   .segmented button span{overflow:hidden;text-overflow:ellipsis}
   .segmented button :global(svg){flex:none}

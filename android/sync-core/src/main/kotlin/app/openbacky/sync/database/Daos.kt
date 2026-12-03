@@ -150,6 +150,9 @@ interface UploadJobDao {
     @Query("SELECT * FROM upload_jobs WHERE mediaKey = :key UNION SELECT * FROM upload_jobs WHERE localSourceSignature = :signature")
     suspend fun localCandidates(key: String, signature: String): List<UploadJobEntity>
 
+    @Query("SELECT DISTINCT localSourceSignature FROM upload_jobs WHERE entryId = :entryId AND state = 'COMPLETE' AND localSourceSignature IS NOT NULL")
+    suspend fun completedSources(entryId: String): List<String>
+
     @Query("SELECT revision FROM upload_progress_clock WHERE id=1")
     suspend fun progressRevision(): Long?
 

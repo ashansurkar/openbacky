@@ -27,7 +27,11 @@ import android.webkit.WebView
 import app.openbacky.plugin.NativeSyncPlugin
 import com.getcapacitor.BridgeActivity
 
-class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, app.openbacky.plugin.SharedImportHost {
+class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, app.openbacky.plugin.SharedImportHost, app.openbacky.plugin.PhonePhotoHost, app.openbacky.plugin.PhoneVideoHost {
+    override var phoneVideos: app.openbacky.plugin.PhoneVideoDisplay? = null
+        private set
+    private var phonePhotos: app.openbacky.plugin.PhonePhotoDisplay? = null
+    override fun prepareDevicePhoto(selection: app.openbacky.sync.media.DeviceMediaSelection) = phonePhotos?.prepare(selection)
     // Native Google sign-in returns a hosted openBacky ID token, so only hosted openBacky's pages may request it.
     override fun googleSignInAllowed() = appLock?.isLocked() == false && !ServerConfig.custom(this)
     internal var appLock: BiometricAppLock? = null
@@ -85,12 +89,22 @@ class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, ap
         // App-mode WebAuthn uses the app's own credential access; a self-hosted page must never reach passkeys for
         // app.openbacky.com, so only hosted openBacky gets it. Self-hosted passkeys still work in a browser.
         if (!ServerConfig.custom(this)) PasskeyWebView.configure(bridge.webView, origin)
-        if (ServerConfig.custom(this)) bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {
+        val customServer = ServerConfig.custom(this)
+        val trustedMediaPage = {
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                appLock?.isLocked() == false && AppLockOrigin.matches(bridge.webView.url, origin)
+        }
+        val localPhotos = app.openbacky.plugin.LocalPhotoViewer(applicationContext, origin, trustedMediaPage)
+        phonePhotos = app.openbacky.plugin.PhonePhotoDisplay(applicationContext, origin, trustedMediaPage)
+        phoneVideos = app.openbacky.plugin.PhoneVideoDisplay(applicationContext, origin, trustedMediaPage)
+        bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {
             private var reported = false
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                phoneVideos?.intercept(request) ?: phonePhotos?.intercept(request) ?: localPhotos.intercept(request) ?: super.shouldInterceptRequest(view, request)
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 super.onReceivedError(view, request, error)
                 // A self-hosted server that can't be reached must never trap the user in a blank app.
-                if (request.isForMainFrame && !reported) { reported = true; ServerChoiceActivity.open(this@MainActivity, origin) }
+                if (customServer && request.isForMainFrame && !reported) { reported = true; ServerChoiceActivity.open(this@MainActivity, origin) }
             }
         })
         appLock = BiometricAppLock(this, origin)
@@ -148,7 +162,7 @@ class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, ap
         appLock?.resume()
         if (appLock?.isLocked() == false) flushAuthUrl()
     }
-    override fun onPause() { closeFullscreen(); sharedImport.pause(); appLock?.pause(); super.onPause() }
+    override fun onPause() { phoneVideos?.clear(); phonePhotos?.clear(); closeFullscreen(); sharedImport.pause(); appLock?.pause(); super.onPause() }
     override fun onStop() { appLock?.stop(); super.onStop() }
     override fun onDestroy() { sharedImport.destroy(); appLock?.destroy(); super.onDestroy() }
 

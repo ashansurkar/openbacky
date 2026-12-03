@@ -1,5 +1,16 @@
 import {expect,test} from 'bun:test';
-import {originalDiffers,showOriginalToggle} from '../src/lib/viewer-original';
+import {automaticOriginal,canFetchAutomaticOriginal,originalDiffers,privateOriginalPath,showOriginalToggle} from '../src/lib/viewer-original';
+
+test('background cloud reads respect format, size and reported or unknown mobile networks',()=>{
+  expect(automaticOriginal('image/jpeg')).toBe(true);expect(automaticOriginal('image/heic')).toBe(false);
+  expect(canFetchAutomaticOriginal(16*1024*1024,{type:'wifi'},true)).toBe(true);
+  expect(canFetchAutomaticOriginal(16*1024*1024+1)).toBe(false);expect(canFetchAutomaticOriginal(0)).toBe(false);
+  for(const connection of [{type:'cellular',effectiveType:'4g'},{saveData:true},{effectiveType:'3g'}])expect(canFetchAutomaticOriginal(1024,connection)).toBe(false);
+  expect(canFetchAutomaticOriginal(1024,undefined,true)).toBe(false);expect(canFetchAutomaticOriginal(1024)).toBe(true);
+  const eligible=(path:string)=>privateOriginalPath(new URL(path,'https://example.test'));
+  for(const path of ['/api/entries/a/download?space=b','/api/albums/a/items/b/download','/api/received/a/download?entry=b'])expect(eligible(path)).toBe(true);
+  for(const path of ['/api/entries/a/download?quality=preview','/api/public/a/download','/api/guest/a/download','/api/folder-guest/a/download'])expect(eligible(path)).toBe(false);
+});
 
 test('an original larger than the 1440px preview differs',()=>{
   expect(originalDiffers({mime:'image/jpeg',width:4032,height:3024})).toBe(true);

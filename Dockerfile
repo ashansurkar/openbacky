@@ -38,7 +38,7 @@ COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY licenses/bun ./licenses/bun
 COPY server ./server
 COPY media-container/media-types.ts media-container/raw.ts media-container/preview-contract.ts media-container/focal-point.ts media-container/video-contract.ts media-container/video.ts media-container/poster.ts ./media-container/
-COPY src/lib/content-fingerprint.ts src/lib/diagnostic-id.ts src/lib/collection-query.ts src/lib/document-files.ts src/lib/file-type-filter.ts src/lib/library-access.ts src/lib/library-listing.ts src/lib/album-people.ts src/lib/album-uploaders.ts src/lib/media-diagnostic-contract.ts src/lib/native-sync-contract.ts src/lib/notification-copy.ts src/lib/server-info.ts ./src/lib/
+COPY src/lib/content-fingerprint.ts src/lib/diagnostic-id.ts src/lib/collection-query.ts src/lib/document-files.ts src/lib/file-type-filter.ts src/lib/library-access.ts src/lib/library-listing.ts src/lib/album-people.ts src/lib/album-uploaders.ts src/lib/media-diagnostic-contract.ts src/lib/native-sync-contract.ts src/lib/notification-copy.ts src/lib/server-info.ts src/lib/viewer-original.ts ./src/lib/
 COPY server/package.json ./package.json
 RUN test -s server/index.ts && test -s build/index.html && test -s licenses/build/inventory.json \
     && bun -e "const sharp=require('sharp');if(!sharp.versions.vips)process.exit(1)" \

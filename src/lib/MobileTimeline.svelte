@@ -163,14 +163,14 @@
     /* The month bubble: a 44px-tall target around a dark pill that reads over any photo. It shows
        whenever the rail does and rides beside the handle. */
     .rail-bubble{position:absolute;right:30px;display:flex;align-items:center;width:max-content;max-width:190px;height:auto;min-height:44px!important;padding:0;border:0;border-radius:var(--radius-pill);background:transparent!important;box-shadow:none;color:var(--on-accent);touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;transform:translateY(-50%)}
-    .bubble-pill{display:flex;align-items:center;gap:6px;min-height:34px;padding:6px 10px 6px 14px;border-radius:var(--radius-pill);background:var(--ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--on-accent) 35%,transparent),0 4px 14px color-mix(in srgb,var(--ink) 40%,transparent);font-size:.875rem;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;transform-origin:right center;transition:transform var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
+    .bubble-pill{display:flex;align-items:center;gap:6px;min-height:34px;padding:6px 10px 6px 14px;border-radius:var(--radius-pill);background:var(--ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--on-accent) 35%,transparent),0 4px 14px color-mix(in srgb,var(--shade) 40%,transparent);font-size:.875rem;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;transform-origin:right center;transition:transform var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
     .bubble-text small{display:block;margin-top:1px;color:var(--shell-muted);font-size:.75rem;font-weight:500}
     .mobile-timeline:not(.expanded) .bubble-text small{display:none}
     .grabbed .bubble-pill{transform:scale(1.04)}
     .rail-bubble[aria-disabled=true]{cursor:default}.rail-bubble[aria-disabled=true] :global(svg){opacity:.5}
     .rail-bubble:focus{outline:none}
     .rail-bubble:focus-visible .bubble-pill{outline:3px solid var(--accent);outline-offset:2px}
-    .timeline-stop{position:relative;display:grid;place-items:center;flex:none;width:36px;height:36px;min-height:36px!important;margin:6px 0;padding:0;border:0;border-radius:50%;background:var(--surface);box-shadow:0 2px 10px color-mix(in srgb,var(--ink) 18%,transparent),0 0 0 1px var(--line);color:var(--accent);cursor:pointer}
+    .timeline-stop{position:relative;display:grid;place-items:center;flex:none;width:36px;height:36px;min-height:36px!important;margin:6px 0;padding:0;border:0;border-radius:50%;background:var(--surface);box-shadow:0 2px 10px color-mix(in srgb,var(--shade) 18%,transparent),0 0 0 1px var(--line);color:var(--accent);cursor:pointer}
     .timeline-stop::before{content:'';position:absolute;inset:-4px}
     .timeline-status{position:absolute;right:44px;bottom:0;width:max-content;max-width:min(240px,calc(100vw - 72px));padding:8px 12px;border-radius:14px;background:var(--surface);box-shadow:0 0 0 1px var(--line);color:var(--ink);font-size:.875rem}
     .mobile-timeline:not(.expanded) .timeline-status{clip-path:inset(50%);width:1px;height:1px;padding:0;border:0;overflow:hidden}

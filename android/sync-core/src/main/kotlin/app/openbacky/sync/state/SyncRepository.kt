@@ -60,7 +60,8 @@ class SyncRepository(
     }
 
     class MatchingSession internal constructor(private val current: () -> Boolean,private val refresh:suspend()->Unit) {
-        fun check() { require(current()) { "Device connection changed during matching." } }
+        fun isCurrent() = current()
+        fun check() { require(isCurrent()) { "Device connection changed during matching." } }
         suspend fun verify(){check();refresh();check()}
     }
 
@@ -489,6 +490,11 @@ class SyncRepository(
     suspend fun localUploadHistory(): List<UploadJob> {
         ensureOpen()
         return database.jobs().listAll().map { it.toModel() }
+    }
+
+    suspend fun completedSources(entryId: String): List<SourceSignature> {
+        ensureOpen()
+        return database.jobs().completedSources(entryId).map(SourceSignature::decode)
     }
 
     suspend fun matchingFingerprints(account:String):List<DeviceFingerprintEntity> = sessionLock.withLock {

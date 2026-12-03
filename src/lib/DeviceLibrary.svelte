@@ -11,6 +11,8 @@
   import DeviceMediaThumbnail from './DeviceMediaThumbnail.svelte';
   import {createDeviceThumbnailLoader} from './device-thumbnails';
   import MediaCard from './MediaCard.svelte';
+  import MediaViewer from './MediaViewer.svelte';
+  import {phoneEntry} from './phone-timeline';
   import {mediaDragSelect} from './drag-select';
   import DeviceUploadHint from './DeviceUploadHint.svelte';
   import {bytes} from './api';
@@ -30,7 +32,7 @@
   let capabilities:Capabilities|null=null,status:SyncStatus|null=null,items:VerifiedDeviceMedia[]=[],folders:LocalMediaFolder[]=[];
   let selected=new Set<string>(),folder='',search='',filter:DeviceFilter=initialFilter,sort:DeviceMediaSort='newest',cursor:string|null=null,total=0,limited=false,loading=true,busy=false,error='',notice='',owned=false;
   let matchItem:VerifiedDeviceMedia|null=null,matches:DeviceCopyCandidate[]=[],compareProgress=0;
-  let detailItem:VerifiedDeviceMedia|null=null;
+  let detailItem:VerifiedDeviceMedia|null=null,viewing:VerifiedDeviceMedia|null=null;
   let selecting=false,mediaScroll:HTMLDivElement,selectionActions:HTMLDivElement;
   let dialog:'upload'|'trash'|'matches'|'details'|null=null,actionItems:VerifiedDeviceMedia[]=[],uploadAndTrash=false,trashItems:VerifiedDeviceMedia[]=[];
   let destinations:DestinationLocation[]=[],destinationFolders:DestinationFolder[]=[],choice='',choicePath='',preserveFolders=true,createAlbums=false,makeFolder=false,folderName='';
@@ -46,6 +48,10 @@
   async function ownsDevice(page:Parameters<typeof checkOwnsDevice>[0]){assertActive();const result=await checkOwnsDevice(page,work.signal);assertActive();return result;}
   async function verifyDeviceMedia(media:Parameters<typeof checkDeviceMedia>[0],account:boolean){assertActive();const result=await checkDeviceMedia(media,account,work.signal);assertActive();return result;}
   $: visible=items.filter(item=>filter==='all'||(filter==='backed-up'?item.backupState==='backed-up':item.backupState!=='backed-up'));
+  $: viewerItems=visible.filter(item=>item.kind==='image'&&capabilities?.devicePhotoOriginal||item.kind==='video'&&capabilities?.deviceVideoPlayback);
+  $: viewerIndex=viewing?viewerItems.findIndex(item=>sameRevision(item,viewing!)):-1;
+  $: viewerCopy=owned&&viewing?.backupState==='backed-up'?(viewing.verifiedBackup?.entryId||viewing.cachedStatus?.entryId):null;
+  $: viewerEntry=viewing?{...phoneEntry(viewing),...(viewerCopy?{id:viewerCopy,created:undefined}:{})}:null;
   $: availableFolders=filter==='not-backed-up'?foldersWithRemainingFiles(folders,items,owned):folders;
   $: if(filter==='not-backed-up'&&folder&&foldersReady&&!loading&&!verification&&!availableFolders.some(item=>item.id===folder))changeFolder('');
   $: selection=items.filter(item=>selected.has(item.id));
@@ -182,7 +188,18 @@
   // Drag across tiles to select them, as in Photos.
   const dragSelect=mediaDragSelect({order:()=>visible.map(item=>item.id),selected:()=>selected,apply:next=>selected=next,limit:100,onLimit:()=>notice='You can select up to 100 files.'});
   async function selectLoaded(){selected=new Set(visible.slice(0,100).map(item=>item.id));await tick();selectionActions?.scrollIntoView({block:'nearest',behavior:'instant'});}
-  async function preview(item:VerifiedDeviceMedia){try{await NativeSync.openDeviceMedia({items:[selectionOf(item)]});}catch(reason){error=nativeCaughtMessage(reason);}}
+  async function preview(item:VerifiedDeviceMedia){
+    if(status?.enrolled&&viewerItems.includes(item)){viewing=item;return;}
+    try{await NativeSync.openDeviceMedia({items:[selectionOf(item)]});}catch(reason){error=nativeCaughtMessage(reason);}
+  }
+  async function nextItem(){
+    const current=viewing;if(!current||viewerIndex<0)return;
+    while(!viewerItems[viewerIndex+1]&&cursor&&viewing===current){
+      const before=cursor;await refresh(true);await tick();if(before===cursor)break;
+    }
+    if(viewing===current&&viewerIndex>=0&&viewerItems[viewerIndex+1])viewing=viewerItems[viewerIndex+1];
+  }
+  function viewerAction(action:(items:VerifiedDeviceMedia[])=>Promise<void>){const item=viewing;viewing=null;if(item)void action([item]);}
   function fromTree():SyncDestination|null{if(choice.startsWith('root:'))return {connectorId:choice.slice(5)==='managed'?null:choice.slice(5),parentId:null};const item=destinationFolders.find(item=>item.id===choice);return item?{connectorId:item.connector_id,parentId:item.id}:null;}
   async function openUpload(chosen:VerifiedDeviceMedia[],cleanup=false){
     if(!chosen.length||busy)return;error='';notice='';busy=true;
@@ -346,6 +363,13 @@
     </div>
   {/if}
 </section>
+{#if viewing&&viewerEntry}<MediaViewer entry={viewerEntry} deviceItem={viewing} loadPhonePreview={thumbnails.load} phoneNavigation
+  basePath={viewerCopy?'/entries/'+encodeURIComponent(viewerCopy):''} allowDownload={!!viewerCopy} context={[labels[viewing.backupState],viewing.folderPath].filter(Boolean).join(' · ')}
+  onBackUpPhone={!viewerCopy&&!busy?()=>viewerAction(openUpload):undefined}
+  onDeletePhone={!viewerCopy&&capabilities?.deviceTrash&&!busy?()=>viewerAction(prepareTrash):undefined}
+  onRemoveFromPhone={viewerCopy&&capabilities?.deviceTrash&&!busy?()=>viewerAction(prepareTrash):undefined}
+  onPrevious={viewerIndex>0?()=>{viewing=viewerItems[viewerIndex-1];}:undefined}
+  onNext={viewerIndex>=0&&(viewerIndex<viewerItems.length-1||!!cursor)?nextItem:undefined} onClose={()=>viewing=null}/>{/if}
 <AppDialog open={dialog!==null} label={dialog==='upload'?'Upload device files':dialog==='matches'?'Find an existing backup':dialog==='details'?'File details':'Move to device trash'} dismissable={!busy} onOpenChange={open=>{if(!open&&!busy)dialog=null;}} className="device-action-dialog">
   {#if dialog==='upload'}<h2>{uploadAndTrash?'Upload and move to device trash':'Upload device files'}</h2><p>{actionItems.length} selected files. Confirmed backups will be reused. Before uploading, files with the same size in the chosen folder are compared to recover backups from before a reinstall or reconnect.</p><DestinationTree bind:value={choice} bind:path={choicePath} locations={destinations} folders={destinationFolders}/><fieldset><legend>Folder organization</legend><label><input type="radio" name="device-organization" bind:group={preserveFolders} value={true}/>Keep phone folders</label><label><input type="radio" name="device-organization" bind:group={preserveFolders} value={false}/>Combine files</label></fieldset><label class="device-option"><input type="checkbox" bind:checked={createAlbums}/>Create matching albums</label><label class="device-option"><input type="checkbox" bind:checked={makeFolder}/>Create a folder for this phone</label>{#if makeFolder}<label>Phone folder<input bind:value={folderName} maxlength="100"/></label>{#if nameError}<p class="error">{nameError}</p>{/if}{/if}{#if uploadAndTrash}<p>Files move to device trash only after their backups are confirmed and you approve Android’s confirmation. Failed files stay on this device.</p>{/if}<div class="modal-actions"><button class="secondary" disabled={busy} onclick={()=>dialog=null}>Cancel</button><button class="primary" disabled={busy||!fromTree()||!!nameError} onclick={upload} aria-label={busy?'Checking backups…':uploadAndTrash?'Upload and move to trash':'Upload selected files'} aria-describedby={choicePath&&!busy?'device-upload-path':undefined}><span class="upload-here"><span>{busy?'Checking backups…':uploadAndTrash?'Upload and move to trash':'Upload selected files'}</span>{#if choicePath&&!busy}<small id="device-upload-path">to {choicePath}</small>{/if}</span></button></div>
   {:else if dialog==='matches'}<h2>Find an existing backup</h2><p>{matchItem?.name}</p><p>Files with the same size are possible copies, including renamed automatic backups. Names and dates help rank them. Verify contents before treating a match as backed up.</p><p>Verification checks the file contents using your current connection and compares every byte on this device.</p>{#if matches.length}{#each matches as candidate}<div class="copy-candidate"><span><strong>{candidate.name}</strong><small>{bytes(candidate.size)} · {new Date(candidate.capture_time??candidate.created).toLocaleDateString()}{candidate.dateMatch?' · Date matches':''}</small></span><button class="secondary" disabled={busy} onclick={()=>verifyCopy(candidate)}>Verify contents</button></div>{/each}{:else}<p>No possible copies found with the same size. You can upload this file to create a confirmed backup.</p>{/if}{#if busy}<p role="status">Comparing {bytes(compareProgress)} of {bytes(matchItem?.size||0)}…</p>{/if}<div class="modal-actions"><button class="secondary" disabled={busy} onclick={()=>dialog=null}>Close</button></div>

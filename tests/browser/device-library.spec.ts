@@ -15,7 +15,7 @@ const test=base.extend<{app:string}>({app:async({},use)=>{
   }finally{if(child&&child.exitCode===null&&child.signalCode===null)await new Promise<void>(resolve=>{child!.once('exit',()=>resolve());child!.kill('SIGTERM');});rmSync(data,{recursive:true,force:true});}
 }});
 test.use({serviceWorkers:'block'});
-async function setup(page:Page,app:string,options:{sdk?:number;wrongAccount?:boolean;limited?:boolean;library?:boolean;headDelay?:number;instant?:boolean;thumbnails?:boolean;paginated?:boolean;longLists?:boolean;copyMismatch?:boolean;unavailableCopy?:boolean;differentItems?:string[];editAfterCopy?:boolean;fingerprints?:boolean;statusCache?:boolean;mediaFilters?:boolean;legacySort?:boolean;backupDestination?:{connectorId:string|null;parentId:string|null}}={}){
+async function setup(page:Page,app:string,options:{sdk?:number;devicePhotoOriginal?:boolean;deviceVideoPlayback?:boolean;wrongAccount?:boolean;limited?:boolean;library?:boolean;headDelay?:number;instant?:boolean;thumbnails?:boolean;paginated?:boolean;longLists?:boolean;copyMismatch?:boolean;unavailableCopy?:boolean;differentItems?:string[];editAfterCopy?:boolean;fingerprints?:boolean;statusCache?:boolean;mediaFilters?:boolean;legacySort?:boolean;backupDestination?:{connectorId:string|null;parentId:string|null}}={}){
   await page.addInitScript(({settings,counts,origin,options,thumbnails})=>{
     const w=window as any;w.androidBridge={};
     if(options.instant)localStorage.setItem('openbacky.instant-backup.fixture-session',JSON.stringify({destination:{connectorId:null,parentId:null},mediaTypes:['image','video'],sourceFolders:null,preserveFolders:true,createAlbums:false}));
@@ -36,10 +36,10 @@ async function setup(page:Page,app:string,options:{sdk?:number;wrongAccount?:boo
       const hint=saved[item.id];
       if(options.statusCache&&hint&&hint.accountId===accountId&&hint.origin===origin&&hint.sessionId===w.deviceFixture.status.deviceSessionId&&hint.revision===item.revision&&hint.stamp===JSON.stringify(item.backups))return hint;
     };
-    const methods=['getCapabilities','getStatus','getSettings','listMediaFolders','listDeviceMedia','cacheDeviceMediaStatus','deviceThumbnail','openDeviceMedia','uploadDeviceMedia','trashDeviceMedia','verifyDeviceCopy','signOut','listJobs','getPermissionState'];
+    const methods=['getCapabilities','getStatus','getSettings','listMediaFolders','listDeviceMedia','cacheDeviceMediaStatus','deviceThumbnail','prepareDevicePhoto','prepareDeviceVideo','releaseDeviceVideo','openDeviceMedia','uploadDeviceMedia','trashDeviceMedia','verifyDeviceCopy','signOut','listJobs','getPermissionState'];
     w.Capacitor={PluginHeaders:[{name:'NativeSync',methods:methods.map(name=>({name,rtype:'promise'}))},{name:'App',methods:[{name:'getLaunchUrl',rtype:'promise'},{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}]},{name:'SystemBars',methods:[{name:'setStyle',rtype:'promise'}]}],nativeCallback:(plugin:string,method:string,args:any,callback:()=>void)=>{if(plugin==='App'&&method==='addListener'&&args.eventName==='backButton')w.deviceFixture.pressBack=callback;return Promise.resolve('fixture-listener');},nativePromise:async(plugin:string,method:string,args:any)=>{
       const fixture=w.deviceFixture;fixture.calls.push({plugin,method,args});if(plugin!=='NativeSync')return {};
-      if(method==='getCapabilities')return {nativeSync:true,pluginVersion:1,platform:'android',androidSdk:options.sdk??36,pickedUpload:true,folderBackup:true,instantFolderBackup:true,documentBackup:true,deviceLibrary:options.library!==false,...(options.legacySort?{}:{deviceMediaSort:true}),deviceStatusCache:!!options.statusCache,deviceTrash:(options.sdk??36)>=30,nativePush:{available:false},downloadTracking:true};
+      if(method==='getCapabilities')return {nativeSync:true,pluginVersion:1,platform:'android',androidSdk:options.sdk??36,pickedUpload:true,folderBackup:true,instantFolderBackup:true,documentBackup:true,deviceLibrary:options.library!==false,devicePhotoOriginal:!!options.devicePhotoOriginal,deviceVideoPlayback:!!options.deviceVideoPlayback,...(options.legacySort?{}:{deviceMediaSort:true}),deviceStatusCache:!!options.statusCache,deviceTrash:(options.sdk??36)>=30,nativePush:{available:false},downloadTracking:true};
       if(method==='getStatus')return JSON.parse(JSON.stringify(fixture.status));
       if(method==='getSettings')return fixture.status.settings;
       if(method==='listMediaFolders'&&options.mediaFilters){
@@ -78,6 +78,7 @@ async function setup(page:Page,app:string,options:{sdk?:number;wrongAccount?:boo
         const offset=(options.paginated||options.longLists)&&!args?.ids?Number(args?.cursor||0):0,limit=options.longLists&&!args?.ids?50:options.paginated&&!args?.ids?2:items.length;
         return JSON.parse(JSON.stringify({items:items.slice(offset,offset+limit),total:items.length,nextCursor:offset+limit<items.length?String(offset+limit):null,limitedAccess:!!options.limited,origin,deviceSessionId:fixture.status.deviceSessionId}));
       }
+      if(method==='prepareDevicePhoto'||method==='prepareDeviceVideo')return {ticket:crypto.randomUUID()};
       if(method==='deviceThumbnail')return {data:thumbnails[args.items[0].id.endsWith(':1')?0:1]||null};
       if(method==='verifyDeviceCopy'){if(fixture.copyMismatch||options.differentItems?.includes(args.items[0].id))return {verified:false};fixture.items.find((item:any)=>item.id===args.items[0].id).backups=[{jobId:'verified-copy',state:'COMPLETE',entryId:args.entryId,destination:args.destination}];if(options.editAfterCopy)fixture.items.find((item:any)=>item.id===args.items[0].id).revision+='-edited';return {verified:true};}
       if(method==='uploadDeviceMedia'){if(!args.deviceSessionId||args.deviceSessionId!==fixture.status.deviceSessionId)throw Error('Device connection changed. Refresh before uploading.');for(const chosen of args.items){const item=fixture.items.find((item:any)=>item.id===chosen.id);item.backups=[{jobId:'upload-'+item.id,state:'QUEUED',entryId:null,destination:args.destination}];}return {jobs:args.items.map((item:any)=>({id:'upload-'+item.id,state:'QUEUED'})),skipped:0};}
@@ -181,6 +182,46 @@ test('browses actual device items, backup badges, preview and filters on mobile'
   await page.getByRole('radio',{name:'Uploaded',exact:true}).click();await expect(page.getByRole('button',{name:'Preview New photo.jpg'})).toHaveCount(0);
   await page.getByRole('button',{name:'Preview Camera photo.jpg'}).click();expect((await page.evaluate(()=>(window as any).deviceFixture.calls)).some((call:any)=>call.method==='openDeviceMedia')).toBe(true);
   await page.getByRole('radio',{name:'All',exact:true}).click();await page.getByLabel('Search device files').fill('New');await page.getByLabel('Search device files').press('Enter');await expect(page.getByRole('button',{name:'Preview New photo.jpg'})).toBeVisible();await expect(page.getByRole('button',{name:'Preview Camera photo.jpg'})).toHaveCount(0);
+});
+
+test('On this phone opens the shared photo viewer and pages through its active status filter',async({page,app})=>{
+  await page.setViewportSize({width:390,height:844});
+  const sample=readFileSync('marketing-site/assets/family-beach.jpg');
+  await page.route('https://device-photos.openbacky.invalid/*',route=>route.fulfill({contentType:'image/jpeg',body:sample}));
+  await setup(page,app,{devicePhotoOriginal:true,paginated:true,thumbnails:true});
+  await page.getByRole('radio',{name:'Not uploaded',exact:true}).click();
+  await page.getByRole('button',{name:'Preview New photo.jpg'}).click();
+  const viewer=page.locator('.media-viewer');
+  await expect(viewer.getByRole('group',{name:'Original photo'})).toBeVisible();
+  await expect(viewer.getByRole('button',{name:'Original',exact:true})).toHaveCount(0);
+  await viewer.getByRole('button',{name:'Next item'}).click();await expect(viewer.locator('#media-title')).toHaveText('Edited photo.jpg');
+  await expect(viewer.getByRole('button',{name:'Next item'})).toHaveCount(0);
+  await viewer.getByRole('button',{name:'Previous item'}).click();await expect(viewer.locator('#media-title')).toHaveText('New photo.jpg');
+  await expect(viewer.getByRole('button',{name:'Previous item'})).toHaveCount(0);
+  expect(await page.evaluate(()=>(window as any).deviceFixture.calls.some((call:any)=>call.method==='openDeviceMedia'))).toBe(false);
+  await viewer.getByRole('button',{name:'Close preview'}).click();await expect(page.getByRole('region',{name:'On this phone files'})).toBeVisible();
+});
+
+for(const supported of [true,false])test('On this phone opens videos '+(supported?'inside the mixed-media viewer':'with the older native player'),async({page,app},info)=>{
+  test.skip(info.project.name!=='chromium');
+  await page.setViewportSize({width:1280,height:800});
+  const clip=readFileSync('android/app/src/androidTest/assets/phone-playback.webm');
+  await page.route('https://device-videos.openbacky.invalid/*',route=>route.fulfill({contentType:'video/webm',body:clip}));
+  await setup(page,app,{mediaFilters:true,devicePhotoOriginal:true,deviceVideoPlayback:supported});
+  await page.getByRole('button',{name:'Preview Large clip.mp4'}).click();
+  const viewer=page.locator('.media-viewer');
+  if(!supported){
+    await expect.poll(()=>page.evaluate(()=>(window as any).deviceFixture.calls.some((c:any)=>c.method==='openDeviceMedia'))).toBe(true);
+    await expect(viewer).toHaveCount(0);return;
+  }
+  await expect.poll(()=>viewer.locator('video').evaluate((v:HTMLVideoElement)=>v.duration)).toBe(6);
+  await viewer.getByRole('button',{name:'Next item'}).click();
+  await expect(viewer.locator('#media-title')).toHaveText('Unchecked photo.jpg');
+  await viewer.getByRole('button',{name:'Previous item'}).click();
+  await expect.poll(()=>viewer.locator('video').evaluate((v:HTMLVideoElement)=>v.duration)).toBe(6);
+  const calls=await page.evaluate(()=>(window as any).deviceFixture.calls);
+  expect(calls.filter((c:any)=>c.method==='releaseDeviceVideo')).toHaveLength(1);
+  expect(calls.some((c:any)=>c.method==='openDeviceMedia')).toBe(false);
 });
 
 test('file size sorts across pages and combines with the phone folder and status filters',async({page,app},testInfo)=>{

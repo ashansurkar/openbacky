@@ -51,17 +51,123 @@ test('superadmin sees other people’s album uploads within each account’s sto
   const summary={users:1,managedOnly:0,ownOnly:0,both:1,none:0,managedBytes:4096,ownBytes:2048,files:5,albumContributionBytes:3072};
   await page.route('**/api/admin/storage',route=>route.fulfill({json:{summary,users:[{id:'example',email:'alex@example.test',displayName:'Alex',...summary}]}}));
   await page.goto(app.url+'/config');await page.getByRole('button',{name:'Storage',exact:true}).click();
-  await expect(page.getByRole('columnheader',{name:'Album uploads by others'})).toBeVisible();
-  const account=page.getByRole('row').filter({has:page.getByRole('rowheader',{name:/Alex/})});
-  await expect(account.getByRole('cell').nth(2)).toHaveText('3 KB');
-  await expect(page.getByText('6 KB',{exact:true})).toBeVisible();
+  const account=page.getByRole('list',{name:'Storage by account'}).getByRole('listitem').filter({hasText:'Alex'});
+  await expect(account).toContainText('4 KB openBacky · 2 KB BYO, including 3 KB uploaded to albums by others');
+  await expect(account).toContainText('alex@example.test');
+  await expect(page.getByText('6 KB stored in 5 files',{exact:true})).toBeVisible();
   await expect(page.getByText('Includes 3 KB uploaded to albums by other people.')).toBeVisible();
   await expect(page.getByText('Connector breakdown unavailable.')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-  if(info.project.name.includes('mobile'))await account.getByRole('cell').nth(2).scrollIntoViewIfNeeded();
+  // A phone keeps the account's name on one readable line instead of a column a few letters wide.
+  const name=account.getByText('Alex',{exact:true});
+  expect((await name.boundingBox())!.width).toBeGreaterThan(30);
+  if(info.project.name.includes('mobile'))await account.scrollIntoViewIfNeeded();
   await page.screenshot({animations:'disabled',path:'factory/evidence/album-storage-copy-1202a/after/storage-'+info.project.name+'.png'});
 });
 
+test('admin analytics shows change, the funnel and database signups, and keeps only the latest range',async({page,app},info)=>{
+  const period=(scale:number)=>({sites:[{host:'openbacky.com',visitors:412*scale,pageviews:1083*scale},{host:'app.openbacky.com',visitors:96*scale,pageviews:1540*scale}],clicks:48*scale,signups:9*scale,activated:5*scale,retained:18*scale,eligible:31*scale,failed:14*scale,affected:3,retried:22*scale,
+    pricing:120*scale,android:31*scale,selfHost:18*scale,storageConnected:3*scale,albums:12*scale,shares:7*scale,onboarded:8*scale,active:27*scale,errors:6*scale,errorAccounts:2});
+  const report=(days:7|28)=>{const f=days/7;return {connected:true,days,generated:Date.now(),current:period(f),previous:{...period(f),sites:[{host:'openbacky.com',visitors:355*f,pageviews:902*f},{host:'app.openbacky.com',visitors:88*f,pageviews:1302*f}],failed:31*f,signups:7*f,activated:4*f,retried:null},
+    sources:[{name:'google.com',current:410*f,previous:301*f},{name:'play.google.com',current:96*f,previous:0},{name:'producthunt.com',current:0,previous:120*f}],
+    database:{current:{signups:11*f,activated:7*f,members:2},previous:{signups:8*f,activated:5*f,members:1},weeks:[3,5,4,6,2,7,5,8,6,7,7,9]}};};
+  const requested:string[]=[];let slowSeven=false,failTwentyEight=false;
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',user:{id:'admin',email:'admin@example.test',role:'ADMIN',onboardingComplete:true,isSuperadmin:true}}}));
+  await page.route('**/api/admin/config',route=>route.fulfill({json:{entries:[]}}));
+  await page.route(url=>url.pathname==='/api/admin/analytics',async route=>{
+    const days=new URL(route.request().url()).searchParams.get('days')==='28'?28:7;requested.push(String(days));
+    if(days===7&&slowSeven)await new Promise(resolve=>setTimeout(resolve,800));
+    if(days===28&&failTwentyEight){failTwentyEight=false;return route.fulfill({status:500,json:{error:'Sample failure.'}});}
+    await route.fulfill({json:report(days)});
+  });
+  await page.goto(app.url+'/config');await page.getByRole('button',{name:'Analytics',exact:true}).click();
+  const funnel=page.getByRole('region',{name:'From visit to first backup'});
+  await expect(funnel).toContainText('Website visitors');await expect(funnel).toContainText('412');
+  // Anonymous clicks and opted-in signups are different groups, so no conversion is shown between them.
+  await expect(funnel.getByRole('listitem').filter({has:page.getByText('Signups',{exact:true})})).not.toContainText('of the previous step');
+  // Small counts change by an amount, larger ones by a percentage, and fewer failures read as good.
+  await expect(funnel.getByRole('listitem').filter({has:page.getByText('Signups',{exact:true})})).toContainText('+2');
+  await expect(funnel.getByRole('listitem').filter({hasText:'Website visitors'})).toContainText('+16%');
+  await expect(funnel.getByRole('listitem').filter({hasText:'Clicked through to the app'})).toContainText('12%of the previous step');
+  const reliability=page.getByRole('region',{name:'Backup reliability'});
+  await expect(reliability.getByRole('listitem').filter({hasText:'Files that failed'}).locator('.delta')).toHaveClass(/good/);
+  await expect(reliability.getByRole('listitem').filter({hasText:'Files that failed'})).toContainText('−55%');
+  const database=page.getByRole('region',{name:'Signups from the database'});
+  await expect(database).toContainText('New households');await expect(database).toContainText('+3');
+  // First backups for the newest households can still arrive, so that change takes no good/bad tone.
+  await expect(database.getByRole('listitem').filter({hasText:'First backup within 7 days'}).locator('.delta')).toHaveClass(/flat/);
+  await expect(database.getByRole('list',{name:'New households per week, oldest first'}).getByRole('listitem')).toHaveCount(12);
+  const sources=page.getByRole('table',{name:'Traffic sources'});
+  await expect(sources.getByRole('row').filter({hasText:'play.google.com'})).toContainText('New');
+  await expect(sources.getByRole('row').filter({hasText:'producthunt.com'})).toContainText('120');
+  await expect(page.getByRole('region',{name:'Sites'})).toContainText('Pricing views · Android clicks · self-host clicks');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({animations:'disabled',fullPage:true,path:info.outputPath('analytics.png')});
+  // A failed switch keeps the range the numbers on screen belong to.
+  failTwentyEight=true;await page.getByRole('button',{name:'28 days',exact:true}).click();
+  await expect(page.getByRole('alert').filter({hasText:'Sample failure.'})).toBeVisible();
+  await expect(page.getByText('Last 7 days vs the 7 days before')).toBeVisible();
+  await expect(page.getByRole('button',{name:'7 days',exact:true})).toHaveAttribute('aria-pressed','true');
+  // The period can't change while a report is loading, so only one report is ever in flight.
+  slowSeven=true;await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(page.getByRole('button',{name:'28 days',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'28 days',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'28 days',exact:true}).click();
+  await expect(page.getByText('Last 28 days vs the 28 days before')).toBeVisible();
+  await expect(funnel).toContainText('1,648');await expect(page.getByRole('button',{name:'28 days',exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(requested).toEqual(['7','28','7','28']);
+});
+test('admin storage shows plans, household limits, Trash, a CSV export and the daily growth trend',async({page,app},info)=>{
+  const GB=1024**3,DAY=86_400_000,start=Date.UTC(2026,10,1);
+  let trend=Array.from({length:20},(_,i)=>({day:new Date(start+i*DAY).toISOString().slice(0,10),managedBytes:Math.round((10+i/2)*GB),ownBytes:5*GB,files:100+i,users:3}));
+  const users=[
+    {id:'mira',email:'mira@example.test',displayName:'=Mira',disabled:false,managedBytes:12*GB,ownBytes:0,albumContributionBytes:0,files:40,managedFiles:40,ownFiles:0,trashBytes:2*GB,lastUpload:Date.now()-3*DAY,household:{plan:'free',managedBytes:12*GB,limitBytes:10*GB,recovering:false}},
+    {id:'sam',email:'sam@example.test',displayName:'Sam',disabled:false,managedBytes:9.5*GB,ownBytes:5*GB,albumContributionBytes:0,files:60,managedFiles:30,ownFiles:30,trashBytes:0,lastUpload:Date.now(),household:{plan:'plus',managedBytes:95*GB,limitBytes:100*GB,recovering:false}},
+    {id:'old',email:'old@example.test',displayName:null,disabled:true,managedBytes:0,ownBytes:0,albumContributionBytes:0,files:0,managedFiles:0,ownFiles:0,trashBytes:0,lastUpload:null,household:{plan:'byo',managedBytes:0,limitBytes:10*GB,recovering:true}},
+  ];
+  const summary={users:3,managedOnly:1,ownOnly:0,both:1,none:1,managedBytes:21.5*GB,ownBytes:5*GB,albumContributionBytes:0,files:100,disabled:1,trashBytes:2*GB,media:{photoBytes:20*GB,videoBytes:5*GB,otherBytes:1.5*GB}};
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',user:{id:'admin',email:'admin@example.test',role:'ADMIN',onboardingComplete:true,isSuperadmin:true}}}));
+  await page.route('**/api/admin/config',route=>route.fulfill({json:{entries:[]}}));
+  await page.route('**/api/admin/storage',route=>route.fulfill({json:{summary,users,byoByProvider:[],trend,generated:Date.now(),
+    households:{resolved:3,total:3,plans:[{plan:'byo',households:1},{plan:'free',households:1},{plan:'plus',households:1}],nearLimit:2,recovering:1}}}));
+  await page.goto(app.url+'/config');await page.getByRole('button',{name:'Storage',exact:true}).click();
+  const locations=page.getByLabel('Storage by location',{exact:true});
+  await expect(locations).toContainText('My storage 1 · Free 1 · Plus 1');
+  await expect(locations).toContainText('2 households at 90% of the managed limit or more · 1 household in storage recovery');
+  await expect(locations).toContainText('In Trash2 GB');
+  await expect(page.getByText('By type: photos 20 GB · videos 5 GB · other files 1.5 GB')).toBeVisible();
+  const accounts=page.getByRole('list',{name:'Storage by account'}).getByRole('listitem');
+  const row=(text:string)=>accounts.filter({hasText:text});
+  await expect(accounts.first()).toContainText('Sam');
+  await expect(row('=Mira')).toContainText('Household 12 GB of 10 GB managed · over limit');
+  await expect(row('=Mira')).toContainText('2 GB in Trash');await expect(row('=Mira')).toContainText('Last upload 3 days ago');
+  await expect(row('Sam')).toContainText('Plus');await expect(row('Sam')).toContainText('Household 95 GB of 100 GB managed');
+  await expect(row('old@example.test')).toContainText('Disabled');await expect(row('old@example.test')).toContainText('in recovery');
+  await page.getByRole('button',{name:'Disabled 1',exact:true}).click();await expect(accounts).toHaveCount(1);
+  await page.getByRole('button',{name:'All 3',exact:true}).click();
+  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Export CSV'}).click()]);
+  expect(download.suggestedFilename()).toMatch(/^openbacky-storage-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv=readFileSync(await download.path(),'utf8').split('\r\n');
+  expect(csv[0]).toBe(['Name','Email','Disabled','Total bytes','openBacky bytes','BYO bytes','Album uploads by others bytes','Files','Trash bytes','Last upload (UTC)','Plan','Household managed bytes','Household limit bytes'].map(cell=>'"'+cell+'"').join(','));
+  expect(csv[2].startsWith('"\'=Mira","mira@example.test",no,'+12*GB+',')).toBe(true);
+  const chart=page.getByRole('slider',{name:/openBacky managed storage, last 20 days/});
+  const day=(y:number,m:number,d:number)=>page.evaluate(stamp=>new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(stamp),Date.UTC(y,m,d));
+  await expect(chart).toHaveAttribute('aria-valuetext',`${await day(2026,10,20)}: 19.5 GB`);
+  await chart.focus();await page.keyboard.press('Home');
+  await expect(chart).toHaveAttribute('aria-valuetext',`${await day(2026,10,1)}: 10 GB`);
+  await expect(page.getByText(`At this pace, openBacky storage reaches about 64.5 GB by ${await day(2027,1,18)}: about`)).toContainText(/\$[\d.]+ USD\/month at B2 rates\.$/);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await chart.scrollIntoViewIfNeeded();await page.keyboard.press('ArrowRight');
+  await page.screenshot({animations:'disabled',path:info.outputPath('storage-details.png')});
+  trend=trend.slice(0,3);await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(page.getByText(`Recording daily totals since ${await day(2026,10,1)}: 3 of 7 days so far. The growth line appears after 7 days.`)).toBeVisible();
+  await expect(page.getByRole('slider')).toHaveCount(0);
+  // Past the report's account limit, chips count only the accounts the list can show.
+  summary.users=10;summary.none=8;await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(page.getByText('Showing the 3 accounts using the most storage, of 10. Search, filter counts and sorting cover these accounts only.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'No files yet 1',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'All 3',exact:true})).toBeVisible();
+});
 test('admin estimates the cost of managed files independently of BYO storage',async({page,app},info)=>{
   const GiB=1024**3,albumBytes=Math.round(1.5*GiB);
   let managedBytes=Math.round(2.2*GiB),byoBytes=Math.round(29.9*GiB);
@@ -96,8 +202,20 @@ test('admin estimates the cost of managed files independently of BYO storage',as
   await expect(b2).toContainText('29.9 GB · 100%');
   await expect(b2).toContainText('2,010 files · 1 account with files · 2 connections');
   expect(await plottedShares()).toEqual([1]);
-  await expect(page.getByRole('columnheader',{name:'BYO storage',exact:true})).toBeVisible();
-  await expect(page.getByRole('listitem').filter({hasText:/BYO only$/})).toHaveText(/0\s*BYO only/);
+  const accounts=page.getByRole('list',{name:'Storage by account'}).getByRole('listitem');
+  await expect(accounts).toHaveCount(2);
+  await expect(accounts.first()).toContainText('Sam');await expect(accounts.first()).toContainText('29.9 GB BYO, including 1.5 GB uploaded to albums by others');
+  await page.getByRole('searchbox',{name:'Search accounts'}).fill('alex@');
+  await expect(accounts).toHaveCount(1);await expect(accounts).toContainText('Alex');
+  await page.getByRole('searchbox',{name:'Search accounts'}).fill('');
+  await page.getByRole('button',{name:'BYO only 0',exact:true}).click();
+  await expect(page.getByText('No accounts match.')).toBeVisible();
+  await page.getByRole('button',{name:'Clear search and filters'}).click();
+  await page.getByRole('button',{name:'openBacky and BYO 1',exact:true}).click();
+  await expect(accounts).toHaveCount(1);await expect(accounts).toContainText('Sam');
+  await page.getByRole('button',{name:'All 2',exact:true}).click();
+  await page.getByLabel('Sort accounts').selectOption('name');
+  await expect(accounts.first()).toContainText('Alex');
   await connectors.evaluate(region=>region.scrollIntoView({block:'center',behavior:'instant'}));
   await connectors.screenshot({animations:'disabled',path:info.outputPath('byo-connectors.png')});
   await page.getByText('B2 pricing and the 10 GB free allowance',{exact:true}).click();
@@ -138,6 +256,36 @@ test('admin estimates the cost of managed files independently of BYO storage',as
   await expect(byo).toContainText('0 B');
 });
 
+test('superadmin finds a household, confirms its total, changes a gift and removes it',async({page,app},info)=>{
+  const GB=1024**3,friend={email:'riley@example.test',accountId:'riley',householdId:'riley-home',householdName:'Riley’s household',baseBytes:10*GB};
+  let gift=0;
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',setupRequired:false,user:{id:'admin',email:'admin@example.test',displayName:'Admin',role:'ADMIN',isSuperadmin:true,onboardingComplete:true}}}));
+  await page.route('**/api/admin/config',route=>route.fulfill({json:{entries:[]}}));
+  await page.route('**/api/admin/storage-gift**',route=>{
+    const body=route.request().postDataJSON();
+    if(body.email!==friend.email)return route.fulfill({status:404,json:{error:'No active account has that email address.'}});
+    if(route.request().method()==='PUT'){
+      expect(body).toMatchObject({accountId:friend.accountId,householdId:friend.householdId,previousGiftBytes:gift});
+      gift=body.giftGB*GB;
+    }
+    return route.fulfill({json:{...friend,giftBytes:gift,limitBytes:friend.baseBytes+gift}});
+  });
+  await page.goto(app.url+'/config');
+  const panel=page.getByRole('region',{name:'Storage gifts'}),email=panel.getByLabel('Account email'),amount=panel.getByLabel('Total gift (GB)');
+  await email.fill('unknown@example.test');await email.press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('No active account');
+  await email.fill(friend.email);await email.press('Enter');
+  await expect(amount).toHaveValue('0');await amount.fill('25');
+  await expect(panel).toContainText('The new allowance will be 35 GB');
+  await panel.getByRole('button',{name:'Save gift'}).click();
+  await expect(panel).toContainText('Saved. The household now has 35 GB');
+  await page.screenshot({path:info.outputPath('gift-saved.png')});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await email.fill('another@example.test');await expect(amount).toHaveCount(0);
+  await page.reload();await email.fill(friend.email);await email.press('Enter');await expect(amount).toHaveValue('25');
+  await amount.fill('0');await amount.press('Enter');await expect(panel).toContainText('Saved. The household now has 10 GB');
+});
+
 test('superadmin configuration page manages flags and variables and hides from other accounts',async({page,app},testInfo)=>{
   let superadmin=true,entries:{name:string;kind:'flag'|'variable';value:boolean|string;description:string;updated_at:number}[]=[];
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',setupRequired:false,user:{id:'admin',email:'admin@example.test',displayName:'Admin',username:null,avatarVersion:0,role:'ADMIN',mustChangePassword:false,onboardingComplete:true,isSuperadmin:superadmin}}}));
@@ -149,16 +297,17 @@ test('superadmin configuration page manages flags and variables and hides from o
     const entry={name:body.name,kind:body.kind,value:body.value,description:body.description,updated_at:Date.now()};
     entries=[...entries.filter(item=>item.name!==entry.name),entry];return route.fulfill({json:{entry}});
   });
-  const period={sites:[{host:'openbacky.com',visitors:3,pageviews:8},{host:'app.openbacky.com',visitors:1,pageviews:7}],sources:[{name:'newsletter',visits:8}],clicks:2,signups:2,activated:1,eligible:2,retained:1,failed:2,affected:1,retried:null};
-  await page.route('**/api/admin/analytics',route=>route.fulfill({json:{connected:true,current:period,previous:{...period,activated:0}}}));
+  const period={sites:[{host:'openbacky.com',visitors:3,pageviews:8},{host:'app.openbacky.com',visitors:1,pageviews:7}],clicks:2,signups:2,activated:1,eligible:2,retained:1,failed:2,affected:1,retried:null};
+  const database={current:{signups:2,activated:1,members:0},previous:{signups:1,activated:0,members:0},weeks:[0,0,0,0,0,0,0,0,0,0,1,2]};
+  await page.route(url=>url.pathname==='/api/admin/analytics',route=>route.fulfill({json:{connected:true,days:7,generated:Date.now(),current:period,previous:{...period,activated:0},sources:[{name:'newsletter',current:8,previous:0}],database}}));
   await page.goto(app.url+'/config');
   await expect(page.getByRole('heading',{name:'Admin',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Analytics',exact:true}).click();
-  await expect(page.locator('.activation')).toContainText('1 of 2 (50%)');
-  await expect(page.getByRole('row').filter({hasText:'Browser uploads completed after retry'})).toContainText('—');
+  await expect(page.getByRole('region',{name:'From visit to first backup'})).toContainText('50% of signups · prior 0%');
+  await expect(page.getByRole('listitem').filter({hasText:'Uploads saved by a retry'})).toContainText('Prior not recorded');
   await page.screenshot({path:testInfo.outputPath('admin-traffic.png')});
   await page.setViewportSize({width:390,height:844});
-  await expect(page.locator('section[aria-labelledby="traffic-heading"]')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Analytics'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('analytics-mobile.png')});
   await page.setViewportSize({width:1280,height:720});
@@ -1807,7 +1956,7 @@ async function setup(page, app) {
   await page.goto(app.url);
   await expect(page.locator('img.brand-whale')).toBeVisible();
   expect(await page.locator('img.brand-whale').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /\/icons\/web\/apple-touch-icon\.png$/);
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /\/icons\/web\/apple-touch-icon\.png\?v=ink$/);
   await page.getByLabel('Setup key').fill('browser-setup-long-enough-key');
   await page.getByLabel('Email', { exact: true }).fill('browser@example.com');
   await page.getByLabel('Password', { exact: true }).fill('browser-test-password');

@@ -33,7 +33,7 @@
   .reaction-chip b{font-size:1.05rem;font-weight:400}.reaction-chip span{font-size:.9375rem;font-weight:700;font-variant-numeric:tabular-nums}
   .reaction-chip.chosen{background:var(--tint);box-shadow:0 0 0 1.5px var(--accent)}.reaction-chip:hover:not(:disabled),.reaction-launcher:hover:not(:disabled){background:var(--tint)}
   .reaction-launcher{width:44px;padding:0}
-  .reaction-picker{position:absolute;right:0;bottom:calc(100% + 10px);z-index:4;display:flex;gap:2px;padding:4px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 10px 28px color-mix(in srgb,var(--ink) 16%,transparent);white-space:nowrap}
+  .reaction-picker{position:absolute;right:0;bottom:calc(100% + 10px);z-index:4;display:flex;gap:2px;padding:4px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 10px 28px color-mix(in srgb,var(--shade) 16%,transparent);white-space:nowrap}
   .reaction-picker .reaction-chip{min-width:40px;min-height:44px;padding:0 6px;box-shadow:none;background:transparent}.reaction-picker .reaction-chip.chosen{background:var(--tint)}
   .reaction-error{position:absolute;right:0;bottom:calc(100% + 8px);width:max-content;max-width:min(330px,calc(100vw - 48px));margin:0;padding:8px 10px;border-radius:12px}
   @media(max-width:600px){.reaction-control.overlay{right:8px;bottom:8px}.reaction-picker .reaction-chip{min-width:36px;padding:0 4px}}

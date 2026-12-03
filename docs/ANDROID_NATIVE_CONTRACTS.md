@@ -390,6 +390,59 @@ Local cards appear before remote backup checks and show Checking backup for
 pending receipts. Rendering a local image or cached thumbnail never confirms a
 backup or authorizes cleanup.
 
+Photos uses the same viewer for device and stored images. Device backup’s On this phone tab uses it when the enrolled bridge advertises `devicePhotoOriginal`. For a device image
+without a confirmed stored entry, `NativeSync.prepareDevicePhoto({items:[{id,revision}]})`
+returns a one-use ticket for the current foreground, unlocked WebView. The app
+intercepts the image request at `https://device-photos.openbacky.invalid/`.
+The ticket expires after 30 seconds and is cleared when the activity pauses.
+For each original, native code uses the current WebView cookie to check that
+`GET /api/device-sessions` lists this enrollment. It rechecks the foreground
+WebView, cookie, device session and ticket after that request. MediaStore
+permission, revision and raster MIME must also match before the stream opens.
+The image lives on a separate origin with no CORS permission and a no-store
+response. If the server is unreachable or the original cannot open, the
+device-only viewer can still show its local thumbnail. On Android 8 and 9
+that thumbnail applies JPEG EXIF rotation and mirroring before display.
+
+The Android photo viewer can open a verified local original for a personal
+entry or an album item that belongs to the signed-in account. A foreground
+WebView requests the item's `/viewer-local-original` path with
+`X-Openbacky-Viewer: local`. The bridge checks the completed backup receipt,
+MediaStore revision and permission, active device session and the server's
+stored fingerprint for this exact version. It checks the download grant on
+the exact album or scoped URL. Stored entries use the server-authorized
+thumbnail while verification is pending. The viewer receives the same bytes that passed
+the fingerprint check. A miss returns an empty response so the viewer can
+apply its normal cache and network policy. Older viewers can still opt in on
+the regular download path with `X-Openbacky-Viewer: original`.
+
+An enrolled Android bridge that advertises `deviceVideoPlayback` can supply the
+in-app video player in Photos and On this phone. For a device-only selection,
+`prepareDeviceVideo({items:[{id,revision}]})` identifies the current MediaStore
+video. For a backed-up item, the caller passes its scoped `/viewer-local-original`
+API path. Before checking for a local copy, Android verifies the browser account’s
+enrollment and, for a stored entry, download access on that route and the existing
+backup fingerprint. A completed receipt identifies the candidate. Both calls
+return an opaque ticket or `null`.
+
+The media element uses the ticket at `https://device-videos.openbacky.invalid/`.
+Android accepts video subrequests there and supports single byte ranges, including
+suffix seeks. Each request checks the foreground unlocked WebView, browser account,
+enrollment and MediaStore revision. A backed-up video also requires download access
+and an existing fingerprint for the current stored version. Android verifies each
+8 MiB block the player needs and serves bytes from that verified block. A detected
+change in access, MediaStore revision, or backup contents invalidates the ticket
+and stops its open readers. Opening
+a video creates no second file. The viewer releases the ticket on navigation or
+close, and Android clears it on pause. A local miss for a stored video uses the
+regular cloud playback path, preserving the position and playing or paused state.
+A device-only video stays on the phone.
+
+`NativeSync.viewerNetwork()` returns `{unmetered:boolean}`. The automatic
+cloud upgrade requires unmetered Wi-Fi or Ethernet with Android Data Saver
+off. An older bridge without this method leaves cloud originals available
+through the manual control.
+
 A completed job links a source revision to a remote entry. The accessible Uploaded status icon
 uses that revision and an own-account remote availability/size check.
 Filename, size and dates alone are not confirmation. Files without retained

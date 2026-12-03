@@ -15,7 +15,7 @@ const test=base.extend<{app:string}>({app:async({},use)=>{
 }});
 test.use({serviceWorkers:'block'});
 
-async function fixture(page:Page,app:string,{adaptive=false,portrait=false,blocked=false,length=12}={}){
+async function fixture(page:Page,app:string,{adaptive=false,portrait=false,blocked=false,slowOriginal=false,length=12}={}){
  await page.request.post(app+'/api/auth/setup',{headers:{'X-Openbacky':'1'},data:{email:'player@example.test',password:'player-fixture-password',setupToken:'custom-player-fixture-long-enough-key'}});
  const now=Date.now(),entry={id:'sample-video',name:'Archive sample.mp4',kind:'file',mime:'video/mp4',preview_kind:'video',size:12000,created:now,modified:now,parent:null,connector_id:null,media_width:portrait?720:1280,media_height:portrait?1280:720,duration_ms:length*1000};
  const photo=readFileSync('marketing-site/assets/family-beach.jpg');
@@ -23,7 +23,11 @@ async function fixture(page:Page,app:string,{adaptive=false,portrait=false,block
  await page.route('**/api/entries/sample-video/thumbnail*',route=>route.fulfill({contentType:'image/jpeg',body:photo}));
  await page.route('**/api/entries/sample-video/media*',route=>route.fulfill({json:{status:'ready',...entry}}));
  const playback:string[]=[];
- await page.route('**/api/entries/sample-video/playback*',route=>{playback.push(route.request().url());return route.fulfill({json:{url:'/api/entries/sample-video/stream'+(adaptive&&route.request().url().includes('adaptive=1')?'?asset=master.m3u8':''),type:adaptive&&route.request().url().includes('adaptive=1')?'hls':'original',qualities:adaptive?[720,1080]:[]}});});
+ await page.route('**/api/entries/sample-video/playback*',async route=>{
+  const url=route.request().url(),poll=url.includes('adaptive=1');playback.push(url);
+  if(slowOriginal&&!poll)await new Promise(done=>setTimeout(done,6500));
+  await route.fulfill({json:{url:'/api/entries/sample-video/stream'+(adaptive&&poll?'?asset=master.m3u8':''),type:adaptive&&poll?'hls':'original',qualities:adaptive?[720,1080]:[],status:slowOriginal&&poll?'pending':'ready'}});
+ });
  if(blocked)await page.route('**/api/entries/sample-video/stream*',route=>route.fulfill({status:404}));
  else{
   // Deterministic codec fixture verifies behavior only; layout captures use the photo poster.
@@ -222,10 +226,16 @@ test('fatal adaptive playback falls back to the authorized original',async({page
  expect(native.y+native.height).toBeLessThanOrEqual(actions.y+1);expect(native.y).toBeGreaterThanOrEqual(top.y+top.height-1);
 });
 
-test('blocked player chunk retains the existing original-video fallback',async({page,app})=>{
- test.skip(before);const manifest=JSON.parse(readFileSync('.svelte-kit/output/client/.vite/manifest.json','utf8'));await page.route('**/'+manifest['src/lib/VidstackVideo.svelte'].file,route=>route.abort());await fixture(page,app);
- await expect(page.locator('.native-video video')).toBeVisible();
- await page.getByRole('button',{name:'Play video',exact:true}).click();await expect.poll(()=>page.locator('.native-video video').evaluate(n=>(n as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
+test('blocked player chunk plays a slow original while adaptive status is still polling',async({page,app})=>{
+ test.skip(before);
+ const manifest=JSON.parse(readFileSync('.svelte-kit/output/client/.vite/manifest.json','utf8'));
+ await page.route('**/'+manifest['src/lib/VidstackVideo.svelte'].file,route=>route.abort());
+ const {playback}=await fixture(page,app,{slowOriginal:true});
+ await expect(page.locator('.native-video video')).toBeVisible({timeout:15000});
+ expect(playback.filter(url=>url.includes('adaptive=1')).length).toBeGreaterThan(1);
+ expect(playback.filter(url=>!url.includes('adaptive=1'))).toHaveLength(1);
+ await page.getByRole('button',{name:'Play video',exact:true}).click();
+ await expect.poll(()=>page.locator('.native-video video').evaluate(n=>(n as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
 });
 
 test('the seek slider and the player shortcuts jump by the same five seconds',async({page,app})=>{

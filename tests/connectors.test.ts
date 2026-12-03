@@ -11,6 +11,7 @@ import { Database } from 'bun:sqlite';
 const directory=mkdtempSync(join(tmpdir(),'openbacky-connectors-'));
 const objects=new Map([['test-bucket/existing-photo.jpg',{body:Buffer.from('leave me alone'),version:'old-version'}]]);
 const multiparts=new Map();
+const objectReads:{key:string;method:string}[]=[];
 let fixture,child,base,endpoint,cookie='',denyDeletes=false,denyList=false,denyAborts=false,putGate;
 const xmlEscape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;');
 function storedEntry(id){const db=new Database(join(directory,'openbacky.sqlite'));try{return db.query('SELECT object_key,version_id FROM entries WHERE id=?').get(id);}finally{db.close();}}
@@ -50,6 +51,7 @@ before(async()=>{
     }
     if(!object)return xml(res,'<Error><Code>NoSuchKey</Code></Error>',404);
     if(url.searchParams.has('versionId')&&url.searchParams.get('versionId')!==object.version)return xml(res,'<Error><Code>NoSuchVersion</Code></Error>',404);
+    if(req.method==='GET'||req.method==='HEAD')objectReads.push({key,method:req.method});
     const match=/bytes=(\d+)-(\d+)/.exec(req.headers.range||'');const bytes=match?object.body.subarray(Number(match[1]),Number(match[2])+1):object.body;
     res.writeHead(match?206:200,{'Content-Length':bytes.length,'Content-Type':'application/octet-stream','x-amz-version-id':object.version,'ETag':'"fixture"',...(match?{'Content-Range':`bytes ${match[1]}-${match[2]}/${object.body.length}`}:{})});res.end(req.method==='HEAD'?undefined:bytes);
   });
@@ -157,6 +159,12 @@ describe('connector lifecycle through the real S3 SDK and a versioned HTTP fixtu
     assert.equal((await api('/entries?q=remote')).value.entries.length,0);
     assert.equal((await api('/entries?connector='+connection+'&q=remote')).value.entries[0].id,file.id);
     assert.equal((await api('/entries/'+file.id+'/download')).value,'hello from remote storage');
+    const key='test-bucket/'+storedEntry(file.id).object_key,readStart=objectReads.length;
+    const address=base+'/api/entries/'+file.id+'/download',headers={Cookie:cookie,'X-Openbacky-Viewer':'photo'};
+    const cold=await fetch(address,{headers});assert.equal(await cold.text(),'hello from remote storage');
+    const tag=cold.headers.get('etag');assert.match(tag,/^"original-[a-f0-9]{64}"$/);
+    const warm=await fetch(address,{method:'HEAD',headers:{...headers,'If-None-Match':tag}});assert.equal(warm.status,304);
+    assert.deepEqual(objectReads.slice(readStart).filter(request=>request.key===key).map(request=>request.method),['GET','HEAD']);
     const range=await fetch(base+'/api/entries/'+file.id+'/download',{headers:{Cookie:cookie,Range:'bytes=6-9'}});assert.equal(range.status,206);assert.equal(await range.text(),'from');
     const share=await api('/shares',{method:'POST',data:{entryId:file.id,hours:1}});assert.equal(share.status,201);
     assert.equal((await api('/public/'+share.value.path.split('/').at(-1)+'/download',{auth:false})).value,'hello from remote storage');

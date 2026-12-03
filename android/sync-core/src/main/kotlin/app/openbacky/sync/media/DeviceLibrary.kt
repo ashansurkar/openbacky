@@ -83,13 +83,24 @@ class DeviceLibrary(
     }
 
     data class Fingerprint(val key:String,val firstDigest:String)
-    suspend fun fingerprint(selection:DeviceMediaSelection,open:(String)->java.io.InputStream):Fingerprint {
+    /** Look up only sources with a completed receipt for this exact remote entry. */
+    suspend fun originalMedia(entryId: String, kind: MediaKind): DiscoveredMedia? {
+        val sources = repository.completedSources(entryId).toSet()
+        val access = permissions.current()
+        for (keys in sources.map { it.mediaKey() }.distinct().chunked(100)) {
+            val current = catalog.find(access, setOf(kind), keys.toSet())
+            current.firstOrNull { it.kind == kind && it.observedState == MediaObservedState.ACCESSIBLE && it.signature() in sources }?.let { return it }
+        }
+        return null
+    }
+
+    suspend fun fingerprint(selection:DeviceMediaSelection,open:(String)->java.io.InputStream,copyTo:java.io.OutputStream?=null):Fingerprint {
         val media=resolve(listOf(selection)).single();val work=currentCoroutineContext();val digests=mutableListOf<String>();var remaining=media.size
         require((remaining+8*1024*1024-1)/(8*1024*1024)<=4096) { "File is too large to fingerprint." }
         open(media.uri).use { input ->
             val buffer=ByteArray(64*1024)
             while(remaining>0){val digest=java.security.MessageDigest.getInstance("SHA-256");var chunk=minOf(remaining,8L*1024*1024)
-                while(chunk>0){work.ensureActive();val count=input.read(buffer,0,minOf(chunk,buffer.size.toLong()).toInt());require(count>0){"Device file changed during comparison."};digest.update(buffer,0,count);chunk-=count;remaining-=count}
+                while(chunk>0){work.ensureActive();val count=input.read(buffer,0,minOf(chunk,buffer.size.toLong()).toInt());require(count>0){"Device file changed during comparison."};digest.update(buffer,0,count);copyTo?.write(buffer,0,count);chunk-=count;remaining-=count}
                 digests+=app.openbacky.sync.upload.ContentPartReader.hex(digest.digest())
             }
             require(input.read()==-1){"Device file changed during comparison."}

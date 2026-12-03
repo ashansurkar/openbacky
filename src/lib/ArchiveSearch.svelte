@@ -34,7 +34,7 @@
 <style>
  /* Harbour search: a light full screen on phones (it asks for dark bar icons), a 28px dialog elsewhere. */
  .archive-search-trigger{margin-left:auto;min-width:48px;min-height:48px}
- :global(.archive-search-dialog){background:var(--bg);color:var(--ink);width:min(900px,calc(100vw - 48px));max-height:calc(100dvh - 64px);overflow:auto;overscroll-behavior:contain;border:0;border-radius:var(--radius-dialog);padding:24px 28px 28px;box-shadow:0 24px 64px color-mix(in srgb,var(--ink) 18%,transparent)}
+ :global(.archive-search-dialog){background:var(--bg);color:var(--ink);width:min(900px,calc(100vw - 48px));max-height:calc(100dvh - 64px);overflow:auto;overscroll-behavior:contain;border:0;border-radius:var(--radius-dialog);padding:24px 28px 28px;box-shadow:0 24px 64px color-mix(in srgb,var(--shade) 18%,transparent)}
  :global(.archive-search-dialog>header){display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
  :global(.archive-search-dialog>header .icon-button){width:44px;height:44px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
  :global(#archive-search-title){font-size:1.375rem;font-weight:650;letter-spacing:-.02em}

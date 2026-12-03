@@ -5,6 +5,7 @@ colors:
   shell: "#0d5a55"
   on-shell: "#ffffff"
   shell-muted: "#c8e6e1"
+  shell-accent: "#ffb164"
   accent: "#0c6660"
   on-accent: "#ffffff"
   signal: "#ffb164"
@@ -199,39 +200,47 @@ enforces these pairs and the Signal Rule.
 
 ### Themes (Phase 11)
 
-People choose one of four light themes on You > Appearance > Colour. Each theme
-restates every colour token; nothing else (type, shape, layout, motion) changes.
-Harbour is `:root` with no attribute; the others are `:root[data-theme=cobalt|coral|plum]`
-in `src/daylight.css`. Aliases (`--canvas`, `--link`, `--selection` …) follow
-automatically, and `--overlay` mixes 40% of `ink`. The choice is stored on the
+People choose one of five themes on You > Appearance > Colour: four light themes
+and one dark, **Dark ink and coral** (user decision 2026-12-03: a fifth theme, not
+a dark mode; Harbour stays the default). Each theme restates every colour token;
+nothing else (type, shape, layout, motion) changes. Harbour is `:root` with no
+attribute; the others are `:root[data-theme=cobalt|coral|plum|ink]` in
+`src/daylight.css`. Aliases (`--canvas`, `--link`, `--selection` …) follow
+automatically. `--shade` colours shadows and photo scrims; it is `ink` in the light
+themes and near-black in the dark one, and `--overlay` mixes 40% of it. The dark
+theme also restates `--overlay` and `--media-chip` and sets `color-scheme: dark`.
+The choice is stored on the
 device (`localStorage` key `openbacky.theme`, removed for harbour, kept on
 sign-out) and applied before first paint by the inline script in `src/app.html`
 (hashed into the self-hosted CSP like SvelteKit's own). `theme-color` follows
-each theme's `bg`; all four shells are dark, so Android status bar icons stay
-light over the header.
+each theme's `bg`; all five shells are dark, so Android status bar icons stay
+light over the header. The navigation bar, and the status bar on pages without
+the header, follow each theme's `pageSurface` in `src/lib/theme.ts`: dark icons on
+the light themes, light icons on Dark ink and coral.
 
-| Token | Harbour | Cobalt and marigold | Ink and coral | Plum and tangerine |
-|---|---|---|---|---|
-| shell | `#0d5a55` | `#182f8c` | `#1b2230` | `#4b1e78` |
-| on-shell | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
-| shell-muted | `#c8e6e1` | `#d3dcfb` | `#cfd5e0` | `#e2d4f3` |
-| accent | `#0c6660` | `#1f3fb5` | `#b03824` | `#5a2a93` |
+| Token | Harbour | Cobalt and marigold | Ink and coral | Plum and tangerine | Dark ink and coral |
+|---|---|---|---|---|---|
+| shell | `#0d5a55` | `#182f8c` | `#1b2230` | `#4b1e78` | `#161b25` |
+| on-shell | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#f3f1ee` |
+| shell-muted | `#c8e6e1` | `#d3dcfb` | `#cfd5e0` | `#e2d4f3` | `#b9c0cc` |
+| shell-accent | `#ffb164` | `#ffc21a` | `#ff8566` | `#ff7b2e` | `#ff8566` |
+| accent | `#0c6660` | `#1f3fb5` | `#b03824` | `#5a2a93` | `#ff8566` |
 | accent-hover | shell | shell | `#8c2a1a` | shell |
-| on-accent | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
-| signal | `#ffb164` | `#ffc21a` | `#ff8a6a` | `#ff7b2e` |
-| on-signal | `#2a1500` | `#1a1405` | `#2a0d05` | `#1f0e00` |
-| bg | `#f2f6f5` | `#f3f5fa` | `#f6f4f1` | `#f7f4fa` |
-| surface | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
-| tint | `#dbefeb` | `#e2e8fa` | `#fae6df` | `#efe6f9` |
-| ink | `#10272a` | `#101828` | `#1a1f29` | `#21162e` |
-| muted | `#4e6366` | `#535d73` | `#585e6a` | `#625770` |
-| line | `#dce5e3` | `#dfe3ec` | `#e5e1db` | `#e6dfee` |
-| danger | `#b4232c` | `#b4232c` | `#a3123a` | `#b4232c` |
-| control | `#74878a` | `#747d90` | `#7c7f86` | `#827890` |
-| gold | `#8a4a00` | `#8a4a00` | `#8a4a00` | `#8a4a00` |
-| gold-wash | `#ffeedd` | `#fff3cc` | `#ffeedd` | `#ffeadb` |
-| coral-wash | `#fbeaeb` | `#fbeaeb` | `#fbe8ee` | `#fbeaeb` |
-| focus-dark | accent | `#d3dcfb` | accent | `#e2d4f3` |
+| on-accent | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#1a0b06` |
+| signal | `#ffb164` | `#ffc21a` | `#ff8a6a` | `#ff7b2e` | `#ffb59c` |
+| on-signal | `#2a1500` | `#1a1405` | `#2a0d05` | `#1f0e00` | `#2a0d05` |
+| bg | `#f2f6f5` | `#f3f5fa` | `#f6f4f1` | `#f7f4fa` | `#0e1016` |
+| surface | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#171a22` |
+| tint | `#dbefeb` | `#e2e8fa` | `#fae6df` | `#efe6f9` | `#2c1f1d` |
+| ink | `#10272a` | `#101828` | `#1a1f29` | `#21162e` | `#f1eeea` |
+| muted | `#4e6366` | `#535d73` | `#585e6a` | `#625770` | `#a7adb8` |
+| line | `#dce5e3` | `#dfe3ec` | `#e5e1db` | `#e6dfee` | `#272b35` |
+| danger | `#b4232c` | `#b4232c` | `#a3123a` | `#b4232c` | `#ff5d8f` |
+| control | `#74878a` | `#747d90` | `#7c7f86` | `#827890` | `#7a808c` |
+| gold | `#8a4a00` | `#8a4a00` | `#8a4a00` | `#8a4a00` | `#f0b85a` |
+| gold-wash | `#ffeedd` | `#fff3cc` | `#ffeedd` | `#ffeadb` | `#2b2111` |
+| coral-wash | `#fbeaeb` | `#fbeaeb` | `#fbe8ee` | `#fbeaeb` | `#33161f` |
+| focus-dark | accent | `#d3dcfb` | accent | `#e2d4f3` | accent |
 
 Changes from the prototype palettes: cobalt's shell is darker (`#182f8c`, was the
 same as accent) so primary hover still changes; coral's hover is a deeper coral
@@ -241,30 +250,48 @@ ring over black video) uses the pale shell-muted for cobalt and plum, whose
 accents are under 3:1 on black. Control, gold, the washes and danger were not in
 the prototype and were chosen per theme.
 
-| Pair | Harbour | Cobalt | Coral | Plum |
-|---|---|---|---|---|
-| ink on bg / surface / tint | 14.3 / 15.6 / 13.0 | 16.3 / 17.7 / 14.5 | 15.0 / 16.5 / 13.7 | 15.8 / 17.2 / 14.2 |
-| muted on bg / surface / tint | 5.8 / 6.4 / 5.3 | 6.1 / 6.6 / 5.4 | 5.9 / 6.5 / 5.4 | 6.2 / 6.7 / 5.6 |
-| accent on bg / surface / tint | 6.2 / 6.8 / 5.7 | 7.9 / 8.6 / 7.0 | 5.6 / 6.1 / 5.1 | 8.8 / 9.6 / 7.9 |
-| danger on bg / surface / tint | 6.0 / 6.5 / 5.5 | 6.0 / 6.5 / 5.3 | 7.1 / 7.8 / 6.5 | 6.0 / 6.5 / 5.4 |
-| gold on bg / surface / gold wash | 6.3 / 6.9 / 6.1 | 6.3 / 6.9 / 6.2 | 6.3 / 6.9 / 6.1 | 6.3 / 6.9 / 5.9 |
-| on-accent on accent / shell / hover | 6.8 / 8.0 / 8.0 | 8.6 / 11.5 / 11.5 | 6.1 / 15.9 / 8.5 | 9.6 / 12.0 / 12.0 |
-| shell-muted on shell | 6.1 | 8.4 | 10.8 | 8.5 |
-| on-signal on signal | 9.7 | 11.3 | 7.9 | 7.2 |
-| danger on coral wash | 5.6 | 5.6 | 6.6 | 5.6 |
-| control on bg / surface (3:1) | 3.5 / 3.8 | 3.8 / 4.1 | 3.7 / 4.0 | 3.8 / 4.2 |
-| focus-dark on black video (3:1) | 3.1 | 15.4 | 3.4 | 14.9 |
-| signal on shell (3:1) / on bg (must stay <4.5) | 4.5 / 1.6 | 7.1 / 1.5 | 6.9 / 2.1 | 4.6 / 2.4 |
+| Pair | Harbour | Cobalt | Coral | Plum | Dark ink |
+|---|---|---|---|---|---|
+| ink on bg / surface / tint | 14.3 / 15.6 / 13.0 | 16.3 / 17.7 / 14.5 | 15.0 / 16.5 / 13.7 | 15.8 / 17.2 / 14.2 | 16.4 / 15.0 / 13.7 |
+| muted on bg / surface / tint | 5.8 / 6.4 / 5.3 | 6.1 / 6.6 / 5.4 | 5.9 / 6.5 / 5.4 | 6.2 / 6.7 / 5.6 | 8.4 / 7.7 / 7.1 |
+| accent on bg / surface / tint | 6.2 / 6.8 / 5.7 | 7.9 / 8.6 / 7.0 | 5.6 / 6.1 / 5.1 | 8.8 / 9.6 / 7.9 | 8.0 / 7.3 / 6.7 |
+| danger on bg / surface / tint | 6.0 / 6.5 / 5.5 | 6.0 / 6.5 / 5.3 | 7.1 / 7.8 / 6.5 | 6.0 / 6.5 / 5.4 | 6.5 / 6.0 / 5.5 |
+| gold on bg / surface / gold wash | 6.3 / 6.9 / 6.1 | 6.3 / 6.9 / 6.2 | 6.3 / 6.9 / 6.1 | 6.3 / 6.9 / 5.9 | 10.6 / 9.7 / 8.8 |
+| on-accent on accent / shell / hover | 6.8 / 8.0 / 8.0 | 8.6 / 11.5 / 11.5 | 6.1 / 15.9 / 8.5 | 9.6 / 12.0 / 12.0 | 8.0 / n/a / 10.0 |
+| shell-muted on shell | 6.1 | 8.4 | 10.8 | 8.5 | 9.4 |
+| on-signal on signal | 9.7 | 11.3 | 7.9 | 7.2 | 10.7 |
+| danger on coral wash | 5.6 | 5.6 | 6.6 | 5.6 | 5.7 |
+| control on bg / surface (3:1) | 3.5 / 3.8 | 3.8 / 4.1 | 3.7 / 4.0 | 3.8 / 4.2 | 4.8 / 4.4 |
+| focus-dark on black video (3:1) | 3.1 | 15.4 | 3.4 | 14.9 | 8.8 |
+| signal on shell (3:1) / on bg (must stay <4.5) | 4.5 / 1.6 | 7.1 / 1.5 | 6.9 / 2.1 | 4.6 / 2.4 | 10.1 / 11.2 (dark page: rule n/a) |
 
+On the dark theme, on-accent is near-black (bright coral fails with white), so its
+checkbox tick is drawn dark; it never sits on the shell, and the Signal Rule's
+contrast cap only applies to light pages (signal is still never text).
 `tests/theme.test.ts` checks every theme for these pairs, the Signal Rule and
 complete token coverage, and that the picker, the pre-paint script and the
 stylesheet agree. On-accent stays white in every theme because the checkbox
 tick is a white SVG data URI.
 
-**Stays harbour teal in every theme:** the app and launcher icon, the Backy
-whale marks, the Android splash and window colours, the web manifest's install
-colours and the default `theme-color` in `app.html`, the sign-in illustration
-`static/auth/backy-harbour.svg` and its panel fallback, and the marketing site.
+**Backy and the wordmark (user decisions 2026-12-03).** The whale always takes the
+colour of the "openBacky" text beside it, and the wordmark's B is coral. On dark
+surfaces that is **ink Backy** (`#f1eeea`, `scripts/build-ink-backy.ts` →
+`design/brand/ink/` and `static/icons/brand/whale-ink-*.png`): every logo and icon
+on dark uses it on the Dark ink shell `#161b25` — the app and launcher icon, the
+Android adaptive and splash images (splash background `@color/splash_background`),
+the Play Store icon, web/PWA icons and favicons, iOS icons, the email header and
+`logo-horizontal-dark.png`, the social card and openbacky.com. In the app, Dark ink
+and coral swaps every `img.backy-mark` to ink Backy, and light Ink and coral
+(`coral`) swaps it to the same whale in its text colour `#1a1f29`
+(`static/icons/brand/whale-ink-dark-*.png`, user decision 2026-12-03), matching
+openbacky.com's light pages and their app captures. Harbour, Cobalt and Plum keep
+teal Backy. Above 720px the sidebar's brand sits on a shell-coloured cap with the
+phone header's arched bottom edge (user decision 2026-12-03), so on desktop Backy
+is ink Backy and "openBacky" the shell text colour in every theme, light or dark.
+
+**Stays harbour teal:** the Android window colours before the web view loads, the
+web manifest's install colours and the default `theme-color` in `app.html`. (The
+harbour sign-in illustration was retired on 2026-12-04; see the sign-in panel below.)
 
 **The State Clarity Rule.** Teal and tint identify action or selection; preserve
 labels, icons and semantic state alongside colour.
@@ -484,10 +511,23 @@ width. Desktop entry starts 76px from the top with 48px beneath the brand.
 At 720px and below it uses 58px 28px 32px outer padding and a 40px brand gap.
 The heading is 2rem, becoming 1.875rem on mobile; introductory text is 1rem/1.55.
 Inputs render about 49px tall and the Archive Fold primary action is at least
-48px. From 1100px, sign-in, setup and onboarding sit beside the
-`static/auth/backy-harbour.svg` illustration (Backy carrying a folder of files
-across a calm harbour; the whale is traced from `static/icons/brand/whale-1024.png`
-and the lower water stays dark for the white caption), which is hidden from assistive technology
+48px. From 1100px, sign-in, setup and onboarding sit beside `AuthArt`
+(user decision 2026-12-04):
+- a panel in the theme's `--shell` with a faint `--shell-accent` glow and drifting tide lines;
+- a large, gently bobbing ink Backy;
+- openbacky.com's headline "Your photos. Your own cloud.":
+  - Archivo 800 at 116% width;
+  - the first line rolls through photos, videos and files every 2.6s;
+  - the lines rise in on load;
+  - "cloud." is in `--shell-accent`.
+
+`--shell-accent` is display-size text on the shell only, with at least 3:1 contrast in every theme. It is:
+- coral `#ff8566` in both Ink and coral themes;
+- apricot in Harbour;
+- yellow in Cobalt;
+- orange in Plum.
+
+Reduced motion stops every animation. The panel is hidden from assistive technology
 and in forced colours. The entry
 mode switch is a full-width text action separated by a quiet top rule.
 Preserve native input behavior, visible focus, busy/error feedback and safe areas.
@@ -629,10 +669,11 @@ content rather than receiving ornamental folds.
 
 ### Marketing home samples
 
-Since Phase 10a the marketing site uses the app's harbour tokens, Archivo, an
-arched shell header, rounded cards and pill buttons, with no paper texture or
-folds (`marketing-site/README.md`). Preserve the credited photo assets and
-sample labels.
+Since 2026-12-03 openbacky.com is **Harbour Night** (`marketing-site/README.md`):
+Dark ink and coral with a light scheme that matches the app's light Ink and coral,
+following the device setting with a header switch. Archivo is self-hosted; the arched
+header, footer and closing horizon stay dark in both schemes. Preserve the credited
+photo assets and sample labels.
 
 Photos, Files and Sharing become semantic tabs with roving focus, arrow/Home/End
 operation and explicit selected state. File choices update a live preview;
@@ -661,8 +702,8 @@ The approved compact whale, subtle tail fold, lifted smile and small expressive
 almond eye come from `design/brand/final/`, with the original approved raster
 reference at `design/brand/backy-approved-concept.png`. Preserve the exact spelling
 **openBacky**. The asset generator supplies shared web/PWA and Android launcher,
-monochrome, notification and splash exports; marketing whale exports match the
-application's. Capacitor requests light system-bar presentation.
+monochrome, notification and splash exports; openbacky.com's ink whale exports
+match the application's `whale-ink-*.png`. Capacitor requests light system-bar presentation.
 
 The approved whale replaces the old Rive transfer animation. Active transfers
 may show a 2.4s ease-in-out CSS breath, lifting 2px at its midpoint; idle and

@@ -11,16 +11,16 @@ export type SystemBarsRequest={set(surface:SystemBarsSurface):void;release():voi
  * The newest request wins over both bars, and releasing it restores whatever lies beneath.
  */
 export function createSystemBarsStack(apply:(state:SystemBarsState)=>void){
-  let base:SystemBarsState={status:'light',navigation:'light'},applied='',overShell=false;
+  let base:SystemBarsState={status:'light',navigation:'light'},applied='',overShell=false,page:SystemBarsSurface='light';
   const requests:{surface:SystemBarsSurface}[]=[];
   const current=():SystemBarsState=>{const top=requests.at(-1);return top?{status:top.surface,navigation:top.surface}:base;};
   const flush=()=>{const next=current(),key=next.status+'/'+next.navigation;if(key!==applied){applied=key;apply(next);}};
   return{
     current,
-    /** The navigation bar always sits over the light page or the white bottom bar. */
-    setBase(status:SystemBarsSurface,shell=false){base={status,navigation:'light'};overShell=shell;flush();},
-    /** A colour theme changed: a base set over the shell header follows the new shell, and the style is sent again. */
-    refreshShell(status:SystemBarsSurface){if(overShell)base={status,navigation:'light'};applied='';flush();},
+    /** The navigation bar sits over the page or the bottom bar: light in the light themes, dark in the dark one. */
+    setBase(status:SystemBarsSurface,shell=false){base={status,navigation:page};overShell=shell;flush();},
+    /** A colour theme changed: a base set over the shell header follows the new shell, the navigation bar follows the new page, and the style is sent again. */
+    refreshShell(status:SystemBarsSurface,pageSurface:SystemBarsSurface=page){page=pageSurface;base={status:overShell?status:base.status,navigation:page};applied='';flush();},
     request(surface:SystemBarsSurface):SystemBarsRequest{
       const entry={surface};let released=false;
       requests.push(entry);flush();

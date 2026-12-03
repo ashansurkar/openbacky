@@ -126,7 +126,7 @@ class NativeSyncPlugin : Plugin() {
                 put("name", media.displayName ?: "Photo or video")
                 put("kind", media.kind.wire); put("size", media.size); put("addedAt", media.dateAdded)
                 put("takenAt", media.dateTaken ?: JSONObject.NULL)
-                put("modifiedAt", media.dateModified); put("folderId", media.folderKey()); put("folderPath", media.folderPath())
+                put("modifiedAt", media.dateModified); put("mime", media.mime); put("folderId", media.folderKey()); put("folderPath", media.folderPath())
                 cache[media.mediaKey()]?.let { hint -> put("cachedStatus", NativeSyncJson.js {
                     put("state", hint.state); put("entryId", hint.entryId ?: JSONObject.NULL); put("checkedAt", hint.checkedAt)
                 }) }
@@ -164,12 +164,7 @@ class NativeSyncPlugin : Plugin() {
         val uri = Uri.parse(media.uri)
         val edge = (call.getInt("size", 512) ?: 512).coerceIn(256, 1024)
         val bitmap = if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(uri, android.util.Size(edge, edge), null)
-        else if (media.kind == MediaKind.IMAGE) {
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-            val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / edge).coerceAtLeast(1) }
-            context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
-        } else null
+        else if (media.kind == MediaKind.IMAGE) legacyPhotoThumbnail(context.contentResolver, uri, edge) else null
         val data = bitmap?.let { source ->
             val longest = maxOf(source.width, source.height)
             val image = if (longest > edge) android.graphics.Bitmap.createScaledBitmap(source,
@@ -182,6 +177,34 @@ class NativeSyncPlugin : Plugin() {
             "data:image/jpeg;base64," + android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP)
         }
         NativeSyncJson.js { put("data", data ?: JSONObject.NULL) }
+    }
+
+    @PluginMethod
+    fun prepareDevicePhoto(call: PluginCall) {
+        activity.runOnUiThread {
+            val ticket = runCatching { (activity as? PhonePhotoHost)?.prepareDevicePhoto(mediaSelection(call).single()) }.getOrNull()
+            call.resolve(NativeSyncJson.js { put("ticket", ticket ?: JSONObject.NULL) })
+        }
+    }
+
+    @PluginMethod
+    fun prepareDeviceVideo(call: PluginCall) {
+        // Start selections in bridge order, even if MediaStore finishes them in a different order.
+        pluginScope.launch {
+            val ticket = try {
+                val selection = if (call.data.has("items")) mediaSelection(call).single() else null
+                (activity as? PhoneVideoHost)?.phoneVideos?.prepare(selection, call.getString("path"))
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { null }
+            call.resolve(NativeSyncJson.js { put("ticket", ticket ?: JSONObject.NULL) })
+        }
+    }
+
+    @PluginMethod
+    fun releaseDeviceVideo(call: PluginCall) {
+        activity.runOnUiThread {
+            call.getString("ticket")?.let { (activity as? PhoneVideoHost)?.phoneVideos?.release(it) }
+            call.resolve()
+        }
     }
 
     @PluginMethod
@@ -272,6 +295,17 @@ class NativeSyncPlugin : Plugin() {
     @PluginMethod
     fun getCapabilities(call: PluginCall) {
         call.resolve(NativeSyncJson.capabilities(isDebuggable(), push.capability()))
+    }
+
+    @PluginMethod
+    fun viewerNetwork(call: PluginCall) {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = manager.getNetworkCapabilities(manager.activeNetwork)
+        val unmetered = caps != null && !manager.isActiveNetworkMetered &&
+            !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) &&
+            manager.restrictBackgroundStatus != android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        call.resolve(com.getcapacitor.JSObject().put("unmetered", unmetered))
     }
 
     @PluginMethod

@@ -42,7 +42,7 @@
 <!-- Rows are links, so Ctrl or Cmd click opens a new tab. Sixteen rows can sit before the page, so keyboard users can jump past them. -->
 <a class="skip-link" href="#workspace" onclick={event=>{event.preventDefault();document.getElementById('workspace')?.focus();}}>Skip to content</a>
 <div class="sidebar-header">
-  <a class="brand" href="/" title="openBacky" onclick={event=>{event.preventDefault();onHome();}}><img class="brand-whale" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/><span class="brand-name">open<span>Backy</span></span></a>
+  <a class="brand" href="/" title="openBacky" onclick={event=>{event.preventDefault();onHome();}}><img class="brand-whale backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/><span class="brand-name">open<span>Backy</span></span></a>
 </div>
 <nav class="sidebar-nav" class:more-below={moreBelow} aria-label="Main navigation" bind:this={nav} onscroll={measureMore}>
   <div class="sidebar-list" bind:this={list}>

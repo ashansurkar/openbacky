@@ -51,7 +51,7 @@ public class ReleaseRuntimeTest extends Instrumentation {
 
     private void plugins() throws Exception {
         plugin("app.openbacky.android.AppLockPlugin", Set.of("getStatus", "setEnabled"));
-        plugin("app.openbacky.plugin.NativeSyncPlugin", Set.of("listDeviceMedia", "checkDeviceBackups", "completeEnrollment", "signOut"));
+        plugin("app.openbacky.plugin.NativeSyncPlugin", Set.of("listDeviceMedia", "prepareDevicePhoto", "checkDeviceBackups", "completeEnrollment", "signOut"));
         plugin("app.openbacky.plugin.SharedImportPlugin", Set.of("getPending", "upload", "cancel"));
     }
 

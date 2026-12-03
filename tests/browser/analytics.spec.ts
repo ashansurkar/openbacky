@@ -34,7 +34,7 @@ const test=base.extend<{analytics:{url:string;events:Event[];requests:string[]}}
 // The home page's choice bar waits until the hero has scrolled away (marketing-site/main.js).
 // Marketing pages show a slim bar; Details reveals the status, Privacy details and deletion.
 const marketingDetails=(page:Page)=>page.getByRole('button',{name:'Analytics details',exact:true}).click();
-const pastHero=(page:Page)=>page.evaluate(()=>scrollTo(0,(document.querySelector('#own-cloud') as HTMLElement|null)?.offsetTop??0));
+const pastHero=(page:Page)=>page.evaluate(()=>{const reel=document.querySelector('.reel');scrollTo(0,reel?reel.getBoundingClientRect().top+scrollY+10:0);});
 // PostHog intentionally filters headless browser user agents as bots.
 test.use({userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'});
 // Marketing pages count visits without permission through PostHog's cookieless mode; everything else needs an opt-in.

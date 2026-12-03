@@ -47,10 +47,11 @@ const over=(top:number[],share:number,below:number[])=>top.map((value,index)=>va
 
 describe('album hero title backing',()=>{
   const css=readFileSync(join(root,'src/shell.css'),'utf8'),daylight=readFileSync(join(root,'src/daylight.css'),'utf8');
-  const scrim=/--hero-scrim:color-mix\(in srgb,var\(--ink\) (\d+)%,transparent\)/.exec(css);
+  const scrim=/--hero-scrim:color-mix\(in srgb,var\(--shade\) (\d+)%,transparent\)/.exec(css);
   const base=Object.fromEntries([...daylight.matchAll(/:root\{([^}]+)\}/g)].flatMap(match=>[...match[1].matchAll(/(--[\w-]+):([^;]+)/g)].map(token=>[token[1],token[2].trim()])));
   const themed=(id:string)=>({...base,...Object.fromEntries([...(new RegExp(`:root\\[data-theme=${id}\\]\\{([^}]+)\\}`).exec(daylight)?.[1]??'').matchAll(/(--[\w-]+):([^;]+)/g)].map(token=>[token[1],token[2].trim()]))});
-  test('is a share of the theme ink, from tokens only',()=>{expect(scrim).not.toBeNull();});
+  // --shade is the theme ink in the light themes and near-black in the dark one, so the scrim stays dark.
+  test('is a share of the theme shade, from tokens only',()=>{expect(scrim).not.toBeNull();});
   test('is solid behind every line of the title, which sits above the curve at the cover bottom',()=>{
     expect(css).toContain('.shell-title-scrim{--hero-scrim-solid:calc(var(--hero-title-cover,120px) + 8px)');
     expect(css).toContain('background:linear-gradient(to top,var(--hero-scrim) 0,var(--hero-scrim) var(--hero-scrim-solid),transparent');
@@ -67,7 +68,7 @@ describe('album hero title backing',()=>{
     expect(css).toContain('.shell-header.has-backdrop :is(.archive-search-trigger,.transfers-entry){background:var(--hero-scrim)!important');
   });
   for(const {id} of themes)test(`${id}: on-shell text keeps 4.5:1 over white, grey, black and the shell`,()=>{
-    const tokens=themed(id),share=Number(scrim![1])/100,ink=channels(tokens['--ink']),text=channels(tokens['--on-shell']);
+    const tokens=themed(id),share=Number(scrim![1])/100,shade=tokens['--shade'].startsWith('var(')?tokens[tokens['--shade'].slice(4,-1)]:tokens['--shade'],ink=channels(shade),text=channels(tokens['--on-shell']);
     for(const photo of ['#ffffff','#f4f1e8','#9a9a9a','#000000',tokens['--shell']])expect(contrast(text,over(ink,share,channels(photo))),photo).toBeGreaterThanOrEqual(4.5);
   });
 });

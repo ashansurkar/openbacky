@@ -81,7 +81,7 @@
   <div use:gesture class="pull-status" role="status">
     {#if refreshing||distance>0}
       <span class="indicator" class:armed={band.armed||refreshing} class:refreshing style:--pull={refreshing?1:Math.min(1,distance/threshold)} style:--offset={refreshing?threshold*.5+'px':band.offset*.5+'px'}>
-        <span class="pull-disc" aria-hidden="true"><img class="pull-backy" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="28" height="28"/></span>
+        <span class="pull-disc" aria-hidden="true"><img class="pull-backy backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="28" height="28"/></span>
         <span class="pull-label">{refreshing?'Refreshing…':band.armed?'Release to refresh':'Pull to refresh'}</span>
       </span>
     {/if}
@@ -92,8 +92,8 @@
   .pull-status{position:fixed;z-index:30;top:calc(var(--safe-top,0px) + var(--page-header-height,56px) + 6px);left:50%;transform:translateX(-50%);pointer-events:none}
   /* Backy rides a white disc that follows the finger with a rubber band, then swims while refreshing. */
   .indicator{display:flex;flex-direction:column;align-items:center;gap:6px;transform:translateY(var(--offset,0px))}
-  .pull-disc{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--surface);box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 18%,transparent),0 0 0 1px var(--line)}
-  .armed .pull-disc{background:var(--tint);box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 18%,transparent),0 0 0 2px var(--accent)}
+  .pull-disc{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--surface);box-shadow:0 6px 18px color-mix(in srgb,var(--shade) 18%,transparent),0 0 0 1px var(--line)}
+  .armed .pull-disc{background:var(--tint);box-shadow:0 6px 18px color-mix(in srgb,var(--shade) 18%,transparent),0 0 0 2px var(--accent)}
   .pull-backy{width:28px;height:28px;opacity:calc(.4 + var(--pull,0) * .6);transform:rotate(calc((1 - var(--pull,0)) * -40deg)) scale(calc(.75 + var(--pull,0) * .25))}
   .pull-label{padding:4px 10px;border-radius:var(--radius-pill);background:var(--surface);box-shadow:0 0 0 1px var(--line);color:var(--ink);font-size:.8125rem;font-weight:650;white-space:nowrap}
   .armed .pull-label{color:var(--accent)}

@@ -34,6 +34,24 @@ before(async()=>{
 after(async()=>{if(child&&child.exitCode===null)await new Promise(resolve=>{child.once('exit',resolve);child.kill('SIGTERM');});rmSync(directory,{recursive:true,force:true});});
 
 describe('private accounts, administrator controls and real media processing',()=>{
+  test('original cache validators follow stored bytes and authorized requests',async()=>{
+    const saved=await api('/upload?name=original-cache.png',{method:'PUT',upload:{bytes:imageBytes,mime:'image/png'}}),id=saved.value.entry.id;
+    const path=base+'/api/entries/'+id,headers={Cookie:admin,'X-Openbacky-Viewer':'photo'};
+    const first=await fetch(path+'/download',{headers}),tag=first.headers.get('etag');
+    assert.deepEqual(Buffer.from(await first.arrayBuffer()),imageBytes);
+    assert.match(tag,/^"original-[a-f0-9]{64}"$/);assert.equal(first.headers.get('x-original-cache'),'private');
+    const conditional={...headers,'If-None-Match':tag};
+    assert.equal((await fetch(path+'/download',{method:'HEAD',headers:conditional})).status,304);
+    assert.equal((await fetch(path+'/download',{method:'HEAD',headers:{...conditional,Cookie:''}})).status,401);
+    const ranged=await fetch(path+'/download',{headers:{...conditional,Range:'bytes=0-3'}});
+    assert.equal(ranged.status,206);assert.equal(ranged.headers.get('x-original-cache'),null);assert.equal((await ranged.arrayBuffer()).byteLength,4);
+    const changed=Buffer.from(imageBytes);changed[changed.length-1]^=1;writeFileSync(join(directory,'blobs',id),changed);
+    const next=await fetch(path+'/download',{method:'HEAD',headers:conditional});assert.equal(next.status,200);assert.notEqual(next.headers.get('etag'),tag);
+    assert.equal((await fetch(path+'/fingerprint',{headers:{Cookie:admin,'X-Openbacky-Viewer':'local'}})).status,409);
+    assert.equal((await api('/entries/'+id,{method:'DELETE'})).status,200);
+    assert.equal((await fetch(path+'/download',{method:'HEAD',headers:conditional})).status,404);
+    assert.equal((await api('/trash/'+id,{method:'DELETE'})).status,200);
+  });
   test('completed camera uploads get both previews while another upload session stays unfinished',async()=>{
     const saved=randomUUID(),pending=randomUUID();
     for(const [id,name] of [[saved,'Saved camera.png'],[pending,'Unfinished camera.png']]){
@@ -100,7 +118,11 @@ describe('private accounts, administrator controls and real media processing',()
     const received=(await api('/recipient-shares?direction=received',{cookie:bob})).value.shares[0],sent=(await api('/recipient-shares?direction=sent',{cookie:alice})).value.shares[0];assert.equal(received.id,grant);assert.equal(received.person.household,true);assert.equal(sent.person.household,true);assert.equal((await api('/received/'+grant,{cookie:bob})).value.name,'private.png');assert.equal((await api('/received/'+grant+'/download',{cookie:bob})).status,403);assert.equal((await api('/received/'+grant,{cookie:admin})).status,404);
     const database=new Database(join(directory,'openbacky.sqlite'));database.prepare('UPDATE recipient_shares SET expires_at=1 WHERE id=?').run(grant);database.close();assert.equal((await api('/received/'+grant,{cookie:bob})).status,404);assert.equal((await api('/recipient-shares?direction=received',{cookie:bob})).value.shares.length,0);
     assert.equal((await api('/recipient-shares/'+grant,{method:'PATCH',cookie:alice,data:{hours:0,allowDownload:true}})).value.expiresAt,null);assert.equal((await api('/received/'+grant+'/download',{cookie:bob})).status,200);assert.equal((await api('/recipient-shares/'+grant,{method:'PATCH',cookie:alice,data:{hours:2}})).status,400);
+    const address=base+'/api/received/'+grant+'/download',viewerHeaders={Cookie:bob,'X-Openbacky-Viewer':'photo'};
+    const tag=(await fetch(address,{method:'HEAD',headers:viewerHeaders})).headers.get('etag');
+    const conditional={...viewerHeaders,'If-None-Match':tag};assert.equal((await fetch(address,{method:'HEAD',headers:conditional})).status,304);
     assert.equal((await api('/recipient-shares/'+grant,{method:'DELETE',cookie:bob})).status,404);assert.equal((await api('/recipient-shares/'+grant,{method:'DELETE',cookie:alice})).status,200);assert.equal((await api('/received/'+grant,{cookie:bob})).status,404);
+    assert.equal((await fetch(address,{method:'HEAD',headers:conditional})).status,404);
   });
   test('preview downloads enforce share permissions and keep uploaded metadata',async()=>{
     await waitThumbnail(imageFile.id,'viewer');

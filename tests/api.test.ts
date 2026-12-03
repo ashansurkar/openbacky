@@ -202,6 +202,8 @@ describe('owner, files, shares and security boundaries',()=>{
       if(match[1].trim()) assert.ok(policy.includes('sha256-'+createHash('sha256').update(match[1]).digest('base64')));
     }
     assert.ok(policy.includes("'wasm-unsafe-eval'"));assert.ok(!policy.includes("'unsafe-eval'"));
+    const phoneDirectives=policy.split(';').map(directive=>directive.trim()).filter(directive=>directive.includes('https://device-photos.openbacky.invalid'));
+    assert.equal(phoneDirectives.length,1);assert.match(phoneDirectives[0],/^img-src /);
     const manifest=await (await fetch(base+'/manifest.webmanifest')).json();
     assert.equal(manifest.background_color,'#f2f6f5');assert.equal(manifest.theme_color,'#f2f6f5');
     assert.doesNotMatch(html,/fonts\.(?:googleapis|gstatic)\.com/);assert.match(html,/name="theme-color" content="#f2f6f5"/);assert.match(html,/viewport-fit=cover/);

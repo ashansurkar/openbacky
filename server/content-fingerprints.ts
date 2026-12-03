@@ -13,7 +13,12 @@ CREATE INDEX entry_fingerprint_prefix ON entry_content_fingerprints(size,substr(
 export const fingerprintIdentity=(value:ContentFingerprint)=>createHash('sha256').update(`${value.algorithm}\n${value.size}\n${value.digests.join('\n')}`).digest('hex');
 export const fingerprintInsert='INSERT OR REPLACE INTO entry_content_fingerprints(entry_id,algorithm,size,connector_id,object_key,version_id,storage_revision,digests,fingerprint) SELECT id,?,size,connector_id,object_key,version_id,?,?,? FROM entries WHERE id=? AND size=? AND connector_id IS ? AND object_key IS ? AND version_id IS ? AND deleted_at IS NULL';
 export const fingerprintArgs=(entry:any,fingerprint:ContentFingerprint,revision:string|null=null)=>[FINGERPRINT_ALGORITHM,revision,JSON.stringify(fingerprint.digests),fingerprintIdentity(fingerprint),entry.id,entry.size,entry.connector_id??null,entry.object_key??null,entry.version_id??null];
-export const objectFingerprintRevision=(object:any)=>object&&(object.version||object.VersionId||object.etag||object.ETag||object.httpEtag)?JSON.stringify([object.version||object.VersionId||null,object.etag||object.ETag||object.httpEtag||null]):null;
+export function objectFingerprintRevision(object:any){
+  const version=object?.version||object?.VersionId||null,etag=object?.etag||object?.ETag||object?.httpEtag||null;
+  // Unversioned S3 objects may have the literal version ID "null". A weak tag cannot identify exact bytes.
+  if((!version||version==='null')&&(!etag||/^W\//i.test(etag)))return null;
+  return JSON.stringify([version,etag]);
+}
 export const localFingerprintRevision=(stat:any)=>JSON.stringify([stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs]);
 const fail=(status:number,message:string)=>Object.assign(new Error(message),{status});
 type DB={get:(sql:string,args?:any[])=>Promise<any>;run:(sql:string,args?:any[])=>Promise<any>};
@@ -33,10 +38,11 @@ export async function fingerprintBytes(size:number,source:AsyncIterable<Uint8Arr
   return contentFingerprint(size,digests)!;
 }
 /** Caller enforces own-account download permission and current storage availability. */
-export async function entryFingerprint(db:DB,entry:any,open:()=>Promise<AsyncIterable<Uint8Array>>,revision:string|null=null,currentRevision?:()=>Promise<string|null>){
+export async function entryFingerprint(db:DB,entry:any,open:()=>Promise<AsyncIterable<Uint8Array>>,revision:string|null=null,currentRevision?:()=>Promise<string|null>,cachedOnly=false){
   if(!Number.isSafeInteger(entry.size)||entry.size<0||Math.ceil(entry.size/FINGERPRINT_CHUNK)>FINGERPRINT_MAX_CHUNKS)throw fail(413,'This file is too large to fingerprint.');
   const cached=await db.get('SELECT f.* FROM entry_content_fingerprints f JOIN entries e ON e.id=f.entry_id AND e.deleted_at IS NULL AND e.size=f.size AND e.connector_id IS f.connector_id AND e.object_key IS f.object_key AND e.version_id IS f.version_id WHERE f.entry_id=? AND f.size=? AND f.connector_id IS ? AND f.object_key IS ? AND f.version_id IS ?',[entry.id,entry.size,entry.connector_id??null,entry.object_key??null,entry.version_id??null]);
   if(revision&&cached?.storage_revision===revision&&cached.algorithm===FINGERPRINT_ALGORITHM){try{const value=contentFingerprint(entry.size,JSON.parse(cached.digests));if(value)return value;}catch{/* Rebuild a damaged cache from stored bytes. */}}
+  if(cachedOnly)throw fail(409,'A verified fingerprint is unavailable for this file version.');
   const value=await fingerprintBytes(entry.size,await open());
   if(currentRevision&&await currentRevision()!==revision)throw fail(409,'The stored file changed during fingerprinting.');
   const current=await db.get('SELECT id FROM entries WHERE id=? AND owner=? AND size=? AND connector_id IS ? AND object_key IS ? AND version_id IS ? AND deleted_at IS NULL',[entry.id,entry.owner,entry.size,entry.connector_id??null,entry.object_key??null,entry.version_id??null]);

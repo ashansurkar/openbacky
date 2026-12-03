@@ -1,7 +1,7 @@
 <script lang="ts">
-  // You > Appearance > Colour (Phase 11): four light themes as a native radio group, so arrow
-  // keys move the choice and screen readers announce "1 of 4". A choice applies at once with
-  // a crossfade and is stored on this device only (src/lib/theme.ts).
+  // You > Appearance > Colour (Phase 11): four light themes and one dark one as a native radio
+  // group, so arrow keys move the choice and screen readers announce "1 of 5". A choice applies at
+  // once with a crossfade and is stored on this device only (src/lib/theme.ts).
   import {Check} from '@lucide/svelte';
   import {themes,currentTheme,chooseTheme,type ThemeId} from '$lib/theme';
   let chosen=$state<ThemeId>(typeof document==='undefined'?'harbour':currentTheme());
@@ -13,7 +13,7 @@
     <legend id="theme-picker-legend">Colour</legend>
     <div class="theme-options">
       {#each themes as theme (theme.id)}
-        <label class="theme-option" data-theme-option={theme.id} style:--swatch-shell={theme.shell} style:--swatch-accent={theme.accent} style:--swatch-signal={theme.signal} style:--swatch-bg={theme.bg}>
+        <label class="theme-option" data-theme-option={theme.id} data-surface={theme.pageSurface} style:--swatch-shell={theme.shell} style:--swatch-accent={theme.accent} style:--swatch-signal={theme.signal} style:--swatch-bg={theme.bg}>
           <input class="visually-hidden" type="radio" name="colour-theme" value={theme.id} bind:group={chosen} onchange={()=>chooseTheme(theme.id)} aria-labelledby={'theme-name-'+theme.id} aria-describedby={'theme-note-'+theme.id}/>
           <span class="theme-swatch" aria-hidden="true"><span class="theme-swatch-shell"><i class="theme-swatch-signal"></i></span><i class="theme-swatch-line"></i><i class="theme-swatch-line short"></i><i class="theme-swatch-accent"></i></span>
           <span class="theme-option-text"><strong id={'theme-name-'+theme.id}>{theme.name}</strong><small id={'theme-note-'+theme.id}>{theme.character}</small></span>
@@ -33,10 +33,12 @@
   .theme-option:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
   .theme-option:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:3px}
   /* A small picture of the theme: its header with the highlight mark, two lines of page and the main button. */
-  .theme-swatch{position:relative;display:block;height:84px;overflow:hidden;border-radius:16px;background:var(--swatch-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 8%,transparent)}
+  .theme-swatch{position:relative;display:block;height:84px;overflow:hidden;border-radius:16px;background:var(--swatch-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--shade) 8%,transparent)}
   .theme-swatch-shell{position:absolute;inset:0 0 auto;height:40px;border-radius:0 0 50% 50%/0 0 12px 12px;background:var(--swatch-shell)}
   .theme-swatch-signal{position:absolute;top:13px;left:12px;width:14px;height:14px;border-radius:50%;background:var(--swatch-signal)}
-  .theme-swatch-line{position:absolute;left:12px;bottom:26px;width:52%;height:6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--ink) 16%,transparent)}
+  .theme-swatch-line{position:absolute;left:12px;bottom:26px;width:52%;height:6px;border-radius:var(--radius-pill);background:rgb(20 24 32 / .16)}
+  /* Each swatch pictures its own theme's page, so its lines follow that page, not the one showing the picker. */
+  .theme-option[data-surface=dark] .theme-swatch-line{background:rgb(241 238 234 / .24)}
   .theme-swatch-line.short{bottom:14px;width:34%}
   .theme-swatch-accent{position:absolute;right:10px;bottom:10px;width:26px;height:26px;border-radius:50%;background:var(--swatch-accent)}
   .theme-option-text{display:grid;gap:3px;padding:0 4px;min-width:0}

@@ -76,6 +76,8 @@
     "cleartextAllowed": false,
     "downloadTracking": true,
     "deviceLibrary": true,
+    "devicePhotoOriginal": true,
+    "deviceVideoPlayback": true,
     "deviceMediaSort": true,
     "deviceTrash": true,
     "deviceCleanup": true,
@@ -372,6 +374,7 @@
         "name": "photo.jpg",
         "size": 200,
         "kind": "image",
+        "mime": "image/jpeg",
         "addedAt": 900,
         "modifiedAt": 1000,
         "folderId": "external_primary:DCIM/Camera",
@@ -447,6 +450,17 @@
     "unavailable": {
       "data": null
     }
+  },
+  "prepareDevicePhoto": {
+    "request": {"items":[{"id":"external_primary:42","revision":"external_primary\u001f42\u001f7\u001f200\u001f1000\u001fimage/jpeg"}]},
+    "response": {"ticket":"02020202-0202-4202-8202-020202020202"},
+    "unavailable": {"ticket":null}
+  },
+  "prepareDeviceVideo": {
+    "device": {"items":[{"id":"external_primary:43","revision":"fixture-video-revision"}]},
+    "stored": {"path":"/api/entries/11111111-1111-4111-8111-111111111111/viewer-local-original"},
+    "response": {"ticket":"03030303-0303-4303-8303-030303030303"},
+    "unavailable": {"ticket":null}
   },
   "sharedImport": {
     "pending": {

@@ -41,5 +41,5 @@ database and your accounts stay on your server.
 1. [Install openBacky with Docker Compose](install.md)
 2. [Configure limits, storage and features](configuration.md)
 
-The source code is on [GitHub](https://github.com/ashishventures/openbacky). Report security problems
+The source code is on [GitHub](https://github.com/ashansurkar/openbacky). Report security problems
 privately to [privacy@openbacky.com](mailto:privacy@openbacky.com).

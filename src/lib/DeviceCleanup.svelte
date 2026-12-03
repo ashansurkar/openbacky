@@ -75,7 +75,7 @@
   .kept-files{padding:4px 20px;border:0;border-radius:var(--radius-card);background:var(--surface);box-shadow:0 0 0 1px var(--line)}
   .cleanup-grid article{border-radius:var(--radius-tile)}.cleanup-image{border-radius:var(--radius-tile);overflow:hidden}
   .cleanup-grid article.selected{outline:3px solid var(--accent);outline-offset:-3px}
-  .cleanup-action{border-radius:var(--radius-card);border-top:0;box-shadow:0 0 0 1px var(--line),0 8px 24px color-mix(in srgb,var(--ink) 12%,transparent)}
+  .cleanup-action{border-radius:var(--radius-card);border-top:0;box-shadow:0 0 0 1px var(--line),0 8px 24px color-mix(in srgb,var(--shade) 12%,transparent)}
   .cleanup-result{border-radius:var(--radius-field);background:var(--tint)}
   .age-fields input{border-radius:var(--radius-field)}
   .media-select-target .media-check{border-radius:50%}

@@ -51,7 +51,11 @@ export function createPreviewApi(state:PreviewState='populated',asset:(entry:Sam
   if(path==='/connectors')return json({connectors:data.connectors,nextCursor:null});
   if(path==='/batches')return json({batches:config.batches?[{id:id(70),kind:'move',status:'running',total:24,completed:9,failed:0},{id:id(71),kind:'copy',status:'completed_with_errors',total:6,completed:4,failed:2,items:[{entryId:id(5),status:'failed',error:'A file with this name already exists.'}]}]:[]});
   // Fictional weekly counts for the Admin page's Analytics tab.
-  if(path==='/admin/analytics'){const week=(scale:number)=>({sites:[{host:'openbacky.com',visitors:Math.round(412*scale),pageviews:Math.round(1180*scale)},{host:'app.openbacky.com',visitors:Math.round(96*scale),pageviews:Math.round(640*scale)}],sources:[{name:'Search',visits:Math.round(380*scale)},{name:'Direct',visits:Math.round(210*scale)}],clicks:Math.round(88*scale),signups:Math.round(14*scale),activated:Math.round(9*scale),retained:Math.round(6*scale),eligible:Math.round(11*scale),failed:Math.round(3*scale),affected:Math.round(2*scale),retried:Math.round(5*scale)});return json({connected:true,current:week(1),previous:week(.8)});}
+  if(path==='/admin/analytics'){const days=params.get('days')==='28'?28:7,f=days/7,r=(n:number)=>Math.round(n);
+    const week=(scale:number)=>({sites:[{host:'openbacky.com',visitors:r(412*scale),pageviews:r(1180*scale)},{host:'app.openbacky.com',visitors:r(96*scale),pageviews:r(640*scale)}],clicks:r(88*scale),signups:r(14*scale),activated:r(9*scale),retained:r(6*scale),eligible:r(11*scale),failed:r(3*scale),affected:r(2*scale),retried:r(5*scale),
+      pricing:r(120*scale),android:r(31*scale),selfHost:r(18*scale),storageConnected:r(3*scale),albums:r(12*scale),shares:r(7*scale),onboarded:r(8*scale),active:r(27*scale),errors:r(4*scale),errorAccounts:r(2*scale)});
+    return json({connected:true,days,generated:Date.now(),current:week(f),previous:week(f*.8),sources:[{name:'Search',current:r(380*f),previous:r(300*f)},{name:'Direct',current:r(210*f),previous:r(190*f)},{name:'newsletter',current:r(40*f),previous:0}],
+      database:{current:{signups:r(16*f),activated:r(10*f),members:r(3*f)},previous:{signups:r(12*f),activated:r(8*f),members:r(2*f)},weeks:[3,5,4,6,2,7,5,8,6,7,7,9]}});}
   // Fictional accounts only: the operator's Storage tab, sorted by total bytes.
   if(path==='/admin/storage'){const GiB=1024**3,MiB=1024**2,users=[
     {id:id(901),email:'river.harbour@example.test',displayName:'River Harbour',disabled:false,managedBytes:Math.round(8.4*GiB),ownBytes:Math.round(212*GiB),albumContributionBytes:2*GiB,files:18420},
@@ -61,7 +65,16 @@ export function createPreviewApi(state:PreviewState='populated',asset:(entry:Sam
     {id:id(905),email:'morgan.longname-with-a-very-long-address@example.test',displayName:null,disabled:true,managedBytes:Math.round(240*MiB),ownBytes:0,albumContributionBytes:0,files:96},
     {id:id(906),email:'new.member@example.test',displayName:'New Member',disabled:false,managedBytes:0,ownBytes:0,albumContributionBytes:0,files:0}];
     const ownBytes=users.reduce((n,u)=>n+u.ownBytes,0),byoByProvider=[{provider:'b2',connections:2,accounts:2,files:17905,bytes:ownBytes}];
-    return json({summary:{users:users.length,managedOnly:3,ownOnly:1,both:1,none:1,managedBytes:users.reduce((n,u)=>n+u.managedBytes,0),ownBytes,albumContributionBytes:users.reduce((n,u)=>n+u.albumContributionBytes,0),files:users.reduce((n,u)=>n+u.files,0)},users,byoByProvider});}
+    // Account details, household plans and 30 recorded days of totals, as the hosted Worker reports them.
+    const day=86_400_000,plans=['family','family','byo','plus','free','free'],limits:Record<string,number>={free:10,byo:10,plus:100,family:1024};
+    const detailed=users.map((u,i)=>({...u,managedFiles:u.managedBytes?Math.ceil(u.files/(u.ownBytes?20:1)):0,ownFiles:u.ownBytes?u.files-(u.managedBytes?Math.ceil(u.files/20):0):0,
+      trashBytes:Math.round(u.managedBytes*[.04,.12,0,.02,0,0][i]),lastUpload:u.files?Date.now()-[0,2,21,40,400,0][i]*day:null,
+      household:{plan:plans[i],managedBytes:plans[i]==='family'?Math.round(14.6*GiB):u.managedBytes,limitBytes:limits[plans[i]]*GiB,recovering:false}}));
+    const managedBytes=users.reduce((n,u)=>n+u.managedBytes,0),total=managedBytes+users.reduce((n,u)=>n+u.ownBytes,0);
+    const trend=Array.from({length:30},(_,i)=>({day:new Date(Date.now()-(29-i)*day).toISOString().slice(0,10),managedBytes:Math.round(managedBytes*(0.82+i*0.006)),ownBytes:Math.round(ownBytes*(0.9+i*0.003)),files:24000+i*40,users:users.length}));
+    return json({summary:{users:users.length,managedOnly:3,ownOnly:1,both:1,none:1,managedBytes,ownBytes,albumContributionBytes:users.reduce((n,u)=>n+u.albumContributionBytes,0),files:users.reduce((n,u)=>n+u.files,0),
+      disabled:1,trashBytes:detailed.reduce((n,u)=>n+u.trashBytes,0),media:{photoBytes:Math.round(total*.55),videoBytes:Math.round(total*.38),otherBytes:total-Math.round(total*.55)-Math.round(total*.38)}},
+      users:detailed,byoByProvider,trend,generated:Date.now(),households:{resolved:5,total:5,plans:[{plan:'free',households:2},{plan:'byo',households:1},{plan:'family',households:1},{plan:'plus',households:1}],nearLimit:0,recovering:0}});}
   if(path==='/push')return json({configured:false,publicKey:'',subscriptions:[]});
   // Photos' pending poll: `latest` moves when the simulated phone finishes an upload, so the feed reloads.
   if(path==='/uploads'&&params.get('library')==='pending')return json({pending:[],latest:(data as {latestUpload?:string}).latestUpload??null});

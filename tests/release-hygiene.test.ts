@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {dirname,join,relative,resolve} from 'node:path';
 import {SCHEMA_VERSION} from '../server/core';
-import {PRIVATE_PATHS,isPrivatePath,writePublicSource} from '../scripts/public-source';
+import {HOSTED_PATHS,PRIVATE_PATHS,isPrivatePath,matchesEntry,writePublicSource} from '../scripts/public-source';
 
 const read=(path:string)=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 // The public archive itself has no Git metadata, so checks against the private tree skip there.
@@ -15,6 +15,12 @@ test('private tooling paths match whole folders or exact files only',()=>{
  for(const path of ['server/index.ts','scripts/runtime-notices.ts','docs/RECOVERY.md','AGENTS.md.bak','infrastructure.md','tests/api.test.ts'])expect(isPrivatePath(path)).toBe(false);
 });
 
+test('the hosted service is left out of the public source while shared code stays',()=>{
+ for(const path of ['cloudflare/worker.ts','cloudflare/migrations/0001_initial.sql','wrangler.jsonc','worker-configuration.d.ts','tests/hosted-tenancy.test.ts','tests/hosted-billing.test.ts','tests/managed-storage.test.ts','docs/HOSTED_BILLING.md','docs/PRODUCTION.md','docs/STAGING.md','docs/PLAY_STORE_OPEN_TESTING.md'])expect(isPrivatePath(path)).toBe(true);
+ for(const path of ['src/routes/+page.svelte','server/index.ts','media-container/processor.ts','tests/server-info.test.ts','tests/runtimes.ts','tests/hostedx.test.ts','cloudflare.md','docs/RECOVERY.md','docs/SELF_HOSTED_RELEASE.md','docs/self-hosting/install.md','docs/AUTHENTICATION.md'])expect(isPrivatePath(path)).toBe(false);
+ expect(matchesEntry('tests/hosted-*','tests/hosted-signup.test.ts')).toBe(true);
+});
+
 test.skipIf(!inPrivateCheckout)('public source archive omits private tooling and keeps the self-hosted build inputs',()=>{
  const tracked=spawnSync('git',['ls-tree','-r','--name-only','HEAD'],{encoding:'utf8',maxBuffer:1<<28}).stdout.split('\n');
  for(const path of PRIVATE_PATHS)expect(tracked.some(file=>path.endsWith('/')?file.startsWith(path):file===path)).toBe(true);
@@ -23,8 +29,26 @@ test.skipIf(!inPrivateCheckout)('public source archive omits private tooling and
   const output=join(dir,'source.tar.gz'),result=writePublicSource('HEAD',output);
   const files=spawnSync('tar',['-tzf',output],{encoding:'utf8',maxBuffer:1<<28}).stdout.split('\n').map(path=>path.slice(result.prefix.length));
   expect(result.omitted).toBeGreaterThan(0);
-  for(const path of ['Dockerfile','compose.release.yaml','.env.example','server/index.ts','scripts/runtime-notices.ts','tests/api.test.ts'])expect(files).toContain(path);
+  for(const path of ['Dockerfile','compose.release.yaml','.env.example','server/index.ts','scripts/runtime-notices.ts','tests/api.test.ts','tests/runtimes.ts','media-container/processor.ts'])expect(files).toContain(path);
   expect(files.filter(path=>path.startsWith('.git/'))).toEqual([]);
+  for(const entry of HOSTED_PATHS)expect(tracked.some(file=>matchesEntry(entry,file))).toBe(true);
+  expect(files.filter(path=>path.startsWith('cloudflare/')||path.startsWith('tests/hosted-'))).toEqual([]);
+  // Public code must not statically import the hosted Worker, and public tests that read hosted files
+  // must check tests/runtimes.ts first, so the archive installs, builds and tests on its own.
+  const code=files.filter(path=>/\.(ts|js|mjs|svelte)$/.test(path)&&path!=='tests/release-hygiene.test.ts'&&path!=='scripts/public-source.ts');
+  const staticImports=code.filter(path=>/(?:from\s*|import\s*\(\s*)['"](?:\.\.?\/)+cloudflare\//.test(read(path)));
+  expect(staticImports).toEqual([]);
+  const unguarded=code.filter(path=>path.startsWith('tests/')&&path!=='tests/runtimes.ts'&&read(path).includes('cloudflare/')&&!read(path).includes("from './runtimes'"));
+  expect(unguarded).toEqual([]);
+  // Public Markdown never links to a file the archive leaves out (hosted docs are named as plain paths instead).
+  const included=new Set(files),brokenLinks:string[]=[],repo=new URL('..',import.meta.url).pathname;
+  for(const path of files.filter(path=>path.endsWith('.md')))
+   for(const [,target] of read(path).matchAll(/\]\(([^)#\s]+\.md)(?:#[^)]*)?\)/g)){
+    if(/^[a-z]+:/i.test(target))continue;
+    const resolved=relative(repo,resolve(repo,dirname(path),target));
+    if(!included.has(resolved)&&isPrivatePath(resolved))brokenLinks.push(`${path} -> ${target}`);
+   }
+  expect(brokenLinks).toEqual([]);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 

@@ -253,6 +253,29 @@ test('local thumbnail pixel size is additive and keeps opaque identity/revision 
   expect(fixture.unavailable).toEqual({data:null});expect(JSON.stringify(request)).not.toMatch(/content:\/\/|token|objectKey/);
 });
 
+test('a device photo is selected by revision and returns only a one-use display ticket',()=>{
+  const fixture=load('plugin-responses.json');
+  const request:Parameters<import('../src/lib/native-sync-contract').NativeSyncPlugin['prepareDevicePhoto']>[0]=fixture.prepareDevicePhoto.request;
+  const result:Awaited<ReturnType<import('../src/lib/native-sync-contract').NativeSyncPlugin['prepareDevicePhoto']>>=fixture.prepareDevicePhoto.response;
+  const {id,revision,mime}=fixture.deviceMedia.items[0];
+  expect(fixture.androidCapabilities.devicePhotoOriginal).toBe(true);expect(mime).toBe('image/jpeg');expect(request.items).toEqual([{id,revision}]);
+  expect(Object.keys(result)).toEqual(['ticket']);expect(result.ticket).toMatch(/^[a-f0-9-]{36}$/);
+  expect(fixture.prepareDevicePhoto.unavailable).toEqual({ticket:null});
+});
+
+test('video playback accepts a selected revision or an owned route and releases the display ticket',()=>{
+  type Plugin=import('../src/lib/native-sync-contract').NativeSyncPlugin;
+  const fixture=load('plugin-responses.json'),sample=fixture.prepareDeviceVideo;
+  const inputs:Parameters<Plugin['prepareDeviceVideo']>[0][]=[sample.device,sample.stored];
+  const result:Awaited<ReturnType<Plugin['prepareDeviceVideo']>>=sample.response;
+  const release:Parameters<Plugin['releaseDeviceVideo']>[0]={ticket:result.ticket!};
+  expect(fixture.androidCapabilities.deviceVideoPlayback).toBe(true);
+  expect(inputs[0]).toEqual({items:[{id:'external_primary:43',revision:'fixture-video-revision'}]});
+  expect(inputs[1]).toEqual({path:'/api/entries/11111111-1111-4111-8111-111111111111/viewer-local-original'});
+  expect(release).toEqual(sample.response);expect(sample.unavailable).toEqual({ticket:null});
+  expect(JSON.stringify(sample)).not.toMatch(/content:\/\/|objectKey|bearer/i);
+});
+
 test('Google bridge exchanges only a transient ID token for a server nonce',()=>{
  const fixture=load('google-sign-in.json');
  const request:Parameters<import('../src/lib/native-sync-contract').NativeGoogleSignInPlugin['signIn']>[0]=fixture.request;

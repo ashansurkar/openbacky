@@ -16,6 +16,9 @@ normative specification; the prototypes only illustrate it.
 ## Agreed with the user (2026-11-26)
 
 - Look E, **harbour teal and apricot**, light theme only. No dark mode.
+  Update 2026-12-03: the user added **Dark ink and coral** as a fifth colour
+  theme (`data-theme=ink`), chosen like the others; it is not a dark mode and
+  Harbour (light) stays the default. See DESIGN.md "Themes".
 - Curves inspired by Collect: arched page headers, rounded cards and sheets,
   a round main action button (a 60px circle since 2026-11-27, 52px on compact
   phones since 2026-11-29; first a soft "blob").
@@ -587,7 +590,8 @@ Exit: both runtimes pass the new tests and `bun run cf:check`. No UI change.
   values in `src/`. Theme done in `438a88c` (tokens, Archivo variable
   weight and width, radius tokens, texture and chamfers removed; contrast
   table in `DESIGN.md`). The sign-in panel shows `static/auth/backy-harbour.svg` (Backy
-  carrying files across a calm harbour), replacing the folded-prints art.
+  carrying files across a calm harbour), replacing the folded-prints art. That art
+  was retired on 2026-12-04 for the theme-coloured `AuthArt` panel (`DESIGN.md`).
   Left for later: tile radii stay until Phase 3;
   `preview/browser.ts` and Android `layout/app_lock.xml` still carry old
   colours and fonts. Apricot (`signal`) is 1.6:1 on `bg`, so an apricot mark
@@ -983,7 +987,8 @@ on the same tokens as the harbour theme:
 | **Ink and coral** | Most neutral; everyday photos carry the colour |
 | **Plum and tangerine** | Warmer and playful; feels like a family app |
 
-- Light only, as agreed; no dark mode.
+- Light only, as agreed; no dark mode. (2026-12-03: one dark colour theme,
+  Dark ink and coral, joined the picker; still no system dark mode.)
 - The choice is stored **on each device** (no server change); it can move to
   the account later.
 - Every theme must pass the same contrast checks as harbour, and the signal

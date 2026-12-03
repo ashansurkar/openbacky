@@ -248,6 +248,8 @@ export type Capabilities = {
   downloadTracking?: boolean;
   deviceCleanup?: boolean;
   deviceLibrary?: boolean;
+  devicePhotoOriginal?: boolean;
+  deviceVideoPlayback?: boolean;
   deviceMediaSort?: boolean;
   deviceStatusCache?: boolean;
   deviceTrash?: boolean;
@@ -316,7 +318,7 @@ export type DeviceThumbnailRequest = {items:DeviceMediaSelection[];size?:number}
 export type DeviceMediaBackup = {jobId:string;state:UploadJobState;entryId:string|null;destination:SyncDestination|null};
 export type DeviceCachedStatus = {state:'backed-up'|'not-backed-up';entryId:string|null;checkedAt:number};
 export type DeviceStatusCacheRequest = {accountId:string;origin:string;deviceSessionId:string;items:(DeviceMediaSelection&Pick<DeviceCachedStatus,'state'|'entryId'>)[]};
-export type DeviceMedia = DeviceMediaSelection & {name:string;kind:MediaKind;size:number;addedAt:number;takenAt?:number|null;modifiedAt:number;folderId:string;folderPath:string;backups:DeviceMediaBackup[];cachedStatus?:DeviceCachedStatus};
+export type DeviceMedia = DeviceMediaSelection & {name:string;kind:MediaKind;mime?:string|null;size:number;addedAt:number;takenAt?:number|null;modifiedAt:number;folderId:string;folderPath:string;backups:DeviceMediaBackup[];cachedStatus?:DeviceCachedStatus};
 export type DeviceMediaPage = {items:DeviceMedia[];total:number;deviceTotal?:number;snapshot?:string;nextCursor:string|null;limitedAccess:boolean;deviceSessionId:string|null;origin:string|null};
 export type DeviceMediaSort = 'newest'|'largest'|'smallest';
 export type DeviceMediaQuery = {ids?:string[];cursor?:string|null;limit?:number;folder?:string;search?:string;cacheAccountId?:string;sort?:DeviceMediaSort};
@@ -511,6 +513,7 @@ export type CollaborationPushResult = {
 
 export type NativeSyncPlugin = {
   getCapabilities(): Promise<Capabilities>;
+  viewerNetwork(): Promise<{unmetered:boolean}>;
   getPermissionState(): Promise<PermissionState>;
   requestMediaAccess(options: MediaAccessRequest): Promise<PermissionState>;
   openMediaAccessSettings(): Promise<PermissionState>;
@@ -522,6 +525,9 @@ export type NativeSyncPlugin = {
   listDeviceMedia(query:DeviceMediaQuery): Promise<DeviceMediaPage>;
   cacheDeviceMediaStatus(input:DeviceStatusCacheRequest): Promise<CommandResult>;
   deviceThumbnail(input:DeviceThumbnailRequest): Promise<{data:string|null}>;
+  prepareDevicePhoto(input:{items:DeviceMediaSelection[]}): Promise<{ticket:string|null}>;
+  prepareDeviceVideo(input:{items:DeviceMediaSelection[]}|{path:string}): Promise<{ticket:string|null}>;
+  releaseDeviceVideo(input:{ticket:string}): Promise<void>;
   openDeviceMedia(input:{items:DeviceMediaSelection[]}): Promise<CommandResult>;
   uploadDeviceMedia(input:DeviceUploadRequest): Promise<DeviceUploadResult>;
   getDeviceCleanupSettings(): Promise<DeviceCleanupSettings>;

@@ -40,7 +40,7 @@
     {#if !native}<p class="you-help">Connect an Android app from the installed openBacky application.</p>{/if}
   </div>
   {#if error&&!target}<div class="error you-error" role="alert">{error}</div>{/if}
-  {#if loading&&!sessions.length}<ContentSkeleton mode="rows" label="Loading devices…"/>{:else if !sessions.length&&!error}<div class="empty compact you-empty"><span class="you-backy" aria-hidden="true"><img src="/icons/brand/whale-128.png" alt="" width="48" height="48"/></span><p>No Android devices are connected.</p></div>
+  {#if loading&&!sessions.length}<ContentSkeleton mode="rows" label="Loading devices…"/>{:else if !sessions.length&&!error}<div class="empty compact you-empty"><span class="you-backy" aria-hidden="true"><img class="backy-mark" src="/icons/brand/whale-128.png" alt="" width="48" height="48"/></span><p>No Android devices are connected.</p></div>
   {:else}<div class="session-list you-list">{#each sessions as session (session.id)}
     <article class="session-row you-item">
       <span class="you-icon" aria-hidden="true"><Smartphone size={20}/></span>

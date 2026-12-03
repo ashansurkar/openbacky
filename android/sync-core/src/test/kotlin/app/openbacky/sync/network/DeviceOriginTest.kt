@@ -142,16 +142,9 @@ class DeviceOriginTest {
 
 private fun readNearby(relative: String): String {
     val cwd = java.io.File(System.getProperty("user.dir") ?: ".").canonicalFile
-    val roots = generateSequence(cwd) { it.parentFile }.take(6)
-    val files = roots.flatMap { root ->
-        sequenceOf(
-            java.io.File(root, relative),
-            java.io.File(root, "sync-core/$relative"),
-            java.io.File(root, "android/$relative"),
-            java.io.File(root, "android/sync-core/$relative"),
-            java.io.File(root, "../$relative"),
-        )
-    }
+    // Nested worktrees must check only the Android project that Gradle is testing.
+    val root = generateSequence(cwd) { it.parentFile }.first { java.io.File(it, "settings.gradle.kts").isFile }
+    val files = sequenceOf(java.io.File(root, relative), java.io.File(root, "sync-core/$relative"))
     return files.firstOrNull { it.isFile }?.readText()
         ?: throw java.io.FileNotFoundException("$relative (cwd=$cwd)")
 }

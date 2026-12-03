@@ -52,14 +52,16 @@ describe('album controls contrast',()=>{
   for(const {id} of themes)test(`${id}: count line, dot ring and solid Add pass`,()=>{
     const t=themed(id);
     expect(contrast(t['--on-shell'],t['--shell'])).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(t['--signal'],t['--ink'])).toBeGreaterThanOrEqual(3);
+    // The dot's ring is --shade: the ink in the light themes, near-black on the dark one.
+    const shade=t['--shade'].startsWith('var(')?t[t['--shade'].slice(4,-1)]:t['--shade'];
+    expect(contrast(t['--signal'],shade)).toBeGreaterThanOrEqual(3);
     expect(contrast(t['--ink'],t['--surface'])).toBeGreaterThanOrEqual(3);
     expect(contrast(t['--on-accent'],t['--accent'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t['--accent'],t['--tint'])).toBeGreaterThanOrEqual(4.5);
   });
-  test('the dot is a mark with an ink ring, and the count line is not apricot',()=>{
+  test('the dot is a mark with a shade ring, and the count line is not apricot',()=>{
     const controls=readFileSync(join(import.meta.dir,'..','src/lib/CollectionControls.svelte'),'utf8'),css=readFileSync(join(import.meta.dir,'..','src/shell.css'),'utf8');
-    expect(controls).toContain('.view-dot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--ink)}');
+    expect(controls).toContain('.view-dot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--shade)}');
     expect(css).toContain('.shell-header.has-backdrop .shell-header-title .shell-header-detail{margin-top:6px;color:var(--on-shell)}');
     expect(css).not.toMatch(/shell-header-detail[^}]*--signal/);
   });

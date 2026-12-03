@@ -16,6 +16,7 @@
   export let title:string;
   export let onError:()=>void;
   export let resumeAt=0;
+  export let resumePlaying=false;
   export let posterPath='';
   export let spaceId='';
   export let aspect=16/9;
@@ -39,7 +40,7 @@
   let nativeHLS=false,preferredQuality=preferences.quality,qualityOpen=false,loadedKey='',generation=0,disposed=false;
   let posterUrl='',posterAspect=0,started=false,paused=true,buffering=false,ended=false,failed=false;
   let time=0,duration=0,volume=1,muted=false,fullscreen=false,fullscreenAvailable=false,notice='';
-  let restoreAt=resumeAt,restorePlaying=false,readyPending=false,presentationWasActive=false;
+  let restoreAt=resumeAt,restorePlaying=resumePlaying,playIntended=resumePlaying,readyPending=false,presentationWasActive=false;
   let buffered:{start:number;end:number}[]=[],volumeBeforeMute=1;
   let bufferingShown=false,bufferTimer:ReturnType<typeof setTimeout>|undefined;
   let scrubbing=false,scrubTime=0,scrubSeekAt=0,hoverAt:number|null=null;
@@ -66,11 +67,13 @@
   $: showBuffering(buffering&&!scrubbing);
 
   export function currentTime(){return media?.currentTime||restoreAt||0;}
-  export function pausePlayback(){restorePlaying=false;media?.pause();}
+  export function wantsPlayback(){return playIntended||!!media&&!media.paused&&!media.ended;}
+  export function pausePlayback(){playIntended=false;restorePlaying=false;media?.pause();}
   export function resumePlayback(){
     if(!media||disposed)return;
+    playIntended=true;
     if(readyPending){restorePlaying=true;buffering=true;if(!media.currentSrc&&!media.getAttribute('src'))return;}
-    notice='';void media.play().catch(reason=>{if(!disposed&&reason?.name!=='AbortError')notice='Press play to start the video.';});
+    notice='';void media.play().catch(reason=>{if(!disposed&&!media.error&&reason?.name!=='AbortError'){playIntended=false;notice='Press play to start the video.';}});
   }
   // The button is inert under the open sheet, so focus returns once the update lands.
   export function closeQuality(){if(!qualityOpen)return false;qualityOpen=false;void tick().then(()=>qualityButton?.focus());return true;}
@@ -113,10 +116,11 @@
   }
   function ready(){
     duration=Number.isFinite(media.duration)?media.duration:0;
+    if(!posterPath&&media.videoWidth&&media.videoHeight)posterAspect=media.videoWidth/media.videoHeight;
     if(!readyPending||media.readyState<1)return;
     if(restoreAt>0&&duration>0){media.currentTime=Math.min(restoreAt,Math.max(0,duration-.05));restoreAt=0;}
-    if(media.readyState<3)return;
-    readyPending=false;if(restorePlaying){restorePlaying=false;resumePlayback();}
+    if(media.readyState<3&&!restorePlaying)return;
+    readyPending=false;if(restorePlaying){restorePlaying=false;if(!document.hidden)resumePlayback();else playIntended=false;}
   }
   function updateTime(){time=media.currentTime||0;}
   function stopProgress(){if(progressFrame!==undefined)cancelAnimationFrame(progressFrame);progressFrame=undefined;}
@@ -288,13 +292,13 @@
 <section bind:this={shell} inert={qualityOpen} class="custom-video" class:is-fullscreen={fullscreen} class:controls-hidden={!controlsVisible} style={`--video-aspect:${displayAspect}`} aria-label={'Video player: '+title} aria-keyshortcuts="Space K M F ArrowLeft ArrowRight J L" tabindex="0" onkeydown={keydown} onpointermove={event=>{if(event.pointerType==='mouse')revealControls();}} onfocusin={revealControls} onfocusout={scheduleHide}>
   <div class="video-picture">
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video bind:this={media} use:connect class:poster-visible={!started} poster={posterUrl||undefined} aria-label={title} playsinline preload="metadata" disablepictureinpicture disableremoteplayback
+    <video bind:this={media} use:connect class:poster-visible={!started&&!!posterPath} poster={posterUrl||undefined} aria-label={title} playsinline preload="metadata" disablepictureinpicture disableremoteplayback
       onloadedmetadata={ready} oncanplay={()=>{buffering=false;ready();}} ondurationchange={()=>{duration=Number.isFinite(media.duration)?media.duration:0;sessionPosition();}}
       ontimeupdate={updateTime} onprogress={updateBuffer} onvolumechange={updateVolume}
-      onplay={()=>{paused=false;ended=false;notice='';}} onplaying={()=>{started=true;paused=false;buffering=false;claimSession();}} onpause={()=>{paused=true;updateTime();sessionPosition();}}
+      onplay={()=>{playIntended=true;paused=false;ended=false;notice='';}} onplaying={()=>{started=true;paused=false;buffering=false;claimSession();}} onpause={()=>{if(!readyPending&&!media.error&&!failed)playIntended=false;paused=true;updateTime();sessionPosition();}}
       onwaiting={()=>buffering=!media.paused} onseeking={()=>buffering=started&&!media.paused} onseeked={()=>{buffering=false;sessionPosition();}}
-      onended={()=>{paused=true;ended=true;buffering=false;sessionPosition();onEnded();}} onerror={()=>{if(media.error?.code!==1)fail();}}></video>
-    {#if !started}<div class="video-poster" aria-hidden="true">{#if posterPath}<Thumbnail path={posterPath} {spaceId} variant="viewer" kind="video" onVisible={(url,width,height,uncropped)=>{posterUrl=url;if(uncropped&&width>0&&height>0)posterAspect=width/height;}}/>{/if}</div>{/if}
+      onended={()=>{playIntended=false;paused=true;ended=true;buffering=false;sessionPosition();onEnded();}} onerror={()=>{if(media.error?.code!==1)fail();}}></video>
+    {#if !started&&posterPath}<div class="video-poster" aria-hidden="true"><Thumbnail path={posterPath} {spaceId} variant="viewer" kind="video" onVisible={(url,width,height,uncropped)=>{posterUrl=url;if(uncropped&&width>0&&height>0)posterAspect=width/height;}}/></div>{/if}
     {#if paused&&(!started||ended)&&!bufferingShown&&!failed}<div class="video-cue" aria-hidden="true"><span in:pop out:burst>{#if ended}<RotateCcw size={30}/>{:else}<Play size={30} fill="currentColor"/>{/if}</span></div>{/if}
     {#if feedback}{#key feedback.key}<div class={'video-feedback '+feedback.side} aria-hidden="true"><span>
       {#if feedback.icon==='play'}<Play size={26} fill="currentColor"/>{:else if feedback.icon==='pause'}<Pause size={26} fill="currentColor"/>{:else if feedback.icon==='back'}<RotateCcw size={24}/>{:else if feedback.icon==='forward'}<RotateCw size={24}/>{:else if feedback.icon==='muted'}<VolumeX size={24}/>{:else}<Volume2 size={24}/>{/if}
@@ -334,7 +338,7 @@
     <div class="viewer-sheet-head" data-sheet-handle><div class="viewer-sheet-grip"><i></i></div><h3 id={'playback-title-'+sheetId} tabindex="-1" data-sheet-focus>Playback</h3><p>Remembered on this device.</p></div>
     <div class="playback-settings" role="group" aria-label="Playback settings">
       {#if qualityOptions.length>1}<div class="quality-list" role="group" aria-label="Playback quality">{#each qualityOptions as option (option.value)}<button aria-pressed={qualityChoice===option.value} onkeydown={qualityKeys} onclick={()=>chooseQuality(option.value)}><span>{option.label}</span><small>{option.note}</small>{#if qualityChoice===option.value}<Check size={18}/>{/if}</button>{/each}</div>
-      {:else}<p class="quality-single">This video plays as uploaded.</p>{/if}
+      {:else}<p class="quality-single">{playbackType==='device'?'Playing the original on this phone.':'This video plays as uploaded.'}</p>{/if}
       <label class="settings-volume">{#if muted||volume===0}<VolumeX size={20}/>{:else}<Volume2 size={20}/>{/if}<span class="visually-hidden">Volume</span><input type="range" aria-label="Volume" aria-valuetext={Math.round((muted?0:volume)*100)+'%'} min="0" max="1" step="0.05" value={muted?0:volume} style={`--fill:${(muted?0:volume)*100}%`} oninput={event=>changeVolume(Number(event.currentTarget.value))} onkeydown={rangeKeys}/></label>
     </div>
   </div>

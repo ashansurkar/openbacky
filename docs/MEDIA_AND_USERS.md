@@ -1,5 +1,37 @@
 # Media and user management
 
+## Opening a photo
+
+The signed-in viewer opens with the existing 1,440 px preview. It checks for
+a verified copy on the Android phone that backed up the photo and for a
+previously viewed original on the device. A retained original needs a fresh
+download permission and file-version check. Both checks can succeed without
+transferring the photo again.
+
+After the preview settles for 750 ms, a larger JPEG, PNG, WebP or AVIF up to
+16 MiB can upgrade automatically. The preview stays visible until the original
+decodes. A quality change preserves the current zoom, pan and any gesture
+already in progress. Leaving the photo cancels pending work. Data Saver, slow connections,
+cellular and unidentified mobile networks leave the choice to **Original**.
+The viewer can also switch back to the preview for the rest of that visit.
+Public and guest links keep the manual control when downloads are allowed.
+
+The original cache uses up to 64 MiB and 128 photos per signed-in account on
+this browser or device. It evicts older entries and clears them at sign-out
+or account change. Verified Android originals are read from the photo library
+without creating a second persistent copy.
+
+On Android, photos in the Photos timeline share a viewer and follow the same
+order when you swipe or use Previous and Next. A photo that has never been
+backed up opens from the phone. The viewer can show a local thumbnail while
+Android confirms the signed-in account still owns this phone’s enrollment
+and opens the full file. If the server is unreachable, the local thumbnail
+remains available. For a backed-up photo, the viewer shows an authorized
+server preview until it verifies the phone copy. Zoom and pan carry over when the original appears.
+The Original control disappears when the phone original is on screen.
+For cloud previews, both portrait and landscape currently use a 1,440 px
+long edge, preserving the photo’s aspect ratio.
+
 The initial setup creates an ADMIN. Public signup is unavailable. Administrators use Users to create ADMIN or MEMBER accounts, assign storage connections, reset passwords, disable accounts, and open user spaces. Creation and reset reveal a temporary password once; deliver it securely yourself. The member must replace it before file access. Password changes invalidate previous sessions. Disabled accounts lose sessions and share links; deleting an account requires it to be disabled and empty. An administrator cannot disable or demote their own account.
 
 Members access only their own files and assigned cloud connections. Local disk is available to every active account. Administrators can open each member’s space explicitly. This is application-level privacy: instance administrators and host operators are trusted. Storage quota is an instance-wide logical limit, not a per-user quota.
@@ -10,7 +42,9 @@ The disposable cache defaults to 512 MiB, evicts least recently used entries, re
 
 Camera RAW photos (Sony ARW, Canon CR2/CR3, Nikon NEF/NRW, Adobe DNG, Fujifilm RAF, Olympus ORF, Panasonic RW2, Pentax PEF, Samsung SRW, Sigma X3F and the other extensions in `media-container/media-types.ts`) follow Immich's approach. ExifTool extracts the JPEG the camera embedded (`JpgFromRaw`, `JpgFromRaw2`, then `PreviewImage`) and that JPEG is used when its long side is at least 1440 px. Embedded JPEGs over 60 megapixels are reduced to the largest viewer size before rendering. A smaller or missing preview falls back to a half-size LibRaw decode with camera white balance; if LibRaw is missing, a smaller embedded preview is kept rather than failing. Before decoding, LibRaw must identify a sensor frame within the 100-megapixel budget. The decoder also runs with a 128 MiB output-file limit. Orientation, capture time and the real sensor dimensions come from the RAW file, and RAW files above 100 megapixels are refused. Browsers send no MIME type for RAW and several video containers, so both runtimes record the type implied by the extension at upload time. The original RAW stays downloadable and is never rewritten. `.ts`, `.jp2`, `.jxl`, `.bmp`, `.svg` and `.psd` are not treated as media because the bundled decoders cannot read them reliably (and `.ts` is usually TypeScript).
 
-Video playback uses the browser’s native codec support and byte-range requests; there is no transcoding or HLS. Unsupported formats can be downloaded. Private videos on HTTPS object storage get five-minute signed URLs, which can remain usable until expiry after session/access revocation. Public-share playback stays behind the API so new requests respect expiry and revocation. Local and HTTP-endpoint video playback also use the API. Already transferred bytes cannot be recalled.
+On an enrolled Android phone with local video playback support, the viewer plays a video directly from the phone, including before its first backup. For a backed-up video, openBacky checks the account and stored version, then verifies the parts read from the phone during playback and seeking. These checks use the network, but playing a matching copy transfers no video bytes from cloud storage. If the copy is missing, differs from the backup, or cannot be played by the WebView, a backed-up video uses normal cloud playback.
+
+Cloud playback supports byte-range requests and the browser’s native codecs. Unsupported formats can be downloaded. Private videos on HTTPS object storage get five-minute signed URLs, which can remain usable until expiry after session/access revocation. Public-share playback stays behind the API so new requests respect expiry and revocation. Playback from server-local storage and HTTP storage endpoints also uses the API. Already transferred bytes cannot be recalled.
 
 Thumbnails require the same file or share authorization as originals. Private responses and previews are not service-worker cached. Provider credentials are never embedded in the app; signed URLs are temporary access capabilities. The self-hosted encryption key lives in a separate server file or environment variable; the planned Cloudflare-secret cloud deployment is not part of this release.
 

@@ -7,6 +7,9 @@ const server=Bun.serve({hostname:'127.0.0.1',port:Number(process.env.MARKETING_P
   const file=Bun.file('.alchemy/marketing-assets'+(path==='/'?'/index.html':path));
   if(await file.exists())return new Response(file);
   const index=Bun.file('.alchemy/marketing-assets'+path.replace(/\/$/,'')+'/index.html');
-  return await index.exists()?new Response(index):new Response('Not found',{status:404});
+  if(await index.exists())return new Response(index);
+  // Like the production Worker's 404-page handling (infra/marketing-config.ts).
+  const missing=Bun.file('.alchemy/marketing-assets/404.html');
+  return await missing.exists()?new Response(missing,{status:404,headers:{'content-type':'text/html; charset=utf-8'}}):new Response('Not found',{status:404});
 }});
 console.log(`Marketing preview: ${server.url}`);

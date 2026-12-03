@@ -10,7 +10,7 @@ const broken={getItem(){throw Error('SecurityError');},setItem(){throw Error('Qu
 describe('colour theme storage',()=>{
   test('reads a stored theme and falls back to harbour for anything else',()=>{
     expect(themeStorageKey).toBe('openbacky.theme');
-    for(const id of ['cobalt','coral','plum'])expect(readTheme(memory({[themeStorageKey]:id}))).toBe(id);
+    for(const id of ['cobalt','coral','plum','ink'])expect(readTheme(memory({[themeStorageKey]:id}))).toBe(id);
     expect(readTheme(memory())).toBe('harbour');
     for(const value of ['harbour','dark','COBALT',' plum','__proto__','constructor','{"id":"plum"}',''])expect(readTheme(memory({[themeStorageKey]:value}))).toBe('harbour');
     expect(readTheme(broken)).toBe('harbour');
@@ -33,6 +33,7 @@ describe('colour theme storage',()=>{
     expect(run('cobalt')).toEqual({theme:'cobalt',color:'#f3f5fa'});
     expect(run('coral')).toEqual({theme:'coral',color:'#f6f4f1'});
     expect(run('plum')).toEqual({theme:'plum',color:'#f7f4fa'});
+    expect(run('ink')).toEqual({theme:'ink',color:'#0e1016'});
     for(const stored of [null,'harbour','__proto__','constructor','hasOwnProperty','dark',Error('blocked')])expect(run(stored)).toEqual({theme:undefined,color:'#f2f6f5'});
   });
 });

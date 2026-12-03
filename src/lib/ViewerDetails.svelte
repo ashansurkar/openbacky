@@ -18,10 +18,12 @@
   export let onShare:(()=>void)|undefined=undefined;
   export let allowDownload=true;
   export let showingOriginal=false;
+  export let showingPhoneOriginal=false;
+  export let phoneOnly=false;
   export let originalLoading=false;
   /** The original's decoded size once it is on screen, such as "4000 × 3000". */
   export let originalPixels='';
-  export let onToggleOriginal:()=>void=()=>{};
+  export let onToggleOriginal:(()=>void)|undefined=undefined;
   export let onAdjust:(()=>void)|undefined=undefined;
   export let onRevert:(()=>void)|undefined=undefined;
   export let reverting=false;
@@ -101,13 +103,13 @@
     {/if}
   </div>{#if onShare}<button class="details-action" onclick={onShare}>Share</button>{/if}</section>{/if}
 
-  {#if kind==='image'&&allowDownload}<div class="details-row"><span class="details-icon"><ImageIcon size={18}/></span><div><b>{showingOriginal?'Showing the original':'Showing a preview'}</b><small>{showingOriginal?(originalPixels?'Loaded at '+originalPixels+', the full file as it was uploaded.':'The full file as it was uploaded.'):'The original is kept in full and loads on request.'}</small></div><button class="details-action" aria-busy={originalLoading} disabled={originalLoading} onclick={onToggleOriginal}>{showingOriginal?'Preview':'Original'}</button></div>{/if}
+  {#if kind==='image'&&(allowDownload||phoneOnly)}<div class="details-row"><span class="details-icon"><ImageIcon size={18}/></span><div><b>{showingOriginal?'Showing the original':'Showing a preview'}</b><small>{showingPhoneOriginal?'Loaded at '+originalPixels+' from this phone.':phoneOnly?'Device preview':showingOriginal?(originalPixels?'Loaded at '+originalPixels+', the full file as it was uploaded.':'The full file as it was uploaded.'):'The original is kept in full and loads on request.'}</small></div>{#if onToggleOriginal}<button class="details-action" data-quality-toggle aria-busy={originalLoading} disabled={originalLoading} onclick={onToggleOriginal}>{showingOriginal?'Preview':'Original'}</button>{/if}</div>{/if}
 
   {#if onAdjust}<div class="details-row viewer-thumbnail-actions" role="group" aria-label="Thumbnail settings"><span class="details-icon"><Crop size={18}/></span><div><b>Thumbnail</b><small>{entry.focal_manual?'Custom framing. Revert returns to automatic framing.':'Choose which part of the photo appears in grids.'}</small>{#if focalError}<p class="error" role="alert">{focalError}</p>{/if}</div><span class="details-actions"><button class="details-action" onclick={onAdjust}>Custom thumbnail</button>{#if entry.focal_manual&&onRevert}<button class="details-action" disabled={reverting} onclick={onRevert}>{reverting?'Reverting…':'Revert thumbnail'}</button>{/if}</span></div>{/if}
 
   {#if tagEntryId}<div class="details-row viewer-tags"><span class="details-icon"><Tag size={18}/></span><div><Tags entryId={tagEntryId} albumId={tagAlbumId} canEdit={canTag} canManage={manageTags}/></div></div>{/if}
 
-  <div class="details-row gallery-metadata"><span class="details-icon"><Upload size={18}/></span><div><b>Uploaded</b><small class="uploaded">{uploaded?new Date(uploaded).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'})+' · '+relativeTime(uploaded):'Upload time unavailable'}</small>{#if entry.uploader}<small class="uploader">Uploaded by {entry.uploader.name}{#if entry.uploader.username} @{entry.uploader.username}{/if}</small>{/if}</div></div>
+  {#if !phoneOnly}<div class="details-row gallery-metadata"><span class="details-icon"><Upload size={18}/></span><div><b>Uploaded</b><small class="uploaded">{uploaded?new Date(uploaded).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'})+' · '+relativeTime(uploaded):'Upload time unavailable'}</small>{#if entry.uploader}<small class="uploader">Uploaded by {entry.uploader.name}{#if entry.uploader.username} @{entry.uploader.username}{/if}</small>{/if}</div></div>{/if}
 
   <details class="details-row details-technical"><summary><span class="details-icon"><Info size={18}/></span><span><b>Technical details</b><small>Type, dimensions, codec and preview status</small></span><ChevronDown size={18}/></summary>
     <MediaMetadata {entry} {media}/>

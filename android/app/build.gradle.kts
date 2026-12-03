@@ -26,8 +26,8 @@ android {
         applicationId = "app.openbacky.android"
         minSdk = extInt("minSdkVersion")
         targetSdk = extInt("targetSdkVersion")
-        versionCode = 36
-        versionName = "0.4.24"
+        versionCode = 37
+        versionName = "0.4.25"
         testInstrumentationRunner = if (testBuildType == "release") "app.openbacky.android.ReleaseRuntimeTest" else "androidx.test.runner.AndroidJUnitRunner"
         testProguardFiles("test-proguard-rules.pro")
     }
@@ -88,6 +88,7 @@ dependencies {
     testImplementation("junit:junit:${extStr("junitVersion")}")
     androidTestImplementation("androidx.test.ext:junit:${extStr("androidxJunitVersion")}")
     androidTestImplementation("androidx.test.espresso:espresso-core:${extStr("androidxEspressoCoreVersion")}")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     if (file("../capacitor-cordova-android-plugins").exists()) {
         implementation(project(":capacitor-cordova-android-plugins"))
     }

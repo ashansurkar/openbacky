@@ -58,7 +58,7 @@ a.you-row{text-decoration:none}
 
 /* ---------- Sheets ---------- */
 .shell-sheet-backdrop{position:fixed;inset:0;z-index:var(--layer-dialog-backdrop);background:var(--overlay)}
-.shell-sheet{position:fixed;left:0;right:0;bottom:0;z-index:var(--layer-dialog);width:min(560px,100%);max-height:calc(100dvh - var(--safe-top) - 24px);margin:0 auto;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;background:var(--surface);color:var(--ink);box-shadow:0 -12px 40px color-mix(in srgb,var(--ink) 16%,transparent);outline:none}
+.shell-sheet{position:fixed;left:0;right:0;bottom:0;z-index:var(--layer-dialog);width:min(560px,100%);max-height:calc(100dvh - var(--safe-top) - 24px);margin:0 auto;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;background:var(--surface);color:var(--ink);box-shadow:0 -12px 40px color-mix(in srgb,var(--shade) 16%,transparent);outline:none}
 .shell-sheet-backdrop.closing,.shell-sheet.closing,.shell-sheet.closing *{pointer-events:none!important}
 .shell-sheet-content{display:flex;flex-direction:column;min-height:0}
 /* The grip and the header together are the drag area; drag() sets its touch-action. */
@@ -164,7 +164,7 @@ a.you-row{text-decoration:none}
   .shell-bar-dock>*{pointer-events:auto}
   /* The view transition name sits on the bar, not the dock: a named ancestor is a backdrop root, which
      left the glass blurring nothing, so text behind the bar showed through crisp. */
-  .shell-bar{view-transition-name:shell-bar;flex:1;display:flex;align-items:center;min-width:0;padding:calc((var(--bar-h) - var(--hit)) / 2) 6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 10px 30px color-mix(in srgb,var(--ink) 16%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--surface) 70%,transparent),0 0 0 1px color-mix(in srgb,var(--ink) 5%,transparent)}
+  .shell-bar{view-transition-name:shell-bar;flex:1;display:flex;align-items:center;min-width:0;padding:calc((var(--bar-h) - var(--hit)) / 2) 6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 10px 30px color-mix(in srgb,var(--shade) 16%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--surface) 70%,transparent),0 0 0 1px color-mix(in srgb,var(--shade) 5%,transparent)}
   /* Without a backdrop blur the glass would let photos and text show through the labels, so it is opaque. */
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.shell-bar{background:var(--surface)}}
   .shell-bar-tabs{position:relative;flex:1;min-width:0;display:grid;grid-template-columns:repeat(var(--tab-count),minmax(0,1fr))}
@@ -214,15 +214,19 @@ a.you-row{text-decoration:none}
 :root{--sidebar-width:0px}
 @media(width > 720px){
   :root{--sidebar-width:88px}
-  .app-shell .sidebar.shell-sidebar{width:var(--sidebar-width)!important;padding:calc(18px + var(--safe-top)) 10px 0!important;display:flex;flex-direction:column;overflow:hidden;background:var(--surface)!important;border-right:1px solid var(--line);box-shadow:none;transform:none;visibility:visible;transition:none}
+  .app-shell .sidebar.shell-sidebar{width:var(--sidebar-width)!important;padding:0 10px!important;display:flex;flex-direction:column;overflow:hidden;background:var(--surface)!important;border-right:1px solid var(--line);box-shadow:none;transform:none;visibility:visible;transition:none}
   .app-shell .main-shell{margin-left:var(--sidebar-width)!important;width:calc(100% - var(--sidebar-width))!important}
   /* Fixed, so the 88px rail never clips it; it sits over the page's top-left corner while focused. */
-  .shell-sidebar .skip-link{position:fixed;top:max(8px,var(--safe-top,0px));left:max(8px,var(--safe-left,0px));z-index:90;display:inline-flex;align-items:center;min-height:44px;padding:10px 16px;white-space:nowrap;box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 20%,transparent);border-radius:var(--radius-pill);background:var(--accent);color:var(--on-accent);font-weight:650;text-decoration:none;transform:translateY(-200%)}
+  .shell-sidebar .skip-link{position:fixed;top:max(8px,var(--safe-top,0px));left:max(8px,var(--safe-left,0px));z-index:90;display:inline-flex;align-items:center;min-height:44px;padding:10px 16px;white-space:nowrap;box-shadow:0 8px 24px color-mix(in srgb,var(--shade) 20%,transparent);border-radius:var(--radius-pill);background:var(--accent);color:var(--on-accent);font-weight:650;text-decoration:none;transform:translateY(-200%)}
   .shell-sidebar .skip-link:focus-visible{transform:none;outline:3px solid var(--ink);outline-offset:2px}
   .workspace:focus{outline:none}
-  .shell-sidebar .sidebar-header{flex:none;margin:0 0 14px;padding:0 6px}
+  /* The sidebar's brand sits in the phone header's arched shell band (user decision 2026-12-03), so Backy and
+     the wordmark are on the shell in every theme and Backy is ink Backy on light and dark alike. */
+  .shell-sidebar .sidebar-header{flex:none;box-sizing:border-box;height:calc(92px + var(--safe-top,0px));margin:0 -10px 8px;padding:var(--safe-top,0px) 16px 18px;display:flex;align-items:center;background:var(--shell);color:var(--on-shell);border-radius:0 0 50% 50%/0 0 22px 22px}
   .shell-sidebar .brand{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:14px;font-size:1.25rem;text-decoration:none}
-  .shell-sidebar .brand:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .app-shell .shell-sidebar .brand,.app-shell .shell-sidebar .brand .brand-name,.app-shell .shell-sidebar .brand .brand-name span{color:var(--on-shell)!important}
+  .app-shell .shell-sidebar .brand img.backy-mark{content:url(/icons/brand/whale-ink-256.png)}
+  .shell-sidebar .brand:focus-visible{outline:3px solid var(--on-shell);outline-offset:2px}
   .shell-sidebar .sidebar-nav{flex:1;min-height:0;display:block;margin:0 -10px;padding:0 10px 12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
   .shell-sidebar .sidebar-list{position:relative;display:grid;gap:2px}
   .shell-sidebar .sidebar-pill{position:absolute;top:0;left:0;z-index:0;border-radius:var(--radius-pill);background:var(--tint);opacity:0;pointer-events:none}
@@ -265,6 +269,7 @@ a.you-row{text-decoration:none}
 
   /* Tablet rail: the bar's tabs with labels under their icons, Inbox and You; the rest lives on You. */
   .shell-sidebar.sidebar-rail .brand{justify-content:center;padding:0}
+  .shell-sidebar.sidebar-rail .sidebar-header{justify-content:center;padding-inline:0;border-radius:0 0 50% 50%/0 0 16px 16px}
   .shell-sidebar.sidebar-rail .brand-name,.shell-sidebar.sidebar-rail .sidebar-heading,.shell-sidebar.sidebar-rail .sidebar-you li:not(.sidebar-rail-keep),.shell-sidebar.sidebar-rail .storage-card,.shell-sidebar.sidebar-rail .sidebar-shortcuts,.shell-sidebar.sidebar-rail .sidebar-sign-out{display:none!important}
   .shell-sidebar.sidebar-rail .sidebar-you:not(:has(.sidebar-rail-keep)){display:none}
   .shell-sidebar.sidebar-rail .sidebar-section+.sidebar-section{margin-top:4px}
@@ -288,7 +293,7 @@ a.you-row{text-decoration:none}
 /* ---------- Drop to upload (Phase 9) ---------- */
 .drop-target{position:fixed;top:0;right:0;bottom:0;left:var(--sidebar-width);z-index:70;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--tint) 62%,transparent);pointer-events:none}
 .drop-target::before{content:'';position:absolute;inset:14px;border:3px dashed var(--accent);border-radius:var(--radius-card)}
-.drop-target-card{position:relative;display:grid;justify-items:center;gap:6px;max-width:min(420px,100%);padding:24px 28px;border-radius:var(--radius-card);background:var(--surface);color:var(--ink);text-align:center;box-shadow:0 18px 48px color-mix(in srgb,var(--ink) 18%,transparent)}
+.drop-target-card{position:relative;display:grid;justify-items:center;gap:6px;max-width:min(420px,100%);padding:24px 28px;border-radius:var(--radius-card);background:var(--surface);color:var(--ink);text-align:center;box-shadow:0 18px 48px color-mix(in srgb,var(--shade) 18%,transparent)}
 .drop-target-card svg{width:56px;height:56px;padding:14px;border-radius:var(--radius-well);background:var(--tint);color:var(--accent)}
 .drop-target-card strong{font-size:1.25rem;font-weight:700}
 .drop-target-card small{color:var(--muted);font-size:.9375rem;overflow-wrap:anywhere}
@@ -323,13 +328,13 @@ a.you-row{text-decoration:none}
    (--hero-title-cover, measured by ArchedHeader) and keeps 4.5:1 over any photo, even a white one
    (tests/album-hero.test.ts). Scrolling lifts the arch, fades the cover away and moves the title onto
    its compact copy in the top row. */
-.shell-header.has-backdrop{--hero-scrim:color-mix(in srgb,var(--ink) 70%,transparent)}
+.shell-header.has-backdrop{--hero-scrim:color-mix(in srgb,var(--shade) 70%,transparent)}
 .shell-header-backdrop{position:absolute;inset:0;overflow:hidden;background:var(--shell)}
 .shell-header-backdrop .album-hero-cover{position:absolute;inset:0;display:block}
 .shell-header-backdrop .album-hero-cover .thumbnail{width:100%;height:100%;border-radius:0}
 .shell-header-backdrop .album-hero-cover img{width:100%;height:100%;object-fit:cover}
 /* A faint ink shade along the curve keeps a white photo's edge distinct from the page. */
-.shell-header-backdrop::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--ink) 16%,transparent),transparent 22%),linear-gradient(to bottom,var(--shell) 0,var(--shell) calc(var(--safe-top,0px) + 10px),color-mix(in srgb,var(--shell) 72%,transparent) calc(var(--safe-top,0px) + 56px),transparent calc(var(--safe-top,0px) + 132px))}
+.shell-header-backdrop::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--shade) 16%,transparent),transparent 22%),linear-gradient(to bottom,var(--shell) 0,var(--shell) calc(var(--safe-top,0px) + 10px),color-mix(in srgb,var(--shell) 72%,transparent) calc(var(--safe-top,0px) + 56px),transparent calc(var(--safe-top,0px) + 132px))}
 /* A light frosted blur, only under the title band, softens a busy photo behind it. */
 .shell-title-scrim{--hero-scrim-solid:calc(var(--hero-title-cover,120px) + 8px);position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,var(--hero-scrim) 0,var(--hero-scrim) var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 56px))}
 .shell-title-scrim::before{content:'';position:absolute;inset:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-mask-image:linear-gradient(to top,#000 var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 24px));mask-image:linear-gradient(to top,#000 var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 24px))}
@@ -386,7 +391,7 @@ a.you-row{text-decoration:none}
   .shell-header.has-backdrop :is(.page-back,.archive-search-trigger,.transfers-entry){color:var(--on-shell)!important}
   .shell-header.has-backdrop :is(.archive-search-trigger,.transfers-entry){background:var(--hero-scrim)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
   .shell-header.has-backdrop .transfers-entry[data-state=idle] .status-line-text,.shell-header.has-backdrop .status-line-mark{color:var(--on-shell)}
-  .shell-header.has-backdrop :is(.archive-search-trigger,.transfers-entry):hover{background:color-mix(in srgb,var(--ink) 84%,transparent)!important}
+  .shell-header.has-backdrop :is(.archive-search-trigger,.transfers-entry):hover{background:color-mix(in srgb,var(--shade) 84%,transparent)!important}
 }
 
 /* ---------- Compact phone density (user decision 2026-11-29) ----------

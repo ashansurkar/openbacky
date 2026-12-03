@@ -329,9 +329,9 @@
 .library-workspace .files-view .folder-row .file-owner{left:auto;right:-6px;bottom:-6px}
 .library-workspace .files-view .file-list:not(.grid) .file-icon{position:relative;overflow:visible}
 .library-workspace .files-view .file-list:not(.grid) .file-icon>:is(.thumbnail,img){border-radius:12px;overflow:hidden}
-.library-workspace .files-view .file-star{top:6px;right:6px;justify-content:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--ink) 45%,transparent);backdrop-filter:blur(6px);color:#fff}
+.library-workspace .files-view .file-star{top:6px;right:6px;justify-content:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--shade) 45%,transparent);backdrop-filter:blur(6px);color:#fff}
 .library-workspace .files-view .file-star svg{fill:var(--signal);stroke:var(--on-signal);paint-order:stroke}
-.library-workspace .grid .file-kind,.library-workspace .files-view .file-list.grid .file-kind{left:auto;right:6px;bottom:6px;width:auto;min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--ink) 45%,transparent);backdrop-filter:blur(6px);color:#fff;font-size:.75rem;font-weight:650;font-variant-numeric:tabular-nums}
+.library-workspace .grid .file-kind,.library-workspace .files-view .file-list.grid .file-kind{left:auto;right:6px;bottom:6px;width:auto;min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--shade) 45%,transparent);backdrop-filter:blur(6px);color:#fff;font-size:.75rem;font-weight:650;font-variant-numeric:tabular-nums}
 .library-workspace .files-view .file-list.grid .file-kind:not(.timed){padding:0;justify-content:center}
 @media(max-width:720px){
   /* The view panel keeps 20px on the right for the scroll rail, so the right inset is smaller. */

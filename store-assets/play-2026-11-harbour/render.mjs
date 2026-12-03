@@ -41,7 +41,7 @@ p{position:absolute;left:80px;top:448px;width:930px;font-size:32px;line-height:1
 <div class="tag">${esc(card.tag)}</div><h1>${card.lines.map(esc).join('<br>')}</h1><p>${esc(card.sub)}</p>
 <div class="phone"><img src="${shot(card.shot)}" alt=""></div></body></html>`;
 // Feature graphic: the shell with its arched edge, the white whale and wordmark, apricot only as a mark, and
-// Backy carrying files across the harbour (static/auth/backy-harbour.svg), whole and uncropped at half size
+// Backy carrying files across the harbour (backy-harbour.svg in this pack: the sign-in art until 2026-12-04), whole and uncropped at half size
 // against the right edge. Its first pixel column is stretched leftwards so open sky and sea separate Backy's
 // tail from the shell; the clouds and sun stay inside the canvas.
 const feature=`<!doctype html><html><head><meta charset="utf-8"><style>${font}
@@ -52,7 +52,7 @@ html,body{width:1024px;height:500px}body{background:#0d5a55}
 .whale{width:96px;height:80px;object-fit:contain;filter:brightness(0) invert(1)}
 .line{position:absolute;left:68px;top:258px;font-size:32px;line-height:1.25;font-weight:600;letter-spacing:-.01em;color:#c8e6e1}
 .mark{position:absolute;left:68px;top:108px;width:44px;height:8px;border-radius:4px;background:#ffb164}
-</style></head><body><canvas class="sea" width="104" height="500"></canvas><img class="scene" src="${url('static/auth/backy-harbour.svg')}" alt=""><div class="shell"></div>
+</style></head><body><canvas class="sea" width="104" height="500"></canvas><img class="scene" src="${url('store-assets/play-2026-11-harbour/backy-harbour.svg')}" alt=""><div class="shell"></div>
 <div class="brand">${whale}<span>openBacky</span></div><div class="line">Your photos.<br>Your own cloud.</div><div class="mark"></div><script>
 const scene=document.querySelector('.scene'),draw=()=>{const art=Object.assign(document.createElement('canvas'),{width:400,height:500});art.getContext('2d').drawImage(scene,0,0,400,500);document.querySelector('.sea').getContext('2d').drawImage(art,0,0,1,500,0,0,104,500);document.body.dataset.ready='1';};
 scene.complete?draw():scene.addEventListener('load',draw);

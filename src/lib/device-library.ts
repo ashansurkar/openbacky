@@ -196,4 +196,4 @@ export async function copyDigests(entry:Pick<DeviceCopyCandidate,'id'|'size'>,on
 }
 
 /** Presentation adapter only: local tiles never receive stored-file actions or API paths. */
-export function deviceMediaEntry(item:DeviceMedia):Entry{return {id:item.id,parent:null,name:item.name,kind:'file',size:item.size,mime:item.kind==='video'?'video/mp4':'image/jpeg',created:item.addedAt,modified:item.modifiedAt,connector_id:null,preview_kind:item.kind==='video'?'video':'image'};}
+export function deviceMediaEntry(item:DeviceMedia):Entry{return {id:item.id,parent:null,name:item.name,kind:'file',size:item.size,mime:item.mime||null,created:item.addedAt,modified:item.modifiedAt,connector_id:null,preview_kind:item.kind==='video'?'video':'image'};}

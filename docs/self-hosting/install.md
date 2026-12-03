@@ -12,7 +12,7 @@ on the server.
 
 ```sh
 mkdir openbacky && cd openbacky
-curl -fsSL -o compose.yaml https://github.com/ashishventures/openbacky/releases/download/v0.3.0-rc.1/compose.release.yaml
+curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.1/compose.release.yaml
 ```
 
 The Compose file runs the container with a read-only filesystem, no extra privileges and a named volume,

@@ -6,3 +6,9 @@ export const hostedPlans = [
 ] as const;
 export type PaidPlan = 'byo'|'plus'|'family';
 export function paidPlan(value:unknown){return hostedPlans.find(plan=>plan.id!=='free'&&plan.id===value);}
+
+/** Show whole plan and gift amounts exactly, including totals just above a TB. */
+export function allowanceLabel(bytes:number){
+  const gb=bytes/1024**3;
+  return Number.isInteger(gb)?gb.toLocaleString()+' GB':bytes.toLocaleString()+' bytes';
+}

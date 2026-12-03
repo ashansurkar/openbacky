@@ -3,6 +3,8 @@ import {fileTypeSQL} from '../src/lib/file-type-filter';
 import {receivedAlbumBrowse,receivedAlbumCandidates,addReceivedAlbumItem,removeReceivedAlbumReference,receivedAlbumSessionGuard} from './received-albums';
 import {pendingLibrarySQL,latestLibraryUploadSQL} from './library-upload-activity';
 import {entryFingerprint,objectFingerprintRevision,localFingerprintRevision} from './content-fingerprints';
+import {originalCacheHeaders,privateViewerRequest} from './viewer-original-cache';
+import {phonePhotoOrigin} from '../src/lib/viewer-original';
 import {listMatchingCopies,matchingCopy,matchingChecks,checkMatchingCopies} from './device-matching';
 import {diagnosticId} from '../src/lib/diagnostic-id';
 import {recipientDirectory,saveAccountContact,removeAccountContact,recipientAvatarAllowed,recipientPublicIdentity} from './recipient-directory';
@@ -29,6 +31,7 @@ import {libraryMediaSQL,receivedFolderListing,usesReceivedLibraryListing} from '
 import {imageNameSQL,videoNameSQL,resolveMediaMime} from '../media-container/media-types';
 import {albumAvatarAccessSQL} from '../src/lib/album-people';
 import http from 'node:http';
+import {open as openFile} from 'node:fs/promises';
 import {createVideo} from './video';
 import { migrateCore, page, audit, SCHEMA_VERSION } from './core.ts';
 import {orderedPage} from './list-order.ts';
@@ -247,7 +250,27 @@ async function download(req, res, entry, inline=false) {
   const videoURL=new URL(req.url,'http://localhost');if(videoURL.searchParams.has('video'))return video.serve(req,res,entry,videoURL);
   const path = join(BLOBS, entry.id);
   if (!entry.connector_id && !existsSync(path)) throw error(404, 'File data is unavailable.');
-  const size = entry.connector_id ? entry.size : statSync(path).size;
+  const viewer=!inline&&privateViewerRequest(videoURL,req.headers['x-openbacky-viewer'],req.headers.range);
+  // Bind the version and the stream to the same file if an original is replaced mid-request.
+  const file=viewer&&!entry.connector_id&&req.method==='GET'?await openFile(path,'r'):null;
+  if(file){
+    if(res.destroyed){await file.close();return;}
+    res.once('close',()=>{void file.close().catch(()=>{});});
+  }
+  const local=file?await file.stat():entry.connector_id?null:statSync(path);
+  if(viewer&&local&&local.size!==entry.size)throw error(404,'File data is unavailable.');
+  const size = local ? local.size : entry.size;
+  const conditional=req.headers['if-none-match'];
+  let viewerHeaders:Record<string,string>={};
+  if(viewer){
+    if(local)viewerHeaders=originalCacheHeaders(entry,localFingerprintRevision(local));
+    else if(req.method==='HEAD'||conditional){
+      const head=await storage.multipart(entry.connector_id,'head',entry.object_key,entry.version_id);
+      if(!head||head.ContentLength!==size)throw error(404,'File data is unavailable.');
+      viewerHeaders=originalCacheHeaders(entry,objectFingerprintRevision(head));
+    }
+    if(conditional&&viewerHeaders.ETag===conditional){res.writeHead(304,{'Cache-Control':'private, no-store',...viewerHeaders});return res.end();}
+  }
   let start = 0, end = size - 1, status = 200;
   if (req.headers.range && size > 0) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
@@ -257,14 +280,15 @@ async function download(req, res, entry, inline=false) {
     if (start > end || start >= size) { res.setHeader('Content-Range', `bytes */${size}`); throw error(416, 'Range is outside the file.'); }
     status = 206;
   }
-  const remote = entry.connector_id ? await storage.get(entry, status === 206 ? `bytes=${start}-${end}` : undefined) : null;
+  const remote = entry.connector_id && !(viewer&&req.method==='HEAD') ? await storage.get(entry, status === 206 ? `bytes=${start}-${end}` : undefined) : null;
+  if(viewer&&remote)viewerHeaders=originalCacheHeaders(entry,remote.ContentLength===size?objectFingerprintRevision(remote):null);
   res.writeHead(status, {
     'Content-Type': inline ? videoMime(entry) : 'application/octet-stream', 'Content-Length': size ? end - start + 1 : 0,
     'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="download"; filename*=UTF-8''${encodeURIComponent(entry.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`,
-    'Cache-Control': 'private, no-store', 'Accept-Ranges': 'bytes', ...(status === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {})
+    'Cache-Control': 'private, no-store', 'Accept-Ranges': 'bytes', ...viewerHeaders, ...(status === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {})
   });
   if (req.method === 'HEAD' || !size) { remote?.Body.destroy(); return res.end(); }
-  const stream = remote ? remote.Body : createReadStream(path, { start, end });
+  const stream = remote ? remote.Body : file?file.createReadStream({start,end}):createReadStream(path, { start, end });
   stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
 }
 async function moveFileStorage(entry, connectorId, parent, name, beforeCommit=()=>{}) {
@@ -516,7 +540,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY');
   // Libraries and share links are private; keep every page, API response and shared file out of search results.
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${shellHashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' https: blob:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
+  res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${shellHashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${phonePhotoOrigin}; connect-src 'self'; media-src 'self' https: blob:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
   const requestId=randomUUID(),suppliedCorrelation=req.headers['x-correlation-id'],correlationId=diagnosticId(suppliedCorrelation)?suppliedCorrelation:requestId;res.setHeader('X-Request-ID',requestId);res.setHeader('X-Correlation-ID',correlationId);
   let auditActor=null,auditSpace=null,auditAction=null,auditTarget=null;
   res.on('finish',()=>{if(auditAction)audit(db,{actor:auditActor||res.authActor||null,space:auditSpace||res.authActor||null,action:auditAction,target:auditTarget||res.auditTarget||null,outcome:res.statusCode<400?'success':'failure',requestId});});
@@ -826,7 +850,7 @@ const server = http.createServer(async (req, res) => {
           };
           const before=await revision();
           if(match[2]==='/status')return json(res,200,{entry:await matchingCopy(entry)});
-          const fingerprint=await entryFingerprint(catalogDb,entry,async()=>entry.connector_id?(await storage.get(entry)).Body:createReadStream(join(BLOBS,entry.id)),before,revision);
+          const fingerprint=await entryFingerprint(catalogDb,entry,async()=>entry.connector_id?(await storage.get(entry)).Body:createReadStream(join(BLOBS,entry.id)),before,revision,req.headers['x-openbacky-viewer']==='local');
           return json(res,200,matchingAlias?{...fingerprint,entry:await matchingCopy(entry)}:fingerprint);
         }
         if(match[2]==='/audience'&&method==='GET'){authorize({actor,space:user.id,entry,action:'view'});if(entry.owner!==actor.id)throw error(403,'Only the owner can see who has access.');return json(res,200,await entryAudience({all:(sql,args)=>db.prepare(sql).all(...args)},entry));}

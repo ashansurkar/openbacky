@@ -73,4 +73,18 @@ describe('system bar style stack',()=>{
     bars.setBase('light');bars.refreshShell('dark');
     expect(bars.current()).toEqual({status:'light',navigation:'light'});
   });
+  test('the navigation bar follows the page surface of the dark theme and back',()=>{
+    const {applied,bars}=stack();
+    bars.setBase('dark',true);
+    bars.refreshShell('dark','dark');
+    expect(applied.at(-1)).toEqual({status:'dark',navigation:'dark'});
+    // A page without a shell header keeps the theme's page surface for both bars.
+    bars.setBase('dark');
+    expect(bars.current()).toEqual({status:'dark',navigation:'dark'});
+    bars.refreshShell('dark','light');
+    expect(bars.current()).toEqual({status:'dark',navigation:'light'});
+    // A full-screen layer still wins over both bars.
+    const viewer=bars.request('dark');expect(bars.current()).toEqual({status:'dark',navigation:'dark'});
+    viewer.release();expect(bars.current()).toEqual({status:'dark',navigation:'light'});
+  });
 });

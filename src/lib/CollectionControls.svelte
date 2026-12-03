@@ -163,7 +163,7 @@
   .controls-trigger.compact::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
   .controls-trigger.compact>:global(svg){color:inherit}
   .controls-trigger.compact .controls-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .view-dot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--ink)}
+  .view-dot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--shade)}
   .controls-trigger.compact[aria-expanded=true]::before{background:var(--selection)}
   @media(pointer:coarse){.controls-trigger.compact::before{inset:2px}.view-dot{top:9px;right:9px}}
   /* Compact phones paint the album row's --icon-btn circle inside the --hit box. */

@@ -27,7 +27,7 @@
   $effect(()=>{const current=back;if(!current)return;return registerBackLayer(()=>current.onBack());});
 </script>
 
-{#snippet brand()}<a class="public-brand" href="https://openbacky.com/" referrerpolicy="no-referrer" aria-label="openBacky"><span class="public-brand-mark" aria-hidden="true"><img src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/></span><span class="public-brand-name" aria-hidden="true">open<span>Backy</span></span></a>{/snippet}
+{#snippet brand()}<a class="public-brand" href="https://openbacky.com/" referrerpolicy="no-referrer" aria-label="openBacky"><span class="public-brand-mark" aria-hidden="true"><img class="backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/></span><span class="public-brand-name" aria-hidden="true">open<span>Backy</span></span></a>{/snippet}
 {#snippet leading()}{#if back}<button type="button" class="page-back icon-only" aria-label={back.label} title={back.label} onclick={back.onBack}><ArrowLeft size={23} aria-hidden="true"/></button>{/if}{@render brand()}{/snippet}
 {#snippet actions()}<ShareAppActions {showAndroid}/>{/snippet}
 <!-- The cover is decorative, since the title names the album. -->
@@ -37,7 +37,7 @@
   <ArchedHeader {title} {detail} className="public-header" backdrop={cover?backdrop:undefined} backdropExtent={albumHeroExtentCss} {leading} {actions}/>
   <div class="album-detail public-body">{@render children()}</div>
   {#if invitation&&hosted}<aside class="public-invitation" aria-labelledby="public-invitation-title">
-    <span class="public-invitation-mark" aria-hidden="true"><img src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="32" height="32"/></span>
+    <span class="public-invitation-mark" aria-hidden="true"><img class="backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="32" height="32"/></span>
     <p><strong id="public-invitation-title">Shared with openBacky</strong><span>Keep your photos in your own cloud</span></p>
     <a href="https://openbacky.com/" referrerpolicy="no-referrer">Start free<ArrowUpRight size={16} aria-hidden="true"/></a>
   </aside>{/if}

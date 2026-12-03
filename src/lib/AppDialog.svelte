@@ -98,7 +98,7 @@
   /* Harbour dialogs: 28px corners on wider screens, a 36px-top sheet on phones (app.css), Archivo titles. */
   /* The springs above replace the older CSS sheet keyframes. */
   :global(.modal.app-dialog),:global(.app-dialog-backdrop){animation:none!important}
-  :global(.modal.app-dialog:not(.media-viewer)){border:0;border-radius:var(--radius-dialog);box-shadow:0 24px 64px color-mix(in srgb,var(--ink) 18%,transparent)}
+  :global(.modal.app-dialog:not(.media-viewer)){border:0;border-radius:var(--radius-dialog);box-shadow:0 24px 64px color-mix(in srgb,var(--shade) 18%,transparent)}
   :global(.modal.app-dialog:not(.media-viewer) .modal-title h2),:global(.modal.app-dialog:not(.media-viewer)>h2){font-size:1.375rem;font-weight:650;letter-spacing:-.02em;line-height:1.25}
   :global(.modal.app-dialog:not(.media-viewer) .modal-actions){gap:10px}
   .app-dialog-grip{display:none}
@@ -114,7 +114,7 @@
     :global(.modal.app-dialog:not(.media-viewer):not(.app-dialog-flush)){padding-bottom:calc(24px + var(--safe-bottom,0px))!important}
     /* A real grip replaces the drawn one, so a finger can drag it (44px tall). */
     :global(.modal.app-dialog:not(.media-viewer)::before){display:none}
-    :global(.modal.app-dialog:not(.media-viewer)){box-shadow:0 -12px 40px color-mix(in srgb,var(--ink) 16%,transparent)}
+    :global(.modal.app-dialog:not(.media-viewer)){box-shadow:0 -12px 40px color-mix(in srgb,var(--shade) 16%,transparent)}
     .app-dialog-grip{display:grid;place-items:center;height:44px;margin:-24px -20px 4px;cursor:grab;user-select:none;-webkit-user-select:none}
     .app-dialog-grip span{width:40px;height:5px;border-radius:var(--radius-pill);background:var(--line)}
     :global(.app-dialog-flush)>.app-dialog-grip{flex:none;height:32px;margin:0;padding-top:4px}

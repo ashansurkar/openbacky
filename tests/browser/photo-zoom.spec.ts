@@ -17,6 +17,8 @@ const test=base.extend<{app:string}>({app:async({},use)=>{
 test.use({serviceWorkers:'block'});
 
 async function fixture(page:Page,app:string,width:number,height:number){
+ // Exercise each quality explicitly in this gesture suite.
+ await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}}));
  const setup=await page.request.post(app+'/api/auth/setup',{headers:{'X-Openbacky':'1'},data:{email:'fixture@example.test',password:'photo-zoom-password',setupToken:'photo-zoom-fixture-long-enough-key'}});expect(setup.ok()).toBe(true);
  const entry={id:crypto.randomUUID(),name:'Mountains.png',kind:'file',preview_kind:'image',mime:'image/png',size:123,created:Date.now(),modified:Date.now(),parent:null,media_width:width,media_height:height};
  const illustration=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><rect width="1600" height="900" fill="#87b9cb"/><circle cx="1100" cy="240" r="100" fill="#f3ce75"/><path d="M0 650 400 180 1000 900H0" fill="#54776b"/><path d="M500 900 1120 360 1600 780V900" fill="#375757"/><path d="M0 820Q800 650 1600 850V900H0" fill="#b9c69b"/></svg>`);
@@ -36,6 +38,9 @@ async function imageOutsideFit(page:Page){
   return point?document.elementFromPoint(point.x,point.y)===node.querySelector('img'):null;
  });
 }
+function renderedScale(page:Page){
+ return page.locator('.image-surface').evaluate(surface=>surface.querySelector('img')!.getBoundingClientRect().width/surface.getBoundingClientRect().width);
+}
 async function capture(page:Page,name:string){mkdirSync(evidence,{recursive:true});await page.screenshot({path:join(evidence,name+'.png')});}
 
 for(const viewport of [{width:390,height:844},{width:1280,height:844}])for(const [shape,width,height] of [['landscape',1600,900],['portrait',900,1600]] as const){
@@ -52,14 +57,14 @@ for(const viewport of [{width:390,height:844},{width:1280,height:844}])for(const
    await page.locator('.media-viewer').focus();
    await page.keyboard.press('+');await page.keyboard.press('+');await page.keyboard.press('+');
    await expect(stage).toHaveClass(/zoomed/);
-   await expect.poll(()=>surface.locator('img').evaluate(node=>new DOMMatrix(getComputedStyle(node).transform).a)).toBeCloseTo(2.5,2);
+   await expect.poll(()=>renderedScale(page)).toBeCloseTo(2.5,2);
    await capture(page,`${shape}-${viewport.width}-${quality}-${testInfo.project.name}`);
    // Hit-testing outside the fitted box catches both clipping ancestors, even
    // though the transformed image's bounding box was already large before this fix.
    expect(await imageOutsideFit(page)).not.toBe(false);
    const zoomed=(await surface.locator('img').boundingBox())!;expect(zoomed.width/zoomed.height).toBeCloseTo(width/height,2);
    // Zoom settles on a spring with a little bounce; measure once it rests.
-   await expect.poll(()=>surface.locator('img').evaluate(node=>node.getAnimations().length)).toBe(0);
+   await expect.poll(()=>surface.evaluate(node=>node.getAnimations({subtree:true}).length)).toBe(0);
    const beforePan=(await surface.locator('img').boundingBox())!;
    await page.mouse.move(viewport.width/2,viewport.height/2);await page.mouse.down();await page.mouse.move(viewport.width/2+40,viewport.height/2+30);await page.mouse.up();
    await expect.poll(async()=>Math.round((await surface.locator('img').boundingBox())!.y-beforePan.y)).toBe(30);
@@ -87,15 +92,15 @@ test('touch pinch tracks the fingers without easing, and a touch double tap zoom
  await page.setViewportSize({width:390,height:844});await fixture(page,app,1600,900);
  const session=await page.context().newCDPSession(page),img=page.locator('.image-surface img'),stage=page.locator('.media-stage');
  const touch=(type:string,points:{x:number;y:number;id?:number}[])=>session.send('Input.dispatchTouchEvent',{type,touchPoints:points});
- const scale=()=>img.evaluate(node=>new DOMMatrix(getComputedStyle(node).transform).a);
- await expect.poll(()=>img.evaluate(node=>node.getAnimations().length)).toBe(0);
+ const scale=()=>renderedScale(page),surface=page.locator('.image-surface');
+ await expect.poll(()=>surface.evaluate(node=>node.getAnimations({subtree:true}).length)).toBe(0);
  // Mid-pinch, the picture already sits exactly at the fingers' scale: no transition smooths it.
  await touch('touchStart',[{x:145,y:422,id:1},{x:245,y:422,id:2}]);await touch('touchMove',[{x:120,y:422,id:1},{x:270,y:422,id:2}]);await touch('touchMove',[{x:95,y:422,id:1},{x:295,y:422,id:2}]);
  // Pointer moves land on the next frame; an eased transform would still be far from 2 after 200ms.
  await expect.poll(scale,{intervals:[16],timeout:200}).toBeCloseTo(2,2);
  await touch('touchEnd',[]);await expect(stage).toHaveClass(/zoomed/);
  await page.keyboard.press('-');await page.keyboard.press('-');await expect(stage).not.toHaveClass(/zoomed/);
- await expect.poll(()=>img.evaluate(node=>node.getAnimations().length)).toBe(0);
+ await expect.poll(()=>surface.evaluate(node=>node.getAnimations({subtree:true}).length)).toBe(0);
  // A real double tap zooms to 2.5x around the tapped point, and stays zoomed.
  const box=(await page.locator('.image-surface').boundingBox())!,x=box.x+box.width*.3,y=box.y+box.height*.5;
  const tap=async()=>{await touch('touchStart',[{x,y}]);await touch('touchEnd',[]);};

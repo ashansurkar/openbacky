@@ -25,23 +25,41 @@
   onMount(()=>{
     let stopped=false,denied=false,running=false,nearViewport=false,needsLoad=true,timer:ReturnType<typeof setTimeout>|undefined;
     let pendingChecks=0,layoutChecks=0,transientAttempts=0,loadStarted=performance.now(),inflight:AbortController|undefined;
+    let viewerGrant:Promise<void>|undefined;
     const controller=new AbortController(),owner=Symbol(),generation=visiblePreviewGeneration(),displayAddress=resource(path,spaceId);
+    const variantAddress=(value:string)=>resource(path+(path.includes('?')?'&':'?')+'variant='+value,spaceId);
     traceLive=true;traceGeneration=generation;
     const viewed=variant==='viewer'?viewerSession?.get(displayAddress):undefined;
     const initial=variant==='viewer'?viewed?.blob||visiblePreview(displayAddress):undefined;
     if(initial){url=URL.createObjectURL(initial);pending=false;imageReady=true;rememberVisiblePreview(owner,displayAddress,initial,generation);}
     const accountSignal=previewAccountSignal();
     function invalidate(){denied=true;controller.abort();clearTimeout(timer);viewerSession?.forget(displayAddress);forgetVisiblePreviewAddress(displayAddress);if(url)URL.revokeObjectURL(url);url='';imageReady=false;pending=false;upgrading=false;failed=true;}
+    const accessDenied=(status:number)=>[401,403,404,410].includes(status);
+    function rejectPreview(){invalidate();onSettled('failed',path);onPreviewSettled('failed',path);}
+    async function recheckViewerGrant(){
+      let granted=false;
+      try{granted=(await fetch(variantAddress('viewer'),{method:'HEAD',cache:'no-store',redirect:'error',signal:controller.signal})).ok;}
+      catch{/* A missing small object needs a current grant for the larger image. */}
+      if(!granted&&!stopped&&!denied)rejectPreview();
+    }
     accountSignal?.addEventListener('abort',invalidate,{once:true});
     async function display(blob:Blob,uncropped=false,placeholder=false){
       const decodeStarted=performance.now(),next=URL.createObjectURL(blob),image=new Image();image.src=next;
       try{await image.decode();}catch{URL.revokeObjectURL(next);return false;}
+      if(viewerGrant)await viewerGrant;
       if(stopped||denied||generation!==visiblePreviewGeneration()||placeholder&&url){URL.revokeObjectURL(next);return false;}
       const previous=url;url=next;pending=false;imageReady=true;rememberVisiblePreview(owner,displayAddress,blob,generation);traceMedia('thumbnail_visible',{variant:placeholder?'library':requestedVariant,decodeMs:Math.round(performance.now()-decodeStarted),visibleMs:Math.round(performance.now()-loadStarted)});onVisible(next,image.naturalWidth,image.naturalHeight,uncropped);if(previous)URL.revokeObjectURL(previous);return true;
     }
     // A new gallery item may not have a mounted tile yet. Fetch its small
     // thumbnail in parallel, without delaying the full viewer derivative.
-    if(variant==='viewer'&&!initial)void (async()=>{try{const response=await previewResponse(displayAddress+(displayAddress.includes('?')?'&':'?')+'variant=library',controller.signal);if(response.ok)await display(await response.blob(),false,true);}catch{/* The viewer request retains retry/error handling. */}})();
+    if(variant==='viewer'&&!initial)void (async()=>{try{
+      const response=await previewResponse(variantAddress('library'),controller.signal);
+      if(stopped||denied)return;
+      // A connector can lose only the small object. Confirm the larger grant even if its bytes are still decoding.
+      if(response.status===404)viewerGrant=recheckViewerGrant();
+      else if(accessDenied(response.status))rejectPreview();
+      else if(response.ok)await display(await response.blob(),false,true);
+    }catch{/* The viewer request retains retry/error handling. */}})();
     function checkVisible(){
       if(!nearViewport||document.hidden){
         clearTimeout(timer);timer=undefined;
@@ -60,7 +78,7 @@
     // A queued preview can outlive a long import. Keep checking only where it can be seen.
     const checkPending=()=>retry(pendingChecks++<10?3000:30000);
     async function load(){if(stopped||denied)return;running=true;needsLoad=false;const request=new AbortController(),abort=()=>request.abort();inflight=request;controller.signal.addEventListener('abort',abort,{once:true});try{
-      const address=resource(path+(path.includes('?')?'&':'?')+'variant='+requestedVariant,spaceId),checking=upgrading&&!!url&&requestedVariant!=='library'&&requestedVariant!=='square';
+      const address=variantAddress(requestedVariant),checking=upgrading&&!!url&&requestedVariant!=='library'&&requestedVariant!=='square';
       // A fallback is deliberately short-lived while its larger derivative is
       // rendered. Bypass any intermediary cache when checking for that upgrade.
       const started=performance.now();loadStarted=started;traceMedia('thumbnail_request',{checking});
@@ -90,7 +108,8 @@
       }
       else if(response.status===202){transientAttempts=0;checkPending();}
       else if([408,425,429,500,502,503,504].includes(response.status)&&transientAttempts++<5)retry(3000);
-      else{if([401,403,404,410].includes(response.status))invalidate();pending=false;upgrading=false;if(!url)failed=true;onSettled('failed',path);onPreviewSettled('failed',path);}
+      else if(accessDenied(response.status))rejectPreview();
+      else{pending=false;upgrading=false;if(!url)failed=true;onSettled('failed',path);onPreviewSettled('failed',path);}
     }catch(error){if(request.signal.aborted&&!controller.signal.aborted){needsLoad=true;return;}if(!stopped&&!denied){traceMedia('thumbnail_failed',{errorName:error instanceof Error?error.name:'Error',transientAttempt:transientAttempts+1});if(transientAttempts++<5)retry(3000);else{pending=false;upgrading=false;if(!url)failed=true;onSettled('failed',path);onPreviewSettled('failed',path);}}}
     finally{controller.signal.removeEventListener('abort',abort);if(inflight===request)inflight=undefined;running=false;if(needsLoad)checkVisible();}}
     const observer=new IntersectionObserver(records=>{nearViewport=records.at(-1)?.isIntersecting===true;checkVisible();},{rootMargin:'150px'});observer.observe(element);

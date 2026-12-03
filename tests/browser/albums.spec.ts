@@ -42,7 +42,7 @@ async function setup(page, app) {
   await page.goto(app.url);
   await expect(page.locator('img.brand-whale')).toBeVisible();
   expect(await page.locator('img.brand-whale').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /\/icons\/web\/apple-touch-icon\.png$/);
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /\/icons\/web\/apple-touch-icon\.png\?v=ink$/);
   await page.getByLabel('Setup key').fill('browser-setup-long-enough-key');
   await page.getByLabel('Email', { exact: true }).fill('browser@example.com');
   await page.getByLabel('Password', { exact: true }).fill('browser-test-password');

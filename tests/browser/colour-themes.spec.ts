@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 // shell header. Harbour is the default and has no attribute.
 const file=pathToFileURL(resolve(process.env.VISUAL_PREVIEW_FILE||'.preview/index.html')).href;
 const preview=(page:Page,route:string)=>page.goto(file+'?controls=hide#'+route);
-const themes={harbour:{shell:'rgb(13, 90, 85)',bg:'#f2f6f5'},cobalt:{shell:'rgb(24, 47, 140)',bg:'#f3f5fa'},coral:{shell:'rgb(27, 34, 48)',bg:'#f6f4f1'},plum:{shell:'rgb(75, 30, 120)',bg:'#f7f4fa'}};
+const themes={harbour:{shell:'rgb(13, 90, 85)',bg:'#f2f6f5'},cobalt:{shell:'rgb(24, 47, 140)',bg:'#f3f5fa'},coral:{shell:'rgb(27, 34, 48)',bg:'#f6f4f1'},plum:{shell:'rgb(75, 30, 120)',bg:'#f7f4fa'},ink:{shell:'rgb(22, 27, 37)',bg:'#0e1016'}};
 const rootTheme=(page:Page)=>page.evaluate(()=>document.documentElement.dataset.theme??null);
 const themeColor=(page:Page)=>page.locator('meta[name="theme-color"]').getAttribute('content');
 const headerColor=(page:Page)=>page.locator('.shell-header-arch').first().evaluate(element=>getComputedStyle(element).backgroundColor);
@@ -21,7 +21,7 @@ test.describe('colour themes',()=>{
     await preview(page,'/you');
     await expect(page.getByRole('heading',{name:'Appearance',level:2})).toBeVisible();
     const group=colours(page);
-    await expect(group.getByRole('radio')).toHaveCount(4);
+    await expect(group.getByRole('radio')).toHaveCount(5);
     await expect(group.getByRole('radio',{name:'Harbour teal and apricot'})).toBeChecked();
     await expect(group.getByRole('radio',{name:'Plum and tangerine'})).toHaveAccessibleDescription('Warmer and playful; feels like a family app');
     expect(await rootTheme(page)).toBeNull();
@@ -30,9 +30,9 @@ test.describe('colour themes',()=>{
 
   test('choosing a theme applies it at once, updates theme-color and the header, and survives a reload',async({page})=>{
     await preview(page,'/you');
-    for(const [id,name] of [['cobalt','Cobalt and marigold'],['coral','Ink and coral'],['plum','Plum and tangerine']] as const){
+    for(const [id,name] of [['cobalt','Cobalt and marigold'],['coral','Ink and coral'],['ink','Dark ink and coral'],['plum','Plum and tangerine']] as const){
       await colours(page).getByText(name,{exact:true}).click();
-      await expect(colours(page).getByRole('radio',{name})).toBeChecked();
+      await expect(colours(page).getByRole('radio',{name,exact:true})).toBeChecked();
       await expect.poll(()=>rootTheme(page)).toBe(id);
       await expect.poll(()=>themeColor(page)).toBe(themes[id].bg);
       await expect.poll(()=>headerColor(page)).toBe(themes[id].shell);

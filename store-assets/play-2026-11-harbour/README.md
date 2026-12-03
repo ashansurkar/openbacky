@@ -146,8 +146,8 @@ apricot `#FFB164` only as a mark (the eyebrow dot and the feature graphic's
 short bar). Type is the app's self-hosted Archivo, rendered in Chromium; the
 renderer fails if it does not load. The wordmark is spelled **openBacky** with
 the approved whale (`static/icons/brand/whale-512.png`) shown white. The
-feature graphic reuses `static/auth/backy-harbour.svg`, the sign-in
-illustration, unchanged and uncropped at half size against the right edge; its
+feature graphic reuses `backy-harbour.svg` (kept in this pack since the sign-in
+illustration was retired on 2026-12-04; it was `static/auth/backy-harbour.svg`), unchanged and uncropped at half size against the right edge; its
 sun and folder are part of that artwork. The illustration's first pixel column
 is stretched to its left, so open sky and sea keep Backy's tail clear of the
 shell's arched edge. Every element stays at least 24px inside the canvas

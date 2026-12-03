@@ -63,7 +63,7 @@ Matrix:
 - Album-share push between two accounts, including revoke-before-tap, token rotation, notification denial, logout.
 - In-app picked uploads: pick a large video and a PDF from Library, leave the app, lock the phone, and confirm both finish on mobile data with backup set to Wi-Fi only; repeat with process kill mid-transfer, a duplicate name, a Drive/cloud document, and Pause all backup.
 
-`google-services.json` stays out of the repository (gitignored at `android/app/`). Credential setup is in [ANDROID_FCM_SETUP.md](ANDROID_FCM_SETUP.md).
+`google-services.json` stays out of the repository (gitignored at `android/app/`). Credential setup is in `docs/ANDROID_FCM_SETUP.md`.
 
 ## Rollout
 
