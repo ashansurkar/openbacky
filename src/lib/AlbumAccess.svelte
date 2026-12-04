@@ -37,7 +37,7 @@
   ...householdGrantRows(grants,{canManage,canDelete}),
   ...recipientRows(recipients,{editable:canManageExternal}),
   ...guestRows(guests,{copyInvitation:true,editable:canManageExternal}),
-  ...linkRows(links,{quick:true,now:quickLinkNow}).map(row=>({...row,expiry:row.source.status==='active'?quickLinkExpiry(row.source,quickLinkNow):'Expired '+date(row.source.expires),...(canManageExternal?{}:{actions:[],revoke:''})})),
+  ...linkRows(links,{quick:true,canCopy:canDelete,shownId:way==='link'?readyQuickId:'',now:quickLinkNow}).map(row=>({...row,expiry:row.source.status==='active'?quickLinkExpiry(row.source,quickLinkNow):'Expired '+date(row.source.expires),...(canManageExternal?{}:{actions:[],revoke:''})})),
  ] as AccessRow[];
  $: noun=album.hidden?'collection':'album';
 
@@ -92,7 +92,7 @@
  {#snippet link()}<div class="access-panel-body">
   {#if canManageExternal}<p>Anyone with a quick link can open the {noun} until its timer ends. Make one link per person for separate expiry and revoking.</p>
    <div class="access-compose"><SelectMenu label="Quick-link duration" bind:value={quickMinutes} options={quickLinkOptions}/><label class="export-choice"><input type="checkbox" bind:checked={quickAllowDownload}/> Allow downloads</label><button type="button" class="primary" disabled={busy} onclick={createQuickLink}><Link2 size={17}/>Create and copy</button></div>
-   {#if readyQuickLink}<div class="new-link"><label>Your quick link<input value={readyQuickLink} readonly onclick={event=>event.currentTarget.select()}/></label><p>Save this address now. You can copy it again here without replacing the link.</p>{#if quickCopied}<ShareCheck label="Link copied"/>{/if}<button type="button" class="secondary" disabled={busy} onclick={copyReadyQuickLink}>{#if quickCopied}<Check size={16}/>Copied{:else}<Copy size={16}/>Copy link{/if}</button></div>{/if}
+   {#if readyQuickLink}<div class="new-link"><label>Your quick link<input value={readyQuickLink} readonly onclick={event=>event.currentTarget.select()}/></label>{#if quickCopied}<ShareCheck label="Link copied"/>{/if}<button type="button" class="secondary" disabled={busy} onclick={copyReadyQuickLink}>{#if quickCopied}<Check size={16}/>Copied{:else}<Copy size={16}/>Copy link{/if}</button></div>{/if}
   {:else}<p>The {noun} owner or an account administrator with {noun} access can create or revoke quick links.</p>{/if}
  </div>{/snippet}
  {#snippet guide()}<div class="role-guide"><strong>Access levels</strong><span><b>View</b> opens the {noun}. <b>Contribute</b> can add photos and remove their own. {#if way==='household'}<b>Manage</b> organises it and household access.{/if} Downloads and copies are separate.</span></div>{/snippet}
@@ -100,5 +100,5 @@
 
 <style>
  .export-choice{display:flex!important;align-items:center;gap:10px;min-height:44px;margin:0!important;font-size:.875rem}.export-choice input{width:20px;height:20px;min-height:20px;margin:0;accent-color:var(--accent)}
- .new-link{display:grid;gap:10px;padding:14px;border-radius:20px;background:var(--bg)}.new-link label{margin:0}.new-link p{margin:0;color:var(--muted);font-size:.8125rem}.new-link input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.new-link button{justify-self:start}
+ .new-link{display:grid;gap:10px;padding:14px;border-radius:20px;background:var(--bg)}.new-link label{margin:0}.new-link input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.new-link button{justify-self:start}
 </style>

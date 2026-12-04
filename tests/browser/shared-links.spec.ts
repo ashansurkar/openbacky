@@ -47,15 +47,16 @@ test.use({serviceWorkers:'block'});
 const now=Date.now();
 const link=(id='link-a',name='Family photos')=>({id,entry_id:'entry-a',owner:'owner-a',kind:'file',name,size:1024,created:now,expires:now+3600000,protected:true,allow_download:0});
 const recipient=(id='private-a')=>({id,name:'Family album',type:'album',permission:'CONTRIBUTE',allow_download:1,expires_at:now+3600000,person:{username:'alex',display_name:'Alex'}});
-async function mock(page,shares=[link()],sent=[]){
+async function mock(page,shares=[link()],sent=[],role='ADMIN'){
  await page.route('**/api/**',async route=>{
   const u=new URL(route.request().url()),path=u.pathname;
   let json:any={};
-  if(path==='/api/auth/status')json={authProvider:'magic',setupRequired:false,user:{id:'owner-a',email:'owner@example.test',displayName:'Owner',username:'owner',avatarVersion:0,role:'ADMIN',onboardingComplete:true}};
+  if(path==='/api/auth/status')json={authProvider:'magic',setupRequired:false,user:{id:'owner-a',email:'owner@example.test',displayName:'Owner',username:'owner',avatarVersion:0,role,onboardingComplete:true}};
   else if(path==='/api/connectors')json={connectors:[],nextCursor:null};
   else if(path==='/api/storage')json={used:1024,quota:100000,maxUpload:10000,files:1};
   else if(path==='/api/entries')json={entries:[],breadcrumbs:[],nextCursor:null,limit:100};
   else if(path==='/api/shares')json={shares,nextCursor:null};
+  else if(/^\/api\/shares\/[^/]+\/files$/.test(path))json={files:[],total:0,nextCursor:null};
   else if(path==='/api/recipient-shares')json={shares:sent,nextCursor:null};
   else if(path==='/api/batches')json={batches:[]};
   else if(path==='/api/uploads')json={uploads:[]};
@@ -72,16 +73,67 @@ const people=(page)=>page.getByRole('region',{name:'Shared with people',exact:tr
 async function show(page:any,name:'Links'|'People'){const tab=page.getByRole('group',{name:'Show shares',exact:true}).getByRole('button',{name:new RegExp('^'+name)});if(await tab.getAttribute('aria-pressed')!=='true')await tab.click();}
 async function capture(page,name,project){if(process.env.CAPTURE_SHARED_LINKS_EVIDENCE)await page.screenshot({path:'factory/evidence/shared-links-fixes-1009a/after/'+name+'-'+project+'.png'});}
 
+test('file sheet retries the failed refresh or next page with its original cursor',async({page,app})=>{
+ await mock(page);
+ const file=(id:number,name:string)=>({id:String(id),name,size:1,mime:'text/plain'});
+ const pages:(string|null)[]=[];
+ let firstRefresh=true,firstMore=true;
+ await page.route('**/api/shares/link-a/files?*',async route=>{
+   const params=new URL(route.request().url()).searchParams,cursor=params.get('cursor');
+   if(params.get('limit')==='4')return route.fulfill({json:{files:[1,2,3,4].map(id=>file(id,'Old '+id)),total:5,nextCursor:'preview-end'}});
+   pages.push(cursor);
+   if(!cursor&&firstRefresh){firstRefresh=false;return route.fulfill({status:503,json:{error:'Temporary refresh failure'}});}
+   if(cursor==='sheet-end'&&firstMore){firstMore=false;return route.fulfill({status:503,json:{error:'Temporary next-page failure'}});}
+   if(!cursor)return route.fulfill({json:{files:Array.from({length:60},(_,i)=>file(i+1,'Current '+(i+1))),total:61,nextCursor:'sheet-end'}});
+   return route.fulfill({json:{files:[file(61,'Last file')],nextCursor:null}});
+ });
+ await page.goto(app.url+'/shares');
+ const strip=page.getByRole('button',{name:'View files in Family photos'});
+ await expect(strip).toContainText('+1 more');await strip.click();
+ const sheet=page.getByRole('dialog',{name:'Family photos'});
+ await expect(sheet.getByRole('alert')).toHaveText('Temporary refresh failure');
+ await sheet.getByRole('button',{name:'Try again'}).click();
+ await expect.poll(()=>pages.length).toBe(2);expect(pages).toEqual([null,null]);
+ await expect(sheet.getByText('61 shared files')).toBeVisible();await expect(sheet.getByText('Old 1',{exact:true})).toHaveCount(0);
+ await sheet.getByRole('button',{name:'Load more files'}).click();
+ await expect(sheet.getByRole('alert')).toHaveText('Temporary next-page failure');
+ await sheet.getByRole('button',{name:'Try again'}).click();
+ await expect(sheet.getByRole('listitem')).toHaveCount(61);await expect(sheet.getByText('Last file')).toBeVisible();
+ expect(pages).toEqual([null,null,'sheet-end','sheet-end']);
+});
+
 test('ungrouped links support item and loaded selection and compact mobile layout',async({page,app},info)=>{
  await mock(page,[link(),link('link-b','Other photos')]);await page.goto(app.url+'/shares');
- await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'Select link Family photos',exact:true})).toBeVisible();await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'Select link Other photos',exact:true})).toBeVisible();
+ await expect(links(page).getByRole('checkbox',{name:/^Select link /})).toHaveCount(0);
  await capture(page,'default',info.project.name);
+ await page.getByRole('button',{name:'Select links',exact:true}).click();
+ await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'Select link Family photos',exact:true})).toBeVisible();await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'Select link Other photos',exact:true})).toBeVisible();
  await show(page,'Links');const first=await links(page).locator('.share-row').first().boundingBox();expect(first!.y).toBeLessThan(450);
  await show(page,'Links');const revoke=await links(page).getByRole('button',{name:'Revoke',exact:true}).first().boundingBox();expect(revoke!.height).toBeGreaterThanOrEqual(44);
  expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBe(true);
  await show(page,'Links');await links(page).getByRole('checkbox',{name:'Select link Family photos',exact:true}).check();await expect(page.getByRole('button',{name:'Revoke selected',exact:true})).toBeVisible();
+ await expect(links(page).getByRole('checkbox',{name:'Select all loaded links',exact:true})).toHaveJSProperty('indeterminate',true);
  await show(page,'Links');await links(page).getByRole('checkbox',{name:'Select all loaded links',exact:true}).check();await expect(page.getByText('2 selected', {exact:true})).toBeVisible();await capture(page,'selected',info.project.name);
  await page.getByRole('button',{name:'Clear selection',exact:true}).click();await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'Select link Family photos',exact:true})).not.toBeChecked();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('button',{name:'Select links',exact:true})).toBeFocused();
+ await expect(links(page).getByRole('checkbox',{name:/^Select link /})).toHaveCount(0);
+});
+test('members can enter and leave selection from the toolbar across screen sizes',async({page,app},info)=>{
+ await page.addInitScript(()=>localStorage.setItem('openbacky.theme','ink'));
+ await mock(page,[{...link(),expires:0}],[],'MEMBER');await page.goto(app.url+'/shares');
+ await expect(page.getByRole('checkbox',{name:'All household links'})).toHaveCount(0);
+ const select=page.getByRole('button',{name:'Select links',exact:true});
+ for(const width of [320,768,1100]){
+   await page.setViewportSize({width,height:800});
+   await expect(select).toBeVisible();await expect(page.getByRole('button',{name:'View options',exact:true})).toBeVisible();
+   await select.click();await expect(links(page).getByRole('checkbox',{name:'Select all loaded links'})).toBeVisible();
+   await links(page).getByRole('checkbox',{name:'Select link Family photos'}).check();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   await page.getByRole('button',{name:'Done selecting links',exact:true}).click();
+   await expect(page.getByRole('region',{name:'Selected link actions'})).toHaveCount(0);
+ }
+ await expect(page.locator('html')).toHaveAttribute('data-theme','ink');await capture(page,'member-ink',info.project.name);
 });
 test('individual public and private revocations require confirmation and lock while pending',async({page,app})=>{
  await mock(page,[link()],[recipient()]);let deleted:string[]=[],release:any;let gate=new Promise<void>(r=>release=r);
@@ -95,7 +147,7 @@ test('individual public and private revocations require confirmation and lock wh
 });
 test('bulk revoke keeps failed links selected and preserves pagination',async({page,app})=>{
  await mock(page);await page.route('**/api/shares?*',route=>route.fulfill({json:{shares:[link(),link('link-b','Other photos')],nextCursor:'page-2'}}));
- await page.route('**/api/shares/link-a',route=>route.fulfill({json:{ok:true}}));await page.route('**/api/shares/link-b',route=>route.fulfill({status:503,json:{error:'Synthetic revoke failure'}}));await page.goto(app.url+'/shares');await show(page,'Links');await links(page).getByRole('checkbox',{name:'Select all loaded links'}).check();
+ await page.route('**/api/shares/link-a',route=>route.fulfill({json:{ok:true}}));await page.route('**/api/shares/link-b',route=>route.fulfill({status:503,json:{error:'Synthetic revoke failure'}}));await page.goto(app.url+'/shares');await page.getByRole('button',{name:'Select links',exact:true}).click();await links(page).getByRole('checkbox',{name:'Select all loaded links'}).check();
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Revoke selected',exact:true}).click();await show(page,'Links');await expect(links(page).locator('.share-row')).toHaveCount(1);await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'Select link Other photos'})).toBeChecked();await expect(page.getByRole('alert')).toContainText('Synthetic revoke failure');await expect(page.getByRole('button',{name:'Load more links',exact:true})).toBeEnabled();
 });
 test('both lists paginate independently with in-flight locking and deduplication',async({page,app})=>{
@@ -140,7 +192,7 @@ test('real API private shares beyond the first hundred remain reachable',async({
 });
 
 test('narrow mobile rows keep long names restrictions and actions within the viewport',async({page,app},info)=>{
- await page.setViewportSize({width:320,height:740});await mock(page,[{...link('long','UnbrokenFileName'.repeat(12)),owner:'other',owner_display_name:'HouseholdMember'.repeat(8),owner_username:'other.member'}],[{...recipient(),person:{display_name:'UnbrokenDisplayName'.repeat(8),username:'long.account'}}]);await page.goto(app.url+'/shares?all=1&group=month');await show(page,'Links');await expect(links(page).locator('.share-row')).toHaveCount(1);await show(page,'People');await expect(people(page).locator('.share-row')).toHaveCount(1);await show(page,'Links');await links(page).getByRole('checkbox',{name:/Select link UnbrokenFileName/}).check();expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBe(true);
+ await page.setViewportSize({width:320,height:740});await mock(page,[{...link('long','UnbrokenFileName'.repeat(12)),owner:'other',owner_display_name:'HouseholdMember'.repeat(8),owner_username:'other.member'}],[{...recipient(),person:{display_name:'UnbrokenDisplayName'.repeat(8),username:'long.account'}}]);await page.goto(app.url+'/shares?all=1&group=month');await show(page,'Links');await expect(links(page).locator('.share-row')).toHaveCount(1);await show(page,'People');await expect(people(page).locator('.share-row')).toHaveCount(1);await show(page,'Links');await page.getByRole('button',{name:'Select links',exact:true}).click();await links(page).getByRole('checkbox',{name:/Select link UnbrokenFileName/}).check();expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBe(true);
  for(const section of ['Links','People'] as const){await show(page,section);for(const row of await page.locator('.share-row:visible').all()){expect(await row.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);const action=await row.getByRole('button',{name:'Revoke',exact:true}).boundingBox();expect(action!.width).toBeGreaterThanOrEqual(44);expect(action!.height).toBeGreaterThanOrEqual(44);}}
  await show(page,'Links');await links(page).scrollIntoViewIfNeeded();await capture(page,'narrow-mobile',info.project.name);
 });

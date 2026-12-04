@@ -28,7 +28,27 @@ export function createVault(dataDirectory, hasCredentials) {
         decipher.setAAD(Buffer.from(context));
         decipher.setAuthTag(Buffer.from(tag, 'base64'));
         return JSON.parse(Buffer.concat([decipher.update(Buffer.from(ciphertext, 'base64')), decipher.final()]).toString('utf8'));
-      } catch { throw new Error('Connector credentials cannot be decrypted. Restore the correct encryption key.'); }
+      } catch { throw new Error('Stored data cannot be decrypted. Restore the correct encryption key.'); }
     }
   };
+}
+
+export const shareAddressContext=id=>'share-address:'+id;
+
+// Recovery also accepts older databases without either table. Only startup
+// initializes a new key when there are no encrypted records to authenticate.
+export function validateStoredVault(db,directory){
+  const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('connectors','share_addresses')").all().map(row=>row.name));
+  let vault;
+  function verify(cipher,context){
+    vault??=createVault(directory,true);
+    vault.open(cipher,context);
+  }
+  if(tables.has('connectors')){
+    for(const row of db.prepare('SELECT owner,id,credentials FROM connectors').iterate())verify(row.credentials,row.owner+':'+row.id);
+  }
+  if(tables.has('share_addresses')){
+    for(const row of db.prepare('SELECT share_id,cipher FROM share_addresses').iterate())verify(row.cipher,shareAddressContext(row.share_id));
+  }
+  return vault;
 }

@@ -256,12 +256,120 @@ test('admin estimates the cost of managed files independently of BYO storage',as
   await expect(byo).toContainText('0 B');
 });
 
+test('superadmin rolls out live checkout in order with confirmations, and the panel shows server refusals',async({page,app},info)=>{
+  const state={liveCheckout:false,scope:null as null|string},household={id:'riley-home',name:'Riley’s household',email:'riley@example.test'};
+  const payments=()=>({environment:'sandbox',rolloutAvailable:true,liveReady:true,liveCheckout:state.liveCheckout,
+    household:state.scope===null?{kind:'none'}:state.scope==='all'?{kind:'all'}:{kind:'household',...household},
+    checkout:{testHousehold:state.liveCheckout&&state.scope?'live':'sandbox',everyone:state.liveCheckout&&state.scope==='all'?'live':'sandbox'}});
+  const services=[{id:'email',label:'Email sign-in',detail:'Codes and magic links',configured:true},{id:'analytics',label:'Analytics report',detail:'PostHog query key',configured:false}];
+  const puts:string[]=[];let refuseOn=false;
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',setupRequired:false,user:{id:'admin',email:'admin@example.test',displayName:'Admin',role:'ADMIN',isSuperadmin:true,onboardingComplete:true}}}));
+  await page.route('**/api/admin/storage-gift**',route=>route.request().method()==='GET'?route.fulfill({json:{total:0,gifts:[]}}):route.fulfill({json:{accountId:'riley',email:household.email,householdId:household.id,householdName:household.name,baseBytes:0,giftBytes:0,limitBytes:0}}));
+  await page.route('**/api/admin/config',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{entries:[{name:'PADDLE_LIVE_CHECKOUT',kind:'flag',value:state.liveCheckout,description:'',updated_at:1,inUse:true},{name:'NEW_UPLOADER',kind:'flag',value:true,description:'',updated_at:Date.now()-3*86_400_000,inUse:false}],payments:payments(),services}});
+    const body=route.request().postDataJSON();puts.push(body.name+'='+body.value);
+    if(body.name==='PADDLE_LIVE_CHECKOUT'&&body.value===true&&refuseOn){refuseOn=false;return route.fulfill({status:409,json:{error:'Configure live Paddle credentials and annual prices before enabling live checkout.'}});}
+    if(body.name==='PADDLE_LIVE_CHECKOUT')state.liveCheckout=body.value;else state.scope=body.value;
+    return route.fulfill({json:{entry:{...body,updated_at:Date.now(),inUse:true}}});
+  });
+  await page.goto(app.url+'/config');
+  const panel=page.getByRole('region',{name:'Payments'});
+  await expect(panel).toContainText('Sandbox');await expect(panel).toContainText('Not chosen yet');
+  await expect(panel.getByRole('button',{name:'Turn on live checkout'})).toBeDisabled();
+  await expect(panel.getByRole('button',{name:'Open to everyone'})).toBeDisabled();
+  await panel.getByLabel('Account email in the household').fill(household.email);await panel.getByRole('button',{name:'Choose'}).click();
+  await expect(panel).toContainText('Riley’s household · riley@example.test');
+  // Turning live checkout on asks first; cancelling changes nothing.
+  await panel.getByRole('button',{name:'Turn on live checkout'}).click();
+  const dialog=page.getByRole('dialog',{name:'Turn on live checkout?'});
+  await expect(dialog).toContainText('Riley’s household’s next checkout will use real payments.');
+  await dialog.getByRole('button',{name:'Cancel'}).click();expect(puts).toEqual(['PADDLE_LIVE_TEST_HOUSEHOLD=riley-home']);
+  await panel.getByRole('button',{name:'Turn on live checkout'}).click();await dialog.getByRole('button',{name:'Turn on'}).click();
+  await expect(panel).toContainText('Live for the test household');
+  await expect(panel.getByLabel('Account email in the household')).toHaveCount(0);
+  await panel.getByRole('button',{name:'Open to everyone'}).click();
+  await page.getByRole('dialog',{name:'Open live checkout to everyone?'}).getByRole('button',{name:'Open to everyone'}).click();
+  await expect(panel).toContainText('Live for everyone');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('payments-live.png'),fullPage:true});
+  await panel.getByRole('button',{name:'Turn off'}).click();
+  await expect(panel).toContainText('Sandbox');
+  // From everyone, live checkout can't come back on until one household is chosen again.
+  await expect(panel.getByRole('button',{name:'Turn on live checkout'})).toBeDisabled();
+  await panel.getByLabel('Account email in the household').fill(household.email);await panel.getByRole('button',{name:'Choose'}).click();
+  await expect(panel).toContainText('Riley’s household · riley@example.test');
+  // The server has the last word: its refusal shows in the panel and nothing changes.
+  refuseOn=true;await panel.getByRole('button',{name:'Turn on live checkout'}).click();await dialog.getByRole('button',{name:'Turn on'}).click();
+  await expect(panel.getByRole('alert')).toContainText('Configure live Paddle credentials and annual prices before enabling live checkout.');
+  await expect(panel).toContainText('Sandbox');
+  const services$=page.getByRole('region',{name:'Service setup'});
+  await expect(services$).toContainText('1 of 2 set');await expect(services$.getByRole('listitem').filter({hasText:'Analytics report'})).toContainText('Not set');
+  await page.getByText('Other settings',{exact:true}).click();
+  const others=page.locator('.config-row');
+  await expect(others).toHaveCount(1);await expect(others).toContainText('NEW_UPLOADER');await expect(others).toContainText('Not in use');await expect(others).toContainText('3 days ago');
+  await page.locator('.config-create').getByLabel('Name').fill('PADDLE_LIVE_CHECKOUT');await page.locator('.config-create').getByRole('button',{name:'Add setting'}).click();
+  await expect(page.getByRole('alert').filter({hasText:'Use the Payments panel for live checkout.'})).toBeVisible();
+});
+test('live checkout can always be turned off, even when payment status is missing or the Worker left sandbox',async({page,app})=>{
+  let liveCheckout=true,withPayments=false;const puts:unknown[]=[];
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',setupRequired:false,user:{id:'admin',email:'admin@example.test',displayName:'Admin',role:'ADMIN',isSuperadmin:true,onboardingComplete:true}}}));
+  await page.route('**/api/admin/storage-gift**',route=>route.fulfill({json:{total:0,gifts:[]}}));
+  await page.route('**/api/admin/config',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{entries:[{name:'PADDLE_LIVE_CHECKOUT',kind:'flag',value:liveCheckout,description:'',updated_at:1,inUse:true}],
+      ...(withPayments?{payments:{environment:'live',rolloutAvailable:false,liveReady:false,liveCheckout,household:{kind:'all'},checkout:{testHousehold:null,everyone:'live'}}}:{})}});
+    const body=route.request().postDataJSON();puts.push(body);liveCheckout=body.value;
+    return route.fulfill({json:{entry:{...body,updated_at:Date.now(),inUse:true}}});
+  });
+  await page.goto(app.url+'/config');
+  // Without payment status, the setting falls back to Other settings with its own switch.
+  await expect(page.getByRole('status').filter({hasText:'Payment status couldn’t load.'})).toBeVisible();
+  await page.getByText('Other settings',{exact:true}).click();
+  const row=page.locator('.config-row').filter({hasText:'PADDLE_LIVE_CHECKOUT'});
+  await expect(row).toContainText('In use');await row.getByRole('switch').uncheck();
+  await expect(row).toContainText('Off');expect(puts).toEqual([{name:'PADDLE_LIVE_CHECKOUT',kind:'flag',value:false,description:''}]);
+  // On a Worker that is no longer in sandbox, a leftover live checkout still has a Turn off.
+  liveCheckout=true;withPayments=true;await page.reload();
+  const panel=page.getByRole('region',{name:'Payments'});
+  await expect(panel).toContainText('Live Paddle');
+  await panel.getByRole('button',{name:'Turn off'}).click();
+  await expect(panel.getByRole('status')).toContainText('Live checkout is off.');
+  expect(puts.at(-1)).toMatchObject({name:'PADDLE_LIVE_CHECKOUT',value:false});
+});
+test('payments changes keep saved descriptions and unsaved variable edits, and a failed refresh still reports the save',async({page,app})=>{
+  let scope:string|null=null,failNextGet=false;const bodies:any[]=[];
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',setupRequired:false,user:{id:'admin',email:'admin@example.test',displayName:'Admin',role:'ADMIN',isSuperadmin:true,onboardingComplete:true}}}));
+  await page.route('**/api/admin/storage-gift**',route=>route.request().method()==='GET'?route.fulfill({json:{total:0,gifts:[]}}):route.fulfill({json:{accountId:'r',email:'riley@example.test',householdId:'riley-home',householdName:'Riley’s household',baseBytes:0,giftBytes:0,limitBytes:0}}));
+  await page.route('**/api/admin/config',route=>{
+    if(route.request().method()==='GET'){
+      if(failNextGet){failNextGet=false;return route.fulfill({status:503,json:{error:'Try again shortly.'}});}
+      const entries=[{name:'PUBLIC_LABEL',kind:'variable',value:'Hello',description:'',updated_at:1,inUse:false},...(scope?[{name:'PADDLE_LIVE_TEST_HOUSEHOLD',kind:'variable',value:scope,description:'Ticket 42',updated_at:1,inUse:true}]:[])];
+      return route.fulfill({json:{entries,payments:{environment:'sandbox',rolloutAvailable:true,liveReady:true,liveCheckout:false,household:scope?{kind:'household',id:scope,name:'Riley’s household',email:'riley@example.test'}:{kind:'none'},checkout:{testHousehold:'sandbox',everyone:'sandbox'}}}});
+    }
+    const body=route.request().postDataJSON();bodies.push(body);scope=body.value;
+    return route.fulfill({json:{entry:{...body,updated_at:Date.now(),inUse:true}}});
+  });
+  await page.goto(app.url+'/config');
+  await page.getByText('Other settings',{exact:true}).click();
+  const draft=page.getByRole('textbox',{name:'PUBLIC_LABEL'});await draft.fill('Unsaved draft');
+  const panel=page.getByRole('region',{name:'Payments'}),choose=async()=>{await panel.getByLabel('Account email in the household').fill('riley@example.test');await panel.getByRole('button',{name:'Choose'}).click();};
+  await choose();await expect(panel.getByRole('status')).toHaveText('Test household saved.');
+  await expect(draft).toHaveValue('Unsaved draft');
+  expect(bodies[0]).toMatchObject({name:'PADDLE_LIVE_TEST_HOUSEHOLD',value:'riley-home',description:'Household that tries live checkout first'});
+  // Once saved, the setting's own description is kept.
+  await choose();await expect(panel.getByRole('status')).toHaveText('Test household saved.');
+  expect(bodies[1]).toMatchObject({description:'Ticket 42'});
+  // A refresh that fails after a successful save says so instead of reporting a failure.
+  failNextGet=true;await choose();
+  await expect(panel.getByRole('status')).toContainText('Test household saved. The panel couldn’t refresh');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+});
 test('superadmin finds a household, confirms its total, changes a gift and removes it',async({page,app},info)=>{
   const GB=1024**3,friend={email:'riley@example.test',accountId:'riley',householdId:'riley-home',householdName:'Riley’s household',baseBytes:10*GB};
   let gift=0;
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',setupRequired:false,user:{id:'admin',email:'admin@example.test',displayName:'Admin',role:'ADMIN',isSuperadmin:true,onboardingComplete:true}}}));
   await page.route('**/api/admin/config',route=>route.fulfill({json:{entries:[]}}));
   await page.route('**/api/admin/storage-gift**',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{total:gift?1:0,gifts:gift?[{householdName:friend.householdName,email:friend.email,giftBytes:gift,baseBytes:friend.baseBytes,limitBytes:friend.baseBytes+gift,updated:Date.now()}]:[]}});
     const body=route.request().postDataJSON();
     if(body.email!==friend.email)return route.fulfill({status:404,json:{error:'No active account has that email address.'}});
     if(route.request().method()==='PUT'){
@@ -279,10 +387,14 @@ test('superadmin finds a household, confirms its total, changes a gift and remov
   await expect(panel).toContainText('The new allowance will be 35 GB');
   await panel.getByRole('button',{name:'Save gift'}).click();
   await expect(panel).toContainText('Saved. The household now has 35 GB');
+  // The saved gift joins the list, and Edit looks the household up again.
+  const listed=panel.getByRole('list',{name:'Households with a gift'});
+  await expect(listed).toContainText('Riley’s household');await expect(listed).toContainText('35 GB in total');
   await page.screenshot({path:info.outputPath('gift-saved.png')});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await email.fill('another@example.test');await expect(amount).toHaveCount(0);
-  await page.reload();await email.fill(friend.email);await email.press('Enter');await expect(amount).toHaveValue('25');
+  await page.reload();await expect(panel.getByText('No household has a gift yet.')).toHaveCount(0);
+  await panel.getByRole('button',{name:'Edit the gift for Riley’s household'}).click();await expect(amount).toHaveValue('25');await expect(amount).toBeFocused();
   await amount.fill('0');await amount.press('Enter');await expect(panel).toContainText('Saved. The household now has 10 GB');
 });
 
@@ -312,6 +424,7 @@ test('superadmin configuration page manages flags and variables and hides from o
   await page.screenshot({path:testInfo.outputPath('analytics-mobile.png')});
   await page.setViewportSize({width:1280,height:720});
   await page.getByRole('button',{name:'Configuration',exact:true}).click();
+  await page.getByText('Other settings',{exact:true}).click();
   const create=page.locator('.config-create');
   await create.getByLabel('Name').fill('TEST_FEATURE');
   await create.getByLabel('Enabled').check();

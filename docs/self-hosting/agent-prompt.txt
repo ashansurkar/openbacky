@@ -1,0 +1,15 @@
+Install openBacky {release} on this server with Docker Compose. Follow the official guide: {markdown}
+
+1. Check that Docker and Docker Compose v2 are installed. Ask me before installing or upgrading anything.
+2. Create a folder named openbacky and download {repository}/releases/download/v{release}/compose.release.yaml into it as compose.yaml.
+3. Ask me which address people will use to reach openBacky. Use http://localhost:8080 until I have an HTTPS address. This is PUBLIC_ORIGIN, with no trailing slash.
+4. Create .env next to compose.yaml with:
+   OPENBACKY_IMAGE=docker.io/ashishansurkar/openbacky:{release}
+   PUBLIC_ORIGIN=<the address from step 3>
+   SETUP_TOKEN=<the output of: openssl rand -base64 32>
+   Never print SETUP_TOKEN or copy it into this conversation. Tell me to read it from .env myself.
+5. Run docker compose pull and docker compose up -d. Wait until docker compose ps shows the container as healthy. If it does not, show me the last 50 lines of docker compose logs openbacky.
+6. Tell me to open the address, enter SETUP_TOKEN from .env as the setup key and create the administrator account. When I confirm, remove the SETUP_TOKEN line from .env and run docker compose up -d again.
+7. If I want to use openBacky from other devices, help me put an HTTPS reverse proxy in front of port 8080, then set PUBLIC_ORIGIN to that HTTPS address and run docker compose up -d.
+
+Never run docker compose down -v: it deletes the openbacky_data volume with every file and the database. Ask me before changing the firewall, DNS or reverse proxy.

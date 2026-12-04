@@ -254,3 +254,13 @@ test.skipIf(!HOSTED_RUNTIME)('D1 storage gift migration preserves previous allow
     assert.deepEqual(db.query('PRAGMA foreign_key_check').all(),[]);
   }finally{db.close();}
 });
+
+for(const hosted of RUNTIMES)test('upgrading '+(hosted?'D1':'SQLite')+' preserves existing share digests',()=>{
+  const db=new Database(':memory:');
+  try{
+    db.exec("CREATE TABLE shares(id TEXT PRIMARY KEY,token_hash TEXT);INSERT INTO shares VALUES('existing','original-digest');PRAGMA user_version=42;CREATE TABLE schema_meta(version INTEGER);INSERT INTO schema_meta VALUES(64)");
+    const upgrade=()=>{if(!hosted)migrateCore(db);else if(db.query('SELECT version FROM schema_meta').get()!.version<65)db.exec(readFileSync('cloudflare/migrations/0065_saved_share_addresses.sql','utf8'));};
+    upgrade();upgrade();assert.equal(db.query('SELECT token_hash FROM shares').get()!.token_hash,'original-digest');
+    assert.equal(db.query('SELECT * FROM share_addresses').all().length,0);
+  }finally{db.close();}
+});

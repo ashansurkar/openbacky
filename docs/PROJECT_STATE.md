@@ -517,6 +517,17 @@ and sanitized structured logs support later measurements. The checked-in
 `OPENBACKY_EDGE_PREVIEWS=1` enables this hosted-only optimization; no schema
 change or production publish is included. See `docs/HOSTED_PREVIEW_CACHE.md`.
 
+### Admin Configuration redesign — 2026-12-04 (local, not deployed)
+
+Admin → Configuration opens with a guided Payments panel for the live Paddle rollout. It shows a mode badge from `newCheckoutEnvironment`, live readiness, the test household by name and email (chosen by account email), and confirmations before live checkout or opening to everyone. `GET /api/admin/config` adds `payments`, a yes/no `services` checklist built from the Worker's own configuration checks, and `inUse` per setting. The API enforces the order in single-statement guarded writes:
+
+- a real test household before live checkout;
+- `all` only while it is on;
+- no switching, narrowing or deleting the household while it is on;
+- turning off always works.
+
+`GET /api/admin/storage-gift` lists up to 100 gifted households with their first active administrator and allowance. Generic flags and variables are collapsed under Other settings and labelled In use or Not in use. There is no schema change.
+
 ### Hosted household storage gifts — 2026-12-04 (local)
 
 In Admin → Configuration → Storage gifts, the browser superadmin finds an active

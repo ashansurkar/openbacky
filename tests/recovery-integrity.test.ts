@@ -5,8 +5,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { backup, restore } from '../server/recovery.ts';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createVault } from '../server/credential-vault.ts';
+import { createStorage } from '../server/storage.ts';
 
 function fixture(run){
   const root=mkdtempSync(join(tmpdir(),'openbacky-integrity-')),source=join(root,'source');mkdirSync(source);mkdirSync(join(source,'blobs'));
@@ -71,6 +72,39 @@ test('backup verifies connector credentials before declaring a recovery point us
   const vault=createVault(source,false),db=new Database(join(source,'openbacky.sqlite'));
   db.exec('CREATE TABLE connectors(id TEXT PRIMARY KEY,owner TEXT,credentials TEXT)');
   db.prepare('INSERT INTO connectors VALUES(?,?,?)').run('connector','owner',vault.seal({key:'test-only'},'different-context'));db.close();
+  assert.throws(()=>backup(source,snapshot),/cannot be decrypted/);
+  assert.equal(existsSync(snapshot),false);assert.equal(existsSync(join(source,'server.pid')),false);
+}));
+
+function savedAddresses(source){
+  const db=new Database(join(source,'openbacky.sqlite')),vault=createVault(source,false);
+  db.exec(`CREATE TABLE connectors(id TEXT PRIMARY KEY,owner TEXT,credentials TEXT);
+    CREATE TABLE share_addresses(share_id TEXT PRIMARY KEY,cipher TEXT NOT NULL);
+    PRAGMA user_version=43;`);
+  db.prepare('INSERT INTO share_addresses VALUES(?,?)').run('first',vault.seal('fixture-address','share-address:first'));
+  return {db,vault};
+}
+test('connector-free restore rejects the wrong key and restores a copyable address with the matching key',()=>fixture(({source,snapshot,target})=>{
+  savedAddresses(source).db.close();backup(source,snapshot);
+  const attempt=Bun.spawnSync([process.execPath,'server/recovery.ts','restore',snapshot,target],{
+    env:{...process.env,CONNECTOR_ENCRYPTION_KEY:randomBytes(32).toString('hex')},stdout:'pipe',stderr:'pipe'
+  });
+  assert.equal(attempt.exitCode,1);assert.match(attempt.stderr.toString(),/cannot be decrypted/);
+  assert.equal(existsSync(target),false);assert.equal(existsSync(target+'.restoring'),false);
+  restore(snapshot,target);
+  const db=new Database(join(target,'openbacky.sqlite'));
+  try{
+    const storage=createStorage(db,target);
+    try{const row=db.query('SELECT cipher FROM share_addresses WHERE share_id=?').get('first');assert.equal(storage.shareVault.open(row.cipher,'first'),'fixture-address');}
+    finally{void storage.close();}
+  }finally{db.close();}
+}));
+test('startup and backup authenticate every saved address with its share ID',()=>fixture(({source,snapshot})=>{
+  const {db,vault}=savedAddresses(source);
+  try{
+    db.prepare('INSERT INTO share_addresses VALUES(?,?)').run('second',vault.seal('fixture-address','share-address:first'));
+    assert.throws(()=>createStorage(db,source),/cannot be decrypted/);
+  }finally{db.close();}
   assert.throws(()=>backup(source,snapshot),/cannot be decrypted/);
   assert.equal(existsSync(snapshot),false);assert.equal(existsSync(join(source,'server.pid')),false);
 }));

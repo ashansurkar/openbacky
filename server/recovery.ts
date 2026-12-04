@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { existsSync,mkdirSync,readFileSync,writeFileSync,readdirSync,statSync,lstatSync,copyFileSync,rmSync,renameSync,openSync,readSync,closeSync,unlinkSync } from 'node:fs';
 import { resolve,join,dirname } from 'node:path';
 import { createHash } from 'node:crypto';
-import { createVault } from './credential-vault.ts';
+import { validateStoredVault } from './credential-vault.ts';
 import { SCHEMA_VERSION } from './core.ts';
 const checksum=path=>{const hash=createHash('sha256'),buffer=Buffer.alloc(1024*1024),fd=openSync(path,'r');try{let count;while((count=readSync(fd,buffer,0,buffer.length,null))>0)hash.update(buffer.subarray(0,count));return hash.digest('hex');}finally{closeSync(fd);}};
 
@@ -35,10 +35,7 @@ function validateDatabase(db,directory){
   if(db.prepare('PRAGMA foreign_key_check').all().length)throw Error('Database contains broken references.');
   if(db.prepare('PRAGMA user_version').get().user_version>SCHEMA_VERSION)throw Error('Backup requires a newer application version.');
   validateLocalData(db,directory);
-  if(db.prepare("SELECT name FROM sqlite_master WHERE name='connectors'").get()){
-    const rows=db.prepare('SELECT * FROM connectors').all();
-    if(rows.length){const vault=createVault(directory,true);for(const row of rows)vault.open(row.credentials,row.owner+':'+row.id);}
-  }
+  validateStoredVault(db,directory);
 }
 export function backup(source,destination){source=resolve(source);destination=resolve(destination);if(destination.startsWith(source+'/')||existsSync(destination))throw Error('Choose a new backup directory outside the data directory.');const release=acquireDataLock(source,'Stop OpenBacky before backup or restore.');
   try{mkdirSync(destination,{recursive:true,mode:0o700});

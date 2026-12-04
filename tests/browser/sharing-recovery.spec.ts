@@ -79,3 +79,47 @@ test('account administrator shares a member-owned album without gaining content 
  await dialog.getByRole('tab',{name:'People',exact:true}).click();await dialog.getByRole('button',{name:/Edit access for /}).click();await dialog.getByRole('button',{name:'Revoke access',exact:true}).click();await dialog.getByRole('button',{name:'Revoke',exact:true}).click();await expect(dialog.locator('.shared-person').filter({hasText:'Album friend'})).toHaveCount(0);
  const access=await(await page.request.get(app+'/api/albums/'+collection.id+'/grants')).json();expect(access.links).toEqual([]);expect(access.recipients).toEqual([]);
 });
+
+test('saved file link copies from the reopened share sheet and Shared after a reload',async({page,app})=>{
+ await prepare(page,app);
+ const uploaded=await page.request.put(app+'/api/upload?name=packing-list.txt',{headers:{...headers,'X-Upload-Id':crypto.randomUUID(),'Content-Type':'text/plain'},data:'Packing list'});
+ expect(uploaded.ok()).toBe(true);
+ await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{(window as any).copiedShare=text;}}}));
+ const openFile=async()=>{await page.getByRole('button',{name:'Actions for packing-list.txt'}).click();await page.getByRole('button',{name:'Share',exact:true}).click();};
+ await page.goto(app+'/library?mode=files');await openFile();
+ const sheet=page.getByRole('dialog',{name:/Share /});
+ await sheet.getByRole('tab',{name:'Link',exact:true}).click();await sheet.getByRole('button',{name:'Create link',exact:true}).click();
+ const address=await sheet.getByLabel('Your new share link').inputValue();
+ await sheet.getByRole('button',{name:'Done',exact:true}).click();await page.reload();await openFile();
+ await sheet.getByRole('button',{name:'Copy link',exact:true}).click();await expect.poll(()=>page.evaluate(()=>Boolean((window as any).copiedShare))).toBe(true);
+ expect(await page.evaluate(url=>(window as any).copiedShare===url,address)).toBe(true);
+ await page.goto(app+'/shares');await page.reload();const row=page.locator('.share-row').filter({hasText:'packing-list.txt'});
+ await row.getByRole('button',{name:'Copy link',exact:true}).click();await expect(row.getByRole('button',{name:'Copied',exact:true})).toBeVisible();
+ expect(await page.evaluate(url=>(window as any).copiedShare===url,address)).toBe(true);
+ await page.reload();await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('Clipboard unavailable');}}}));
+ await row.getByRole('button',{name:'Copy link',exact:true}).click();
+ const manual=row.getByRole('textbox',{name:'Copy this address'});await expect(manual).toBeVisible();expect((await manual.inputValue())===address).toBe(true);
+});
+
+test('Shared previews four files and opens the full mixed collection',async({page,app},info)=>{
+ await prepare(page,app);const ids:string[]=[];
+ const {readFileSync}=await import('node:fs');
+ for(const [name,source] of [['Beach.jpg','family-beach.jpg'],['Family.jpg','family-moment.jpg'],['Packing list.txt',''],['Booking.txt',''],['Directions.txt',''],['Notes.txt','']]){
+   const upload=await page.request.put(app+'/api/upload?name='+encodeURIComponent(name),{headers:{...headers,'X-Upload-Id':crypto.randomUUID(),'Content-Type':source?'image/jpeg':'text/plain'},data:source?readFileSync('marketing-site/assets/'+source):name});
+   expect(upload.ok()).toBe(true);ids.push((await upload.json()).entry.id);
+ }
+ await post(page,app,'/shares',{entryId:ids[3],hours:0,allowDownload:true});
+ await post(page,app,'/shares',{entryId:ids[0],hours:24,allowDownload:false});
+ const collection=(await post(page,app,'/albums',{title:'Beach weekend',hidden:true,entryIds:ids})).album;
+ await post(page,app,'/albums/'+collection.id+'/links',{minutes:30});
+ await page.goto(app+'/shares');const row=page.locator('.share-row').filter({hasText:'Beach weekend'}),strip=row.getByRole('button',{name:'View files in Beach weekend'});
+ await expect(strip).toContainText('+2 more');await expect(strip.locator('.sample')).toHaveCount(4);
+ await expect(strip.locator('img.ready')).toHaveCount(2,{timeout:20000});const directory='factory/evidence/saved-share-links-1204a';
+ await expect(strip.locator('img.ready').first()).toHaveCSS('opacity','1');
+ await page.screenshot({path:directory+'/after-'+info.project.name+'.png'});await strip.click();
+ const sheet=page.getByRole('dialog',{name:'Beach weekend'});await expect(sheet.getByRole('listitem')).toHaveCount(6);await expect(sheet.getByText('Booking.txt')).toBeVisible();
+ await expect(sheet.locator('img.ready')).toHaveCount(2);expect(await sheet.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
+ await expect(sheet).toHaveCSS('clip-path','none');await expect(sheet.locator('img.ready').first()).toHaveCSS('opacity','1');
+ await page.screenshot({path:directory+'/files-'+info.project.name+'.png'});await sheet.getByRole('button',{name:'Close shared files'}).click();
+ await expect(sheet).toHaveCount(0);await expect(strip).toBeFocused();
+});

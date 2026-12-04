@@ -232,7 +232,7 @@ Rebuild with `--pull --no-cache` on release day and rescan before publishing.
 Keep a versioned image reference; do not silently change a published version tag.
 Stop the application, take and verify a complete recovery point, then change the
 image and start it. Never run two APIs against the same volume. Current self-hosted
-schema is **42**, enforced by `server/core.ts`. Migrations run forward at startup.
+schema is **43**, enforced by `server/core.ts`. Migrations run forward at startup.
 Rollback requires both the old image and a pre-upgrade data snapshot. Never boot
 an older image against a database already migrated by a newer release.
 

@@ -7,6 +7,7 @@
   import './you-sections.css';
   import {ChevronDown,Mail,Copy,RefreshCw,Link2,FolderOpen} from '@lucide/svelte';
   import RecipientIdentity from './RecipientIdentity.svelte';
+  import CopyShareLink from './CopyShareLink.svelte';
   import SelectMenu from './SelectMenu.svelte';
   import {roleLabel,rowSummary,type AccessRow,type Role,type RowAction} from './access-rows';
 
@@ -31,6 +32,7 @@
       {#if row.kind==='link'}<span class="row-icon" aria-hidden="true"><Link2 size={18}/></span><span class="row-name"><strong>{row.name}</strong><small>{row.detail}</small></span>
       {:else if row.kind==='inherited'}<span class="row-icon" aria-hidden="true"><FolderOpen size={18}/></span><span class="row-name"><strong>{row.name}</strong><small>{row.detail}</small></span>
       {:else}<RecipientIdentity person={row.person} showAccountType={false}/>{/if}
+      {#if row.copyLink}<CopyShareLink id={row.source.id} disabled={busy}/>{/if}
       {#if editable(row)}<button type="button" class="edit-access" disabled={busy} aria-label={'Edit access for '+(row.person.username||row.person.email||row.name)} aria-expanded={editing===row.key} aria-controls={'access-'+row.key} onclick={()=>{editing=editing===row.key?'':row.key;confirming='';}}>{row.role?roleLabel(row.role):'Edit'}<ChevronDown size={16} aria-hidden="true"/></button>{/if}
     </div>
     <p class="access-summary">{rowSummary(row)+(row.kind==='household'?' · Household':'')}</p>

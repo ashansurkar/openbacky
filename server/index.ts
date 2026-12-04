@@ -43,6 +43,7 @@ import {
 } from './device-sessions.ts';
 import { authorize,entryAvailable,entryAvailableSQL } from './policy.ts';
 import {deletionImpact,entryAudience} from './deletion-impact.ts';
+import {copyShareAddress,saveAddressSQL,sharedFiles} from './share-management';
 import { createAlbums } from './albums.ts';
 import {resolveDeviceBackupTarget,addDeviceBackupAlbumItem} from './device-backup.ts';
 import { createUploads } from './uploads.ts';
@@ -929,9 +930,16 @@ const server = http.createServer(async (req, res) => {
         const latestActor=session(req);if(!latestActor)throw error(401,'Sign in again.');if(album)albums.permission(latestActor,album,'share');else authorize({actor:latestActor,space:user.id,entry:getEntry(entry.id,user.id),action:'share'});storage.assertConnector(entry.connector_id,latestActor.id);
         if (![0, 1, 24, 168, 720].includes(data.hours)) throw error(400, 'Choose a supported expiry.');
         const id = randomUUID(), token = randomBytes(32).toString('base64url'), expires = data.hours===0?0:now() + data.hours * 3600000;
-        db.prepare('INSERT INTO shares(id,token_hash,entry_id,owner,expires,created,password_hash,allow_download,album_id) VALUES(?,?,?,?,?,?,?,?,?)').run(id, hash(token), entry.id, user.id, expires, now(),protectedPassword,data.allowDownload===false?0:1,album?.id||null);
+        const digest=hash(token);
+        db.transaction(()=>{
+          db.prepare('INSERT INTO shares(id,token_hash,entry_id,owner,expires,created,password_hash,allow_download,album_id) VALUES(?,?,?,?,?,?,?,?,?)').run(id,digest,entry.id,user.id,expires,now(),protectedPassword,data.allowDownload===false?0:1,album?.id||null);
+          db.prepare(saveAddressSQL).run(digest,storage.shareVault.seal(token,id),id,digest);
+        })();
         return json(res, 201, { id, path: `/s/${token}`, expires });
       }
+      const managedLink=/^\/api\/shares\/([a-f0-9-]{36})\/(address|files)$/.exec(path);
+      if(managedLink?.[2]==='address'&&method==='POST')return json(res,200,await copyShareAddress(catalogDb,actor,managedLink[1],false,storage.shareVault));
+      if(managedLink?.[2]==='files'&&method==='GET')return json(res,200,await sharedFiles(catalogDb,actor,managedLink[1],url,false));
       const shareMatch = /^\/api\/shares\/([a-f0-9-]{36})$/.exec(path);
       if (shareMatch && method === 'DELETE') { db.prepare('DELETE FROM shares WHERE id=? AND (owner=? OR ?=1)').run(shareMatch[1], user.id,actor.role==='ADMIN'?1:0); return json(res, 200, { ok: true }); }
       throw error(404, 'Endpoint not found.');

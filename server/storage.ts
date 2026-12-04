@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createVault } from './credential-vault.ts';
+import { createVault, shareAddressContext, validateStoredVault } from './credential-vault.ts';
 import { discoverCredentials, createRemoteStore, normalizePrefix, bucketName, providerError } from './connector-provider.ts';
 
 const fail=(status,message)=>Object.assign(new Error(message),{status});
@@ -28,9 +28,7 @@ export function migrateStorage(db) {
 
 export function createStorage(db,dataDirectory) {
   migrateStorage(db);
-  const vault=createVault(dataDirectory,db.prepare('SELECT COUNT(*) AS n FROM connectors').get().n>0);
-  // Fail closed at startup if a restored database and its key do not match.
-  for(const row of db.prepare('SELECT * FROM connectors').all())vault.open(row.credentials,row.owner+':'+row.id);
+  const vault=validateStoredVault(db,dataDirectory)??createVault(dataDirectory,false);
   const drafts=new Map(), activeJobs=new Set(), leases=new Map();
   let cleaning=false, closing=false, cleanupRun=Promise.resolve(), connectionOperations=0;
   function row(id,owner) {
@@ -69,6 +67,7 @@ export function createStorage(db,dataDirectory) {
     return {...draft,...vault.open(draft.payload,owner+':draft:'+token)};
   }
   const service={
+    shareVault:{seal:(token,id)=>vault.seal(token,shareAddressContext(id)),open:(cipher,id)=>vault.open(cipher,shareAddressContext(id))},
     acquire,
     objectKey(connector,id){return row(connector).prefix+id;},
     async multipart(connector,operation,...args){const release=acquire(connector);let store;try{store=remote(connector);return await store[operation](...args);}catch(e){throw recordFailure(connector,e);}finally{store?.close();release();}},

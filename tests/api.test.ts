@@ -107,6 +107,35 @@ describe('owner, files, shares and security boundaries',()=>{
     const db=new Database(join(data,'openbacky.sqlite'));db.prepare('UPDATE shares SET expires=1 WHERE id=?').run(expiring.value.id);db.close();
     assert.equal((await request('/public/'+expiring.value.path.split('/').at(-1),{auth:false})).status,404);
   });
+  test('owners copy new and legacy addresses without changing access or exposing address material',async()=>{
+    const created=await request('/shares',{method:'POST',body:{entryId:file.id,hours:1,password:'link-test-password',allowDownload:false}});
+    const {id,path}=created.value,copy=()=>request('/shares/'+id+'/address',{method:'POST',body:{}});
+    assert.equal((await copy()).value.path===path,true);
+    assert.equal((await request('/shares/'+id+'/address',{method:'POST',auth:false,body:{}})).status,401);
+    const db=new Database(join(data,'openbacky.sqlite'));
+    try{
+      assert.equal(db.query('SELECT cipher FROM share_addresses WHERE share_id=?').get(id).cipher.includes(path.slice(3)),false);
+      db.query('DELETE FROM share_addresses WHERE share_id=?').run(id);
+      const [first,again]=await Promise.all([copy(),copy()]);
+      assert.equal(first.status,200);assert.equal(first.value.path===again.value.path,true);
+      const original='/public/'+path.slice(3),alias='/public/'+first.value.path.slice(3);
+      for(const address of [original,alias]){
+        assert.equal((await request(address,{auth:false})).status,401);
+        const unlock=await request(address+'/unlock',{auth:false,method:'POST',body:{password:'link-test-password'}});
+        assert.equal(unlock.status,200);assert.equal((await request(address+'/download',{auth:false,headers:{Cookie:unlock.headers.get('set-cookie').split(';')[0]}})).status,403);
+      }
+      for(const listing of ['/shares','/shares?sort=name']){
+        const row=(await request(listing)).value.shares.find(item=>item.id===id);
+        for(const field of ['path','cipher','source_hash','address_hash','token_hash','password_hash'])assert.equal(field in row,false);
+      }
+      assert.equal((await request('/shares/'+id+'/files')).value.files[0].id,file.id);
+      db.query('UPDATE shares SET expires=1 WHERE id=?').run(id);
+      assert.equal((await copy()).status,410);
+      db.query('UPDATE shares SET expires=0 WHERE id=?').run(id);
+      await request('/shares/'+id,{method:'DELETE'});assert.equal((await copy()).status,404);
+      for(const address of [original,alias])assert.equal((await request(address,{auth:false})).status,404);
+    }finally{db.close();}
+  });
   test('collection filters stay scoped across Library, Albums and Shared links',async()=>{
     const tagged=await request('/organization/tags?entry='+photoId,{method:'POST',body:{name:'Keepsakes'}});assert.equal(tagged.status,200);const tag=tagged.value.tags[0].id;
     const album=(await request('/albums',{method:'POST',body:{title:'Keepsakes album'}})).value.album;

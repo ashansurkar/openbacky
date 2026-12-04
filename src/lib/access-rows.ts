@@ -7,7 +7,7 @@ import {date} from './api';
 export type Role='VIEW'|'CONTRIBUTE'|'MANAGE';
 export type RowAction='copy'|'resend'|'renew'|'replace';
 export type AccessRow={
-  key:string;kind:'household'|'account'|'guest'|'link'|'inherited';
+  key:string;copyLink?:boolean;kind:'household'|'account'|'guest'|'link'|'inherited';
   name:string;detail:string;person:{id:string;kind:'account'|'guest';display_name?:string|null;username?:string|null;email?:string;avatar_path?:string|null;hasAccount:boolean;key:string};
   role:Role|null;roles:Role[];expiry:string;hours:string|null;durations:{value:string;label:string}[];
   downloads:boolean;downloadsEditable:boolean;downloadsLabel:string;actions:RowAction[];revoke:string;note:string;source:any;
@@ -54,10 +54,10 @@ export function guestRows(guests:any[],{copyInvitation=false,editable=true}:{cop
     downloads:!!row.allow_download,downloadsEditable:editable,downloadsLabel:'Downloads',actions:editable?[...(copyInvitation?['copy' as const]:[]),'resend' as const,...(row.status==='expired'?['renew' as const]:[])]:[],revoke:editable?'Revoke':'',note:row.invited_by_username?'Invited by '+(row.invited_by_name||row.invited_by_username):'',source:row}));
 }
 
-/** Links: anyone with the address. Album quick links can be replaced; file and folder links only revoked. */
-export function linkRows(links:any[],{quick=false,now=Date.now()}:{quick?:boolean;now?:number}={}):AccessRow[]{
+/** Links: anyone with the address. Active links can be copied. Album quick links can also be replaced. */
+export function linkRows(links:any[],{quick=false,canCopy=true,shownId='',now=Date.now()}:{quick?:boolean;canCopy?:boolean;shownId?:string;now?:number}={}):AccessRow[]{
   return links.map(link=>{const expired=link.status==='expired'||(!!link.expires&&link.expires<=now);return{
-    key:'link:'+link.id,kind:'link',name:expired?'Expired link':quick?'Quick link':'Share link',detail:[link.allow_download?'View and download':'View only',link.protected?'Password protected':''].filter(Boolean).join(' · '),person:{id:'link:'+link.id,kind:'account',display_name:'Link',hasAccount:false,key:'link:'+link.id},
+    key:'link:'+link.id,kind:'link',copyLink:canCopy&&!expired&&link.id!==shownId,name:expired?'Expired link':quick?'Quick link':'Share link',detail:[link.allow_download?'View and download':'View only',link.protected?'Password protected':''].filter(Boolean).join(' · '),person:{id:'link:'+link.id,kind:'account',display_name:'Link',hasAccount:false,key:'link:'+link.id},
     role:null,roles:[],expiry:!link.expires?'Until revoked':(expired?'Expired ':'Until ')+date(link.expires),hours:null,durations:[],
     downloads:!!link.allow_download,downloadsEditable:false,downloadsLabel:'Downloads',actions:quick&&!expired?['replace']:[],revoke:quick&&expired?'Remove':'Revoke',note:'',source:link};});
 }

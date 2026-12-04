@@ -1,3 +1,4 @@
+import {addressMatchSQL} from './share-management';
 import { randomBytes,createHash } from 'node:crypto';
 import { entryAvailable,entryAvailableSQL,permitsPublic } from './policy.ts';
 import { page } from './core.ts';
@@ -12,7 +13,7 @@ export function createSharing(db,{passwordMatches,json,body,download,mediaReques
     active++;let released=false;const release=()=>{if(!released){active--;released=true;}};res.once('close',release);res.once('finish',release);
     try{
       const token=match[1],action=match[2]||'';
-      const share=db.prepare('SELECT * FROM shares WHERE token_hash=? AND (expires=0 OR expires>?)').get(hash(token),Date.now());
+      const share=db.prepare(`SELECT * FROM shares WHERE ${addressMatchSQL} AND (expires=0 OR expires>?2)`).get(hash(token),Date.now());
       const album=share?.album_id?db.prepare('SELECT * FROM albums WHERE id=?').get(share.album_id):null;
       const root=album?{id:album.id,name:album.title,size:0,kind:'album',owner:album.owner,connector_id:null}:share&&db.prepare('SELECT * FROM entries WHERE id=?').get(share.entry_id);
       if(album&&(share.owner!==album.owner&&db.prepare('SELECT permission FROM album_grants WHERE album_id=? AND user_id=?').get(album.id,share.owner)?.permission!=='MANAGE'||!db.prepare('SELECT 1 FROM users WHERE id=? AND disabled=0').get(share.owner)))throw fail(404,'This share link was revoked.');

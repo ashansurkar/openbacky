@@ -16,7 +16,7 @@
  export let notify:(message:string)=>void=()=>{};
  export let way:'household'|'external'|'link'='household';
  let recipients:any[]=[],guests:any[]=[],links:any[]=[],householdMembers:any[]=[],selectedMembers:string[]=[],candidates:any[]=[],pickerRevision=0,choice='',permission='VIEW',hours='168',allowDownload=true,busy=false,error='',linkHours='168',linkAllowDownload=true,password='',newLink='',linkId='',copied=false,guestSupported=false,shared='';
- $: rows=[...recipientRows(recipients),...guestRows(guests),...linkRows(links)];
+ $: rows=[...recipientRows(recipients),...guestRows(guests),...linkRows(links,{shownId:way==='link'?linkId:''})];
  $: chosenGuest=way==='external'&&candidates.find(item=>item.id===choice)?.kind==='guest';
  $: if(chosenGuest&&hours==='0')hours='168';
  $: availableMembers=householdMembers.filter(member=>!recipients.some(item=>item.recipient===member.id));
@@ -45,12 +45,12 @@
  {#snippet email()}<div class="access-panel-body"><p>{guestSupported?'Add an openBacky account by @username or email, or invite an email guest.':'Add an openBacky account by @username or email.'} People outside your household can view or contribute.</p>{#key pickerRevision}<RecipientPicker disabled={busy} unavailable={person=>(person.kind==='guest'?guests.some(guest=>guest.email===person.email):recipients.some(account=>account.recipient===person.id))?'Already has access. Edit it in the list above.':''} onSelection={person=>{candidates=person?[person]:[];choice=person?.id||'';shared='';}}/>{/key}{#if candidates.length}{@render composer()}{/if}{#if shared}<ShareCheck label={shared}/>{/if}</div>{/snippet}
  {#snippet link()}<div class="access-panel-body"><p>Anyone with the link can view the folder until it expires. Each link has its own expiry, password and download setting.</p>
   <div class="access-compose"><SelectMenu label="Link expires in" bind:value={linkHours} options={[...durations,untilRevoked]}/><label>Password (optional)<input type="password" bind:value={password} maxlength="1024" autocomplete="new-password"/></label><label class="export-choice"><input type="checkbox" bind:checked={linkAllowDownload}/> Allow downloads</label><button type="button" class="primary" disabled={busy} onclick={createLink}>Create link</button></div>
-  {#if newLink}<div class="new-link"><label>Your new share link<input value={newLink} readonly onclick={event=>event.currentTarget.select()}/></label><p>Save this address now. For privacy, it can’t be shown again.</p>{#if copied}<ShareCheck label="Link copied"/>{/if}<button type="button" class="secondary" onclick={copyLink}>{#if copied}<Check size={16}/>Copied{:else}<Copy size={16}/>Copy link{/if}</button></div>{/if}
+  {#if newLink}<div class="new-link"><label>Your new share link<input value={newLink} readonly onclick={event=>event.currentTarget.select()}/></label>{#if copied}<ShareCheck label="Link copied"/>{/if}<button type="button" class="secondary" onclick={copyLink}>{#if copied}<Check size={16}/>Copied{:else}<Copy size={16}/>Copy link{/if}</button></div>{/if}
  </div>{/snippet}
  {#snippet guide()}<div class="role-guide"><strong>Access levels</strong><span><b>View</b> opens the folder. <b>Contribute</b> can add photos and remove their own uploads. {#if way==='household'}<b>Manage</b> can also invite viewers and contributors; only you appoint managers.{/if} Downloads and copies are separate.</span></div>{/snippet}
 </AccessSheet>
 
 <style>
  .export-choice{display:flex!important;align-items:center;gap:10px;min-height:44px;margin:0!important;font-size:.875rem}.export-choice input{width:20px;height:20px;min-height:20px;margin:0;accent-color:var(--accent)}
- .new-link{display:grid;gap:10px;padding:14px;border-radius:20px;background:var(--bg)}.new-link label{margin:0}.new-link p{margin:0;color:var(--muted);font-size:.8125rem}.new-link input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.new-link button{justify-self:start}
+ .new-link{display:grid;gap:10px;padding:14px;border-radius:20px;background:var(--bg)}.new-link label{margin:0}.new-link input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.new-link button{justify-self:start}
 </style>

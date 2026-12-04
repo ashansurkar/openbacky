@@ -57,7 +57,7 @@ Start it with `SETUP_TOKEN` set (at least 24 characters) and open http://localho
 
 Stop the old instance and take a verified backup of its entire data directory
 before replacing the application or image. Retain the same volume and encryption
-key, then start one process. Current self-hosted SQLite schema is **42**. Forward
+key, then start one process. Current self-hosted SQLite schema is **43**. Forward
 migrations run at startup. Never run an older application against a migrated
 volume. Rollback requires both the older image and the complete pre-upgrade
 snapshot. See [recovery and upgrade](docs/RECOVERY.md).
@@ -172,11 +172,11 @@ Quota is a logical allowance for managed local storage, **not** a measurement of
 
 For a host-installed Caddy proxy, an example is included in `Caddyfile.example`. For Dokploy, use its generated HTTPS route to container port 8080 and set `PUBLIC_ORIGIN` to that route's origin. Dokploy's container networking differs from host-installed Caddy: configure routing in Dokploy rather than copying the localhost upstream verbatim.
 
-HTTPS makes the session cookie Secure. The application enforces a custom request header and origin checks on mutations, uses SameSite=Strict sessions, hashes share/session tokens, rate-limits authentication, and prevents folder cycles and user-controlled disk paths. These measures do not replace a deployment security review. Anyone holding a share link can download its file until expiry or revocation; previously downloaded copies cannot be revoked.
+HTTPS makes the session cookie Secure. The application enforces a custom request header and origin checks on mutations, uses SameSite=Strict sessions, hashes share/session tokens for lookup, encrypts saved share addresses for their owners, rate-limits authentication, and prevents folder cycles and user-controlled disk paths. These measures do not replace a deployment security review. Anyone holding a share link can download its file until expiry or revocation; previously downloaded copies cannot be revoked.
 
 ## Backup and restore
 
-Back up the **whole data directory**, including `openbacky.sqlite`, any `-wal`/`-shm` files, and `blobs/`, as a consistent unit. Preserve `connector-key` too (or the separately configured encryption key); a database backup without its matching key cannot reconnect storage. Filenames live in SQLite; blobs use UUIDs. Copying only blobs loses the folder/name mapping. Remote file bytes live at the provider and need a separate backup strategy. Restoring SQLite cannot restore already-deleted remote objects. A restored pending-deletion queue resumes on startup: test old backups in an isolated instance without provider write/delete access.
+Back up the **whole data directory**, including `openbacky.sqlite`, any `-wal`/`-shm` files, and `blobs/`, as a consistent unit. Preserve `connector-key` too (or the separately configured encryption key); the matching key decrypts connector credentials and saved share addresses. Filenames live in SQLite; blobs use UUIDs. Copying only blobs loses the folder/name mapping. Remote file bytes live at the provider and need a separate backup strategy. Restoring SQLite cannot restore already-deleted remote objects. A restored pending-deletion queue resumes on startup: test old backups in an isolated instance without provider write/delete access.
 
 The simplest consistent backup is to stop the app, copy the volume or data directory, then start it again. Do not copy a live SQLite database file by itself. On restore, use an empty volume, restore the complete backup, ensure user `bun` (UID 1000 in this image) owns the files, and then start one instance. Regularly test restoration on a separate instance.
 
@@ -209,7 +209,7 @@ See [recovery](docs/RECOVERY.md) for the transaction and interruption behavior.
 
 SQLite is a good fit for this single-server release: metadata writes are short, WAL allows concurrent readers, and streamed file bytes never enter the database. PostgreSQL becomes worth considering if the product adds multiple API replicas, high write concurrency, or a distributed deployment—not simply because there are many files.
 
-The schema uses `PRAGMA user_version=42`. Future schema changes need explicit migrations before deployment; do not downgrade a future database into this version.
+The schema uses `PRAGMA user_version=43`. Future schema changes need explicit migrations before deployment; do not downgrade a future database into this version.
 
 ## Validation and release status
 
