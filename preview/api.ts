@@ -1,3 +1,5 @@
+import {photoCalendarTime} from '../src/lib/media-presentation';
+import {localDateBounds} from '../src/lib/collection-query';
 import {albumAvatarInitials} from '../src/lib/album-people';
 import {createSeed,id,sampleTime,sampleToken,type PreviewState,type SampleEntry} from './fixtures';
 
@@ -21,7 +23,17 @@ export function createPreviewApi(state:PreviewState='populated',asset:(entry:Sam
   const query=(params.get('q')||params.get('filterName')||params.get('name')||'').toLowerCase();if(query)entries=entries.filter(entry=>entry.name.toLowerCase().includes(query));
   if(params.get('favourite')==='1'||params.get('filterFavourite')==='1')entries=entries.filter(entry=>entry.favourite);
   const connector=params.get('connector');if(connector&&!['all','root'].includes(connector))entries=entries.filter(entry=>(entry.connector_id||'')===connector);
-  const taken=(entry:SampleEntry)=>Number(entry.capture_time??entry.created);entries.sort((a,b)=>params.get('sort')==='name'?a.name.localeCompare(b.name):params.get('sort')==='uploaded'?b.created-a.created:taken(b)-taken(a));if(params.get('direction')==='asc')entries.reverse();
+  const taken=(entry:SampleEntry)=>Number(entry.capture_time??entry.created);
+  if(view==='media'){
+    const start=params.get('takenFrom')||'',end=params.get('takenTo')||'',local=localDateBounds(start,end),added=localDateBounds(params.get('from')||'',params.get('to')||'');
+    entries=entries.filter(entry=>{
+      const exif=entry.capture_time!=null&&entry.preview_kind==='image';
+      const from=exif&&start?Date.parse(start):local.from,until=exif&&end?Date.parse(end)+86400000:local.until;
+      return taken(entry)>=(from??-Infinity)&&taken(entry)<(until??Infinity)&&entry.created>=(added.from??-Infinity)&&entry.created<(added.until??Infinity);
+    });
+  }
+  const contentTime=view==='media'?photoCalendarTime:taken;
+  entries.sort((a,b)=>params.get('sort')==='name'?a.name.localeCompare(b.name):params.get('sort')==='uploaded'?b.created-a.created:contentTime(b)-contentTime(a));if(params.get('direction')==='asc')entries.reverse();
   return{entries,breadcrumbs:parent?data.entries.filter(entry=>entry.id===parent).map(({id,name})=>({id,name})):[],nextCursor:null,limit:100};
  }
  function collection(){const entries=data.entries.filter(entry=>entry.kind==='file'&&['image','video'].includes(entry.preview_kind||'')&&!entry.deleted);return{id:id(40),name:'Summer together',title:'Summer together',type:'album',cover_entry_id:id(20),cover_kind:'image',cover_focal_x:null,cover_focal_y:null,cover_focal_manual:false,permission:'VIEW',allowDownload:true,allow_download:true,expires:sampleTime+30*86400000,entries:entries.map(mediaEntry),nextCursor:null};}

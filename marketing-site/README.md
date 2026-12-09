@@ -29,12 +29,19 @@ openBacky wordmark with a coral B (`assets/whale-ink-*.png`, byte-identical to t
 its width axis; there are no remote fonts.
 
 Motion (`main.js`, plain JavaScript, no libraries): a smooth wheel glide on desktop
-pointers, headings that fill with ink as they cross the screen, a pinned film strip
-whose chapters (`#own-cloud`, `#sharing`, `#photos`, `#files`) move sideways as you
-scroll (anchors land on their chapter), a pinned backup scene where files travel a
+pointers, headings that fill with ink as they cross the screen, a hero whose scattered
+prints file themselves into a tidy "Your library" grid as you scroll from the top (on
+desktop the hero holds still for a short scroll while this happens; on phones it follows
+the pile up the screen), four rooms (`#own-cloud`, `#sharing`, `#photos`, `#files`) read
+top to bottom with a sticky room index on desktop, a pinned backup scene where files travel a
 drawn wake into "Your space", an arched window that opens onto the desktop app, and
 Backy swimming the waterline. Reduced motion keeps everything readable without movement,
 and every page is readable without JavaScript (motion states only apply once `js` is set).
+
+The family film follows the homepage hero. Its silent 18-second preview plays in view,
+pauses while the tab is hidden or the film dialog is open, and shows its poster under
+reduced motion. The 46-second film loads on request with native controls and English
+WebVTT captions. All media lives in `assets/film/` and ships with the static site.
 
 The home page (2026-11-27 positioning) leads with "Your photos. Your own cloud.":
 the hosted photo and file library on storage you own (Backblaze B2), with no
@@ -68,7 +75,7 @@ scrolled away, so it never covers the headline, actions or app screens.
 origin; `scripts/marketing-evidence.mjs` and the browser spec serve the prepared
 site as `https://openbacky.com` and block every other request to show it.
 
-Pricing offers 10GB free forever, including after beta, and preserves planned
+Pricing offers 10GB free forever, including after early access, and preserves planned
 annual USD 30, 48 and 99 offers, tax disclosures and provider charges.
 Connected Backblaze B2 adds provider
 capacity alongside the free managed allowance; the free 10GB remains available.

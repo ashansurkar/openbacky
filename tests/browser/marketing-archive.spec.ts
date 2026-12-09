@@ -7,7 +7,7 @@ test.beforeEach(async({page})=>{await page.goto(marketing);});
 
 const overflows=(page:Page)=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
 
-// Harbour Night (2026-12-03): one hero, a pinned film strip of chapters, and light and dark schemes.
+// Harbour Night (2026-12-03): one hero whose pile of prints tidies into a library, four rooms read top to bottom, and light and dark schemes.
 const pastHero=(page:Page)=>page.locator('.reel').evaluate(reel=>scrollTo(0,reel.getBoundingClientRect().top+scrollY+10));
 
 test('the first screen shows the headline and both actions at phone and desktop sizes',async({page})=>{
@@ -21,12 +21,38 @@ test('the first screen shows the headline and both actions at phone and desktop 
   }
 });
 
-test('footer links to Your storage and Sharing land on their chapters in the film strip',async({page})=>{
+test('footer links to Your storage and Sharing land on their rooms, and the room index follows',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
   await page.goto(marketing+'/pricing/');
   await page.locator('footer a[href="/#sharing"]').click();
   await expect(page).toHaveURL(/\/#sharing$/);
-  await expect.poll(()=>page.locator('#bubble').textContent()).toBe('02 · Sharing');
   await expect(page.locator('#sharing')).toBeInViewport();
+  await expect(page.locator('#sharing-title')).toBeInViewport();
+  await expect(page.locator('.r-index a[aria-current="location"]')).toHaveText('02Sharing');
+  // The index is a working table of contents: Files lands on its room and becomes current.
+  await page.locator('.r-index a[href="#files"]').click();
+  await expect(page.locator('#files-title')).toBeInViewport();
+  await expect.poll(()=>page.locator('.r-index a[aria-current="location"]').textContent()).toBe('04Files');
+});
+
+test('scrolling from the top files the scattered prints into a tidy library',async({page},testInfo)=>{
+  for(const [width,height] of [[1440,900],[390,844]]){
+    await page.setViewportSize({width,height});await page.goto(marketing);await page.waitForTimeout(2200);
+    if(testInfo.project.name==='reduced-motion'){
+      // Reduced motion keeps one still picture: the hero never holds the page and the pile never reshuffles.
+      await expect(page.locator('.home-hero')).toHaveCSS('position','relative');
+      await page.evaluate(()=>scrollTo(0,600));await expect(page.locator('#tidy')).toHaveCSS('opacity','0');
+      continue;
+    }
+    // The largest tilt among the prints, in whole degrees.
+    const tilt=()=>page.locator('.print').evaluateAll(prints=>Math.max(...prints.map(print=>{const m=new DOMMatrix(getComputedStyle(print).transform);return Math.round(Math.abs(Math.atan2(m.b,m.a)*180/Math.PI))})));
+    expect(await tilt()).toBeGreaterThan(3);
+    await expect(page.locator('#tidy')).toHaveCSS('opacity','0');
+    await page.evaluate(top=>scrollTo(0,top),width<500?600:900);
+    await expect.poll(tilt).toBe(0);
+    await expect(page.locator('#tidy')).toHaveCSS('opacity','1');
+    expect(await overflows(page)).toBe(false);
+  }
 });
 
 test('below-the-fold screens wait to load, and the page never scrolls sideways',async({page})=>{
@@ -61,7 +87,7 @@ test('own storage links to plans and keeps the operator-confirmed billing facts'
 });
 
 test('FAQ keeps free-forever and export answers',async({page})=>{
-  await page.getByText('Really free forever?',{exact:true}).click();await expect(page.getByText('Your 10 GB of managed storage is free forever, including after beta.',{exact:false})).toBeVisible();
+  await page.getByText('Really free forever?',{exact:true}).click();await expect(page.getByText('Your 10 GB of managed storage is free forever, including after early access.',{exact:false})).toBeVisible();
   await page.getByText('Can I export my library?',{exact:true}).click();await expect(page.getByText('A single archive export of your entire library is not available yet.')).toBeVisible();
 });
 
@@ -70,7 +96,7 @@ test.describe('without JavaScript',()=>{
   test('everything reads, signup works and answers are open',async({page})=>{
     await expect(page.getByRole('heading',{level:1})).toBeVisible();
     await expect(page.locator('.hero-start')).toHaveAttribute('href','https://app.openbacky.com');
-    await expect(page.getByText('free forever, including after beta.',{exact:false})).toBeVisible();
+    await expect(page.getByText('free forever, including after early access.',{exact:false})).toBeVisible();
     await expect(page.locator('#own-cloud')).toBeVisible();
   });
 });
@@ -128,4 +154,47 @@ test.describe('analytics choice',()=>{
     // Collapsed, the bar still says why Allow is unavailable.
     await expect(page.locator('.analytics-status')).toHaveText('Your browser’s privacy preference keeps analytics off.');await expect(page.locator('.analytics-status')).toBeVisible();
   });
+});
+
+test('the film preview respects motion preferences and the dialog returns focus',async({page})=>{
+  const media:string[]=[];
+  page.on('request',request=>{if(/\.(mp4|webm)$/.test(request.url()))media.push(request.url());});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(marketing);
+  const preview=page.locator('#film-loop'),watch=page.getByRole('button',{name:'Watch the film'});
+  await watch.scrollIntoViewIfNeeded();
+  await expect(preview).toHaveJSProperty('paused',true);
+  await expect(preview.locator('source')).toHaveCount(0);
+  expect(media).toEqual([]);
+
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await preview.scrollIntoViewIfNeeded();
+  await expect.poll(()=>preview.evaluate((video:HTMLVideoElement)=>video.currentTime)).toBeGreaterThan(0);
+  // Drive the visibility event explicitly; headless tabs can all report visible.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(preview).toHaveJSProperty('paused',true);
+  await page.evaluate(()=>{
+    Reflect.deleteProperty(document,'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(preview).toHaveJSProperty('paused',false);
+  await page.evaluate(()=>scrollTo(0,0));
+  await expect(preview).toHaveJSProperty('paused',true);
+  await watch.click();
+  const film=page.locator('#full-film');
+  await expect(page.getByRole('dialog',{name:'Two families. One album.'})).toBeVisible();
+  await expect(preview).toHaveJSProperty('paused',true);
+  await expect(film).toHaveJSProperty('muted',false);
+  await expect.poll(()=>film.evaluate((video:HTMLVideoElement)=>video.currentTime)).toBeGreaterThan(0);
+  await film.evaluate((video:HTMLVideoElement)=>{video.textTracks[0].mode='showing';});
+  await expect.poll(()=>film.evaluate((video:HTMLVideoElement)=>video.textTracks[0].cues?.length)).toBe(20);
+  await page.keyboard.press('Escape');
+  await expect(watch).toBeFocused();
+  await expect(film).toHaveJSProperty('paused',true);
+  await watch.click();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(watch).toBeFocused();
 });

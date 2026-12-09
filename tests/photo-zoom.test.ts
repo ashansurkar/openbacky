@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {clampZoom,createTapRouter,pinchZoom,toggleZoomAt,zoomAt} from '../src/lib/photo-zoom';
+import {clampZoom,createTapRouter,panLimit,pinchZoom,toggleZoomAt,wheelPixels,wheelZoom,zoomAt} from '../src/lib/photo-zoom';
 
 function fakeTimers(){
   let now=0;const queue=new Map<number,{at:number;run:()=>void}>();let id=0;
@@ -62,4 +62,21 @@ test('pinch resists past the limits and the release clamps back',()=>{
 test('zoomAt and clampZoom keep pans inside the edges',()=>{
   expect(zoomAt({scale:1,x:0,y:0},2,{x:0,y:0})).toEqual({scale:2,x:0,y:0});
   expect(clampZoom({scale:2,x:500,y:-500},{width:390,height:260})).toEqual({scale:2,x:195,y:-130});
+});
+
+test('the photo editor can zoom past the viewer\'s 4x limit within limits it gives',()=>{
+  const box={width:300,height:200},limits={min:1,max:9};
+  expect(clampZoom({scale:12,x:0,y:0},box).scale).toBe(4);
+  expect(clampZoom({scale:12,x:0,y:0},box,limits).scale).toBe(9);
+  expect(clampZoom({scale:6,x:5000,y:-5000},box,limits)).toEqual({scale:6,x:panLimit(300,6),y:-panLimit(200,6)});
+  // Past the editor's limit a pinch resists the same way as past the viewer's.
+  expect(pinchZoom({scale:8,x:0,y:0},{x:0,y:0},100,{x:0,y:0},200,limits).scale).toBeCloseTo(9+7*.35,6);
+});
+
+test('wheel movements count in pixels whatever unit the browser reports, and zoom about a quarter per notch',()=>{
+  expect(wheelPixels(100,0,800)).toBe(100);expect(wheelPixels(3,1,800)).toBe(48);expect(wheelPixels(1,2,800)).toBe(800);
+  // A Chrome mouse notch (100px) and a Firefox one (3 lines) both zoom by a modest step in the same direction.
+  expect(wheelZoom(-100)).toBeCloseTo(1.335,2);expect(wheelZoom(wheelPixels(-3,1,800))).toBeCloseTo(1.149,2);
+  // One huge event is capped, and a trackpad pinch's small steps stay smooth.
+  expect(wheelZoom(-5000)).toBeCloseTo(wheelZoom(-120),10);expect(wheelZoom(2)).toBeGreaterThan(.99);
 });

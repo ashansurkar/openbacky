@@ -51,6 +51,7 @@ internal object NativeSyncJson {
         put("devicePhotoOriginal", true)
         put("deviceVideoPlayback", true)
         put("deviceMediaSort", true)
+        put("deviceContentDates", true)
         put("deviceStatusCache", true)
         put("deviceTrash", Build.VERSION.SDK_INT >= 30)
         put("nativePush", pushCapability(nativePush))

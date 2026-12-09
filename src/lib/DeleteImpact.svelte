@@ -4,6 +4,7 @@
  import {api} from './api';
  import {deleteAlbumWording,type AlbumMention} from './delete-wording';
  export let ids:string[]=[];
+ export let requestApi:(path:string)=>Promise<any>=api;
  /** Folders among `ids`: their contents may be in albums too, so the wording never claims a complete list. */
  export let folderIds:string[]=[];
  export let ready=false;
@@ -16,14 +17,14 @@
   try{
    const audiences:{people:{id:string;name:string}[];linkIds:string[];inOtherAlbums?:boolean}[]=[];
    // Bound concurrent lookups for large selections.
-   for(let start=0;start<targets.length;start+=4){if(version!==request)return;audiences.push(...await Promise.all(targets.slice(start,start+4).map(id=>api('/entries/'+id+'/deletion-impact'))));}
+   for(let start=0;start<targets.length;start+=4){if(version!==request)return;audiences.push(...await Promise.all(targets.slice(start,start+4).map(id=>requestApi('/entries/'+id+'/deletion-impact'))));}
    if(version!==request)return;
    people=[...new Map(audiences.flatMap(item=>item.people).map(person=>[person.id,person])).values()].sort((a,b)=>a.name.localeCompare(b.name));
    links=new Set(audiences.flatMap(item=>item.linkIds)).size;
    inOtherAlbums=audiences.some(item=>item.inOtherAlbums);
    // Names the person's own albums from the owner-only audience. It only adds names: a
    // failed lookup leaves the albums unnamed and never blocks or unblocks deletion.
-   if(files.length<=100)for(let start=0;start<files.length;start+=4){if(version!==request)return;const named=await Promise.all(files.slice(start,start+4).map(id=>api('/entries/'+id+'/audience').catch(()=>null)));albums.push(...named.flatMap(item=>item?.albums||[]));}
+   if(files.length<=100)for(let start=0;start<files.length;start+=4){if(version!==request)return;const named=await Promise.all(files.slice(start,start+4).map(id=>requestApi('/entries/'+id+'/audience').catch(()=>null)));albums.push(...named.flatMap(item=>item?.albums||[]));}
    if(version!==request)return;albums=[...albums];ready=true;
   }catch(reason){if(version===request)error='Could not check who has access. Retry before deleting.';}finally{if(version===request)loading=false;}
  }

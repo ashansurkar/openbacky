@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {dateGrid,knownMonths,monthTarget} from '../src/lib/date-grid';
-import {nearestEntry} from '../src/lib/media-date-navigation';
+import {dateTarget} from '../src/lib/media-date-navigation';
 
 const at=(year:number,month:number,day=10)=>new Date(year,month,day,12).getTime();
 const now=at(2026,10,27);
@@ -31,8 +31,9 @@ test('server month counts list only years with items and highlight their months'
   const grid=dateGrid([at(2026,9)],{now,hasMore:true,known});
   expect(grid.years).toEqual([2026,2024,2001]);
   expect(grid.months.get(2024)![2]).toBe('has');expect(grid.months.get(2001)![11]).toBe('has');
-  // Counts can lag behind an upload, so months the pages have not reached stay available.
-  expect(grid.months.get(2024)![1]).toBe('unknown');expect(grid.months.get(2026)![3]).toBe('unknown');
+  // Indexed server months are complete even while the feed has more pages.
+  expect(grid.months.get(2024)![1]).toBe('empty');expect(grid.months.get(2026)![3]).toBe('empty');
+  expect(dateGrid([at(2026,9)],{now,known,hasMore:true,unindexed:true}).months.get(2024)![1]).toBe('unknown');
   expect(grid.months.get(2026)![9]).toBe('has');expect(grid.months.get(2026)![10]).toBe('empty');expect(grid.months.get(2026)![11]).toBe('empty');
   // A loaded month the counts missed still counts, and once every page is loaded, empty is certain.
   const whole=dateGrid([at(2026,9),at(2023,4)],{now,known});
@@ -46,10 +47,11 @@ test('a month jump aims at the month edge the list reaches first',()=>{
   expect(monthTarget(2026,11,'asc')).toBe('2026-12-01');
 });
 
-test('the nearest item prefers the chosen month',()=>{
-  const items=[{id:'next',stamp:at(2026,2,1)},{id:'inside',stamp:at(2026,1,3)}],date=(item:{stamp:number})=>item.stamp;
-  const target=new Date(2026,1,28,12).getTime();
-  expect(nearestEntry(items,date,target)?.id).toBe('next');
-  expect(nearestEntry(items,date,target,{from:new Date(2026,1,1).getTime(),to:new Date(2026,2,1).getTime()})?.id).toBe('inside');
-  expect(nearestEntry([],date,target)).toBeUndefined();
+test('day and month jumps follow list order, with a nearest-date fallback only for days',()=>{
+  const morning=at(2026,1,28)-4*3600000,noon=at(2026,1,28),evening=noon+8*3600000;
+  const from=at(2026,1,28)-12*3600000,to=at(2026,2,1)-12*3600000,date=(n:number)=>n,matches=(time:number)=>time>=from&&time<to;
+  expect(dateTarget([evening,noon,morning],date,noon,matches,false)).toBe(evening);
+  expect(dateTarget([morning,noon,evening],date,noon,matches,true)).toBe(morning);
+  expect(dateTarget([to],date,noon,matches,false)).toBe(to);
+  expect(dateTarget([to],date,noon,matches,true)).toBeUndefined();
 });

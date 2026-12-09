@@ -3,6 +3,8 @@ package app.openbacky.sync.upload
 import android.content.ContentResolver
 import android.net.Uri
 import app.openbacky.sync.auth.DeviceCredential
+import app.openbacky.sync.media.DeviceMatchingApi
+import app.openbacky.sync.media.matchesCopyDigests
 import app.openbacky.sync.network.ApiException
 import app.openbacky.sync.network.DeviceApiClient
 import app.openbacky.sync.network.RetryPolicy
@@ -136,7 +138,8 @@ class NativeUploadEngine(
         var job: UploadJob = claim.job
         try {
             ensureNotCancelled()
-            val protocol = UploadProtocol(clientFactory(credential))
+            val client = clientFactory(credential)
+            val protocol = UploadProtocol(client)
             // Album retries refer to the already committed file even if the phone source or upload session is gone.
             val committedEntry = job.entryId
             if (job.organization != null && committedEntry != null) {
@@ -145,24 +148,19 @@ class NativeUploadEngine(
                 return@withContext finish(job, protocol, committedEntry)
             }
             when (job.state) {
-                UploadJobState.CREATING_SESSION -> {
-                    val session: RemoteUploadSession = recoverOrCreate(job, protocol)
+                UploadJobState.CREATING_SESSION, UploadJobState.UPLOADING_PARTS -> {
+                    val session = existingSession(job, protocol) ?: run {
+                        if (job.state == UploadJobState.CREATING_SESSION) {
+                            verifiedPreviousBackup(claim, client, credential)?.let { return@withContext it }
+                        }
+                        createSession(job, protocol)
+                    }
                     applyConfirmed(job.id, session.offset)
                     onConfirmed(session.offset, session.size)
-                    job = repository.transition(job.id, UploadJobState.UPLOADING_PARTS)
+                    if (job.state == UploadJobState.CREATING_SESSION) {
+                        job = repository.transition(job.id, UploadJobState.UPLOADING_PARTS)
+                    }
                     job = uploadParts(job, protocol, session, onConfirmed)
-                    complete(job, protocol)
-                }
-                UploadJobState.UPLOADING_PARTS -> {
-                    val session: RemoteUploadSession = recoverOrCreate(job, protocol)
-                    applyConfirmed(job.id, session.offset)
-                    onConfirmed(session.offset, session.size)
-                    job = uploadParts(
-                        job.copy(confirmedOffset = maxOf(job.confirmedOffset, session.offset)),
-                        protocol,
-                        session,
-                        onConfirmed,
-                    )
                     complete(job, protocol)
                 }
                 UploadJobState.COMPLETING -> complete(job, protocol)
@@ -193,9 +191,44 @@ class NativeUploadEngine(
         }
     }
 
-    private suspend fun recoverOrCreate(job: UploadJob, protocol: UploadProtocol): RemoteUploadSession {
-        val personalCopy = job.destination?.album == true && job.organization?.let { JSONObject(it).optBoolean("alsoSaveToMyStorage") } == true
-        val existing: RemoteUploadSession? = try {
+    private suspend fun verifiedPreviousBackup(claim: JobClaim, client: DeviceApiClient, credential: DeviceCredential): UploadJob? {
+        val job = claim.job
+        if (isPickedMediaKey(job.mediaKey) || !UploadNames.acceptableMime(job.mime)) return null
+        val previous = repository.previousBackup(job) ?: return null
+        val entryId = previous.entryId ?: return null
+        if (previous.destination != job.destination || organizationBody(previous)?.toString() != organizationBody(job)?.toString()) return null
+
+        // MediaStore also advances the generation for changes such as toggling a favourite.
+        // A receipt identifies which copy to check. Only matching bytes can prove this revision.
+        val proof = try {
+            DeviceMatchingApi(client).fingerprint(entryId)
+        } catch (_: org.json.JSONException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        } catch (error: ApiException) {
+            if (error.status == 413 || error.code == NativeErrorCode.DEVICE_SCOPE_DENIED) return null
+            if (error.status == 409) throw ApiException.network(error)
+            throw error
+        } ?: return null
+        if (proof.entry.id != entryId || proof.entry.size != job.size) return null
+        val uri = mediaUri(job)
+        val matches = try {
+            matchesCopyDigests(job.size, proof.digests) { resolver.openInputStream(uri) ?: throw FileNotFoundException() }
+        } catch (_: IllegalArgumentException) {
+            throw sourceChanged()
+        }
+        mediaRecord(job, verifyLocalRevision = true)
+        if (!matches) return null
+        ensureNotCancelled()
+        return repository.reuseVerifiedBackup(claim, previous, credential.deviceSessionId)
+    }
+
+    private fun savesPersonalCopy(job: UploadJob): Boolean =
+        job.destination?.album == true && job.organization?.let { JSONObject(it).optBoolean("alsoSaveToMyStorage") } == true
+
+    private suspend fun existingSession(job: UploadJob, protocol: UploadProtocol): RemoteUploadSession? {
+        val existing = try {
             boundary(TransferBoundary.GET_BEFORE)
             val session: RemoteUploadSession = protocol.get(job.id)
             boundary(TransferBoundary.GET_AFTER)
@@ -205,9 +238,13 @@ class NativeUploadEngine(
         }
         if (existing != null) {
             if (existing.size != job.size) throw sourceChanged()
-            if (personalCopy != existing.alsoSaveToMyStorage) throw ApiException.origin(NativeErrorCode.DESTINATION_UNAVAILABLE)
-            return existing
+            if (savesPersonalCopy(job) != existing.alsoSaveToMyStorage) throw ApiException.origin(NativeErrorCode.DESTINATION_UNAVAILABLE)
         }
+        return existing
+    }
+
+    private suspend fun createSession(job: UploadJob, protocol: UploadProtocol): RemoteUploadSession {
+        val personalCopy = savesPersonalCopy(job)
         val picked: Boolean = isPickedMediaKey(job.mediaKey)
         val baseDestination: SyncDestination = job.destination
             ?: (if (picked) MANAGED_ROOT else repository.getSettings().destination)
@@ -498,15 +535,14 @@ class NativeUploadEngine(
 
     private suspend fun mediaUri(job: UploadJob): Uri = Uri.parse(mediaRecord(job).uri)
 
-    private suspend fun mediaRecord(job: UploadJob): MediaRecord {
+    private suspend fun mediaRecord(job: UploadJob, verifyLocalRevision: Boolean = false): MediaRecord {
         val split: Int = job.mediaKey.indexOf(':')
         if (split <= 0) throw ApiException(0, NativeErrorCode.MEDIA_UNAVAILABLE, false, NativeErrorCode.MEDIA_UNAVAILABLE.name)
         val record = repository.getMediaRecord(job.mediaKey.substring(0, split), job.mediaKey.substring(split + 1))
             ?: throw ApiException(0, NativeErrorCode.MEDIA_UNAVAILABLE, false, NativeErrorCode.MEDIA_UNAVAILABLE.name)
         if (record.size != job.source.size || record.generation != job.source.generation) throw sourceChanged()
-        // Manual device-library imports retain a MediaStore revision; unlike generic picker sources,
-        // an edit of the same byte length must also stop the transfer.
-        if (isPickedMediaKey(job.mediaKey) || job.source.volume.startsWith("documents-")) job.localSource()?.let { source ->
+        // Recheck provider metadata before accepting a byte match or using a revision-bound import.
+        if (verifyLocalRevision || isPickedMediaKey(job.mediaKey) || job.source.volume.startsWith("documents-")) job.localSource()?.let { source ->
             val document = source.volume.startsWith("documents-")
             val modifiedColumn = if (document) android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED else android.provider.MediaStore.MediaColumns.DATE_MODIFIED
             val columns = mutableListOf(android.provider.MediaStore.MediaColumns.SIZE, modifiedColumn)

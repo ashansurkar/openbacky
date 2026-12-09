@@ -23,7 +23,7 @@
 <link rel="icon" href="/assets/favicon.ico?v=ink" sizes="any">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=ink">
 <link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=harbour-night-1">
+<link rel="stylesheet" href="/styles.css?v=harbour-night-3">
 <title>openBacky — Your photos. Your own cloud.</title>
 <script>(()=>{const d=document.documentElement;d.classList.replace('no-js','js');let s=new URLSearchParams(location.search).get('scheme');try{s=s||localStorage.getItem('openbacky.site.scheme')}catch{}if(s!=='light'&&s!=='dark')s=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.scheme=s})()</script>
 <link rel="stylesheet" href="/analytics.css">
@@ -33,11 +33,12 @@
 <div class="marketing">
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar" id="bar"><div class="bar-arch"></div><svg class="bar-tide" id="barTide" aria-hidden="true"><path id="tidePath" pathLength="1"/></svg>
-<a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-ink-64.png" srcset="/assets/whale-ink-128.png 2x" alt="" width="40" height="40"><span class="name" translate="no">open<span class="b">B</span>acky</span><span class="beta">Beta</span></a>
+<a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-ink-64.png" srcset="/assets/whale-ink-128.png 2x" alt="" width="40" height="40"><span class="name" translate="no">open<span class="b">B</span>acky</span><span class="beta">Early access</span></a>
 <nav aria-label="Main navigation"><a href="/#own-cloud">Your storage</a><a href="/#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
 <div class="bar-actions"><button class="scheme" id="scheme" type="button" aria-label="Switch to light"><svg class="moon-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><a class="nav-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><span>Get the Android app</span></a><a class="pill small nav-app" href="https://app.openbacky.com">Sign in <span aria-hidden="true">→</span></a></div>
 </header>
 <main id="main">
+<div class="hero-track">
   <section class="hero home-hero" aria-labelledby="hero-title">
     <svg class="tides back" data-tides="back" viewBox="0 0 2400 240" preserveAspectRatio="none" aria-hidden="true"></svg>
     <svg class="tides front" data-tides="front" viewBox="0 0 2400 240" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -50,22 +51,52 @@
         <p class="fine" data-in style="--d:.7s">10 GB free forever. No card needed. Full-quality originals.</p>
       </div>
       <div class="prints" aria-hidden="true">
-        <figure class="print" style="--x:-130px;--y:-40px;--r:-9deg;--d:.35s;--img:var(--img-moment);--pos:30% 40%;--tone:sepia(.25) saturate(.85)" data-depth=".5"><i></i><figcaption>IMG_2203.HEIC<span>Jun 2019</span></figcaption></figure>
-        <figure class="print" style="--x:120px;--y:-70px;--r:7deg;--d:.45s;--img:var(--img-beach);--pos:85% 50%" data-depth="1.2"><i></i><figcaption>IMG_0388.JPG<span>Aug 2024</span></figcaption></figure>
-        <figure class="print" style="--x:-150px;--y:150px;--r:5deg;--d:.55s;--img:var(--img-beach);--pos:15% 60%;--tone:saturate(.7) brightness(.95)" data-depth=".8"><i></i><figcaption>Scan_0007.PDF<span>1998</span></figcaption></figure>
-        <figure class="print" style="--x:150px;--y:150px;--r:-6deg;--d:.65s;--img:var(--img-moment);--pos:70% 30%" data-depth="1.5"><i></i><figcaption>IMG_4410.HEIC<span>Oct 2026</span></figcaption></figure>
-        <figure class="print saved" style="--x:0px;--y:40px;--r:-2deg;--d:.8s;--img:var(--img-beach);--pos:center" data-depth="1"><i></i><figcaption>Beach afternoon.jpg<span>Oct 18</span></figcaption></figure>
+        <div class="tidy" id="tidy"><b>Your library</b><span>✓ All backed up</span></div>
+        <figure class="print" data-order="4" style="--x:-130px;--y:-40px;--r:-9deg;--d:.35s;--img:var(--img-moment);--pos:30% 40%;--tone:sepia(.25) saturate(.85)"><i></i><figcaption>IMG_2203.HEIC<span>Jun 2019</span></figcaption></figure>
+        <figure class="print video" data-order="0" style="--x:-5px;--y:-120px;--r:-4deg;--d:.4s;--img:var(--img-moment);--pos:62% 55%;--zoom:300%"><i></i><figcaption>Weekend.mp4<span>Nov 30</span></figcaption></figure>
+        <figure class="print" data-order="3" style="--x:120px;--y:-70px;--r:7deg;--d:.45s;--img:var(--img-beach);--pos:50% 62%;--zoom:330%"><i></i><figcaption>IMG_0388.JPG<span>Aug 2024</span></figcaption></figure>
+        <figure class="print doc" data-order="5" style="--x:-150px;--y:150px;--r:5deg;--d:.55s"><i></i><figcaption>Scan_0007.PDF<span>1998</span></figcaption></figure>
+        <figure class="print" data-order="2" style="--x:150px;--y:150px;--r:-6deg;--d:.65s;--img:var(--img-moment);--pos:70% 30%"><i></i><figcaption>IMG_4410.HEIC<span>Sep 2026</span></figcaption></figure>
+        <figure class="print saved" data-order="1" style="--x:0px;--y:40px;--r:-2deg;--d:.8s;--img:var(--img-beach);--pos:center"><i></i><figcaption>Beach afternoon.jpg<span>Oct 18</span></figcaption></figure>
       </div>
     </div>
     <img class="hero-whale" src="/assets/whale-ink-256.png" alt="" width="92" height="92">
   </section>
+</div>
+
+  <section class="film-feature wrap" aria-label="Two families. One album." id="film">
+    <video id="film-loop" muted loop playsinline preload="none" width="1280" height="720" poster="/assets/film/openbacky-loop-poster.jpg" aria-hidden="true"></video>
+    <template id="film-loop-sources">
+      <source src="/assets/film/openbacky-loop.webm" type="video/webm">
+      <source src="/assets/film/openbacky-loop.mp4" type="video/mp4">
+    </template>
+    <div class="film-actions">
+      <button class="film-watch" type="button" aria-haspopup="dialog" hidden><span aria-hidden="true">▶</span> Watch the film</button>
+      <noscript><a href="/assets/film/openbacky-hero.mp4">Watch the film</a></noscript>
+      <span class="film-duration">46 seconds</span>
+      <button class="film-toggle" type="button" hidden>Pause preview</button>
+    </div>
+    <dialog id="film-dialog" aria-labelledby="film-title">
+      <div class="film-bar"><h2 id="film-title">Two families. One album.</h2><button class="film-close" type="button" autofocus>Close</button></div>
+      <video id="full-film" controls playsinline preload="none" poster="/assets/film/openbacky-loop-poster.jpg" width="1280" height="720" aria-labelledby="film-title">
+        <source src="/assets/film/openbacky-hero.mp4" type="video/mp4">
+        <track kind="captions" src="/assets/film/openbacky-hero.en.vtt" srclang="en" label="English">
+      </video>
+    </dialog>
+  </section>
 
   <section class="reel" aria-labelledby="reel-title">
-    <div class="r-track">
-      <div class="r-stage">
-        <div class="r-head wrap"><p class="kicker">What you get</p><h2 class="sweep" id="reel-title">Four rooms in one home</h2></div>
-        <div class="r-strip"><div class="r-row" id="row">
-          <article class="chap" id="own-cloud" data-label="01 · Your storage" aria-labelledby="own-cloud-title">
+    <div class="wrap">
+      <div class="r-head"><p class="kicker">What you get</p><h2 class="sweep" id="reel-title">Four rooms in one home</h2></div>
+      <div class="r-body">
+        <nav class="r-index" aria-label="The four rooms"><ol id="rindex">
+          <li><a href="#own-cloud"><span>01</span>Your storage</a></li>
+          <li><a href="#sharing"><span>02</span>Sharing</a></li>
+          <li><a href="#photos"><span>03</span>Photos</a></li>
+          <li><a href="#files"><span>04</span>Files</a></li>
+        </ol></nav>
+        <div class="r-list" id="rlist">
+          <article class="chap" id="own-cloud" aria-labelledby="own-cloud-title">
             <div><span class="num" aria-hidden="true">01</span><p class="kicker">Bring your own storage</p><h3 id="own-cloud-title">Your own cloud. No server to run.</h3><p>Keep originals in your Backblaze B2 account. We run the app.</p>
               <ul class="feats one"><li><b>Full quality</b><span>Originals stay exactly as you uploaded them. Smaller previews help you browse; they never replace them.</span></li><li><b>Your free 10 GB stays</b><span>Connect B2 for more space. Your free 10 GB remains available alongside it.</span></li><li><b>Nothing to maintain</b><span>No server to set up, update or maintain.</span></li></ul></div>
             <div class="card" aria-hidden="true">
@@ -74,7 +105,7 @@
               <div class="panel k" style="--k:2"><div class="row"><span class="ic">✓</span><span><b>Full-quality originals</b><small>Previews never replace them</small></span></div></div>
             </div>
           </article>
-          <article class="chap" id="sharing" data-label="02 · Sharing" aria-labelledby="sharing-title">
+          <article class="chap" id="sharing" aria-labelledby="sharing-title">
             <div><span class="num" aria-hidden="true">02</span><p class="kicker">Fully featured sharing</p><h3 id="sharing-title">Share it your way.</h3><p>Albums, folders or files. Choose who can view, add or manage, and for how long.</p>
               <ul class="feats"><li><b>Household, email or link</b><span>Invite people in your household, by email or with a link. Use several at once.</span></li><li><b>View, Contribute or Manage</b><span>Give each person the access they need: look, add photos, or help run it.</span></li><li><b>For as long as you like</b><span>Until you remove someone, or until a date you choose.</span></li><li><b>Downloads, separately</b><span>A separate switch decides whether people can download.</span></li><li><b>Added by</b><span>Shared albums others can add to show who added each photo.</span></li><li><b>Who can see it</b><span>Check who can see any photo from its details.</span></li></ul></div>
             <div class="card" aria-hidden="true">
@@ -84,7 +115,7 @@
               <div class="panel k" style="--k:3"><div class="row" style="justify-content:space-between"><span style="font-size:14px">Allow downloads</span><span class="tog"></span></div></div>
             </div>
           </article>
-          <article class="chap" id="photos" data-label="03 · Photos" aria-labelledby="photos-title">
+          <article class="chap" id="photos" aria-labelledby="photos-title">
             <div><span class="num" aria-hidden="true">03</span><p class="kicker">A home for your memories</p><h3 id="photos-title">Every memory. One home.</h3><p>Photos, videos and files, together in your private library. Albums the people you choose can see and add to.</p>
               <ul class="feats one"><li><b>Browse by month</b><span>Scroll your library by month, search, open full originals and play videos.</span></li><li><b>Favourites and Recently added</b><span>Two chips away, right on Photos.</span></li><li><b>Albums without copies</b><span>Collect photos in albums without duplicating originals.</span></li></ul></div>
             <div class="card" aria-hidden="true">
@@ -93,7 +124,7 @@
               <div class="note k" style="--k:4"><span class="av" style="background:#f0b85a">JM</span>Added by Jamie</div>
             </div>
           </article>
-          <article class="chap" id="files" data-label="04 · Files" aria-labelledby="files-title">
+          <article class="chap" id="files" aria-labelledby="files-title">
             <div><span class="num" aria-hidden="true">04</span><p class="kicker">The useful things, too</p><h3 id="files-title">Your files. Close at hand.</h3><p>Folders for paperwork and plans. Pin the ones you open most.</p>
               <ul class="feats one"><li><b>Pinned folders</b><span>The folders you open most wait at the top of Files.</span></li><li><b>Keep out of Photos</b><span>Keep scans and receipts out of your Photos timeline. Favourites, Search, Albums and Files still show them.</span></li><li><b>Documents or All files</b><span>Switch between your documents and every folder in one tap.</span></li></ul></div>
             <div class="card" aria-hidden="true">
@@ -103,8 +134,7 @@
               <div class="folder k" style="--k:3"><i></i>School forms<small>12 files</small></div>
             </div>
           </article>
-        </div></div>
-        <div class="scrub" aria-hidden="true"><div class="scrub-line"><i id="scrubFill"></i></div><span class="bubble" id="bubble">01 · Your storage</span></div>
+        </div>
       </div>
     </div>
   </section>
@@ -180,7 +210,7 @@
     <div class="wrap">
       <p class="kicker">Questions</p><h2 class="sweep" id="questions-title">The little details.</h2>
       <ol class="qs">
-        <li class="q" data-wipe style="--d:0s"><button aria-expanded="false"><span class="qn">01</span><span class="qt">Really free forever?</span><i class="chev"></i></button><div class="qa"><div><p>Yes. Your 10 GB of managed storage is free forever, including after beta. No card needed. <a href="/pricing">See all plans.</a></p></div></div></li>
+        <li class="q" data-wipe style="--d:0s"><button aria-expanded="false"><span class="qn">01</span><span class="qt">Really free forever?</span><i class="chev"></i></button><div class="qa"><div><p>Yes. Your 10 GB of managed storage is free forever, including after early access. No card needed. <a href="/pricing">See all plans.</a></p></div></div></li>
         <li class="q" data-wipe style="--d:.06s"><button aria-expanded="false"><span class="qn">02</span><span class="qt">Full quality, even on Free?</span><i class="chev"></i></button><div class="qa"><div><p>Yes. Uploaded originals are preserved as supplied. Smaller previews help you browse; they never replace your originals. There is no video-duration paywall. Storage and per-file limits still apply; hosted files can currently be up to 512 MiB.</p></div></div></li>
         <li class="q" data-wipe style="--d:.12s"><button aria-expanded="false"><span class="qn">03</span><span class="qt">Do I need to run a server?</span><i class="chev"></i></button><div class="qa"><div><p>No. We run the app. Your originals live in our managed storage, in your own Backblaze B2 account, or both.</p></div></div></li>
         <li class="q" data-wipe style="--d:.18s"><button aria-expanded="false"><span class="qn">04</span><span class="qt">How is my own storage billed?</span><i class="chev"></i></button><div class="qa"><div><p>Connecting Backblaze B2 needs the My storage plan: US$30/year plus B2 charges. Backblaze bills you directly for storage and transfer. Your free 10 GB remains available alongside it.</p></div></div></li>
@@ -208,6 +238,6 @@
 <div class="foot-bottom"><span>&copy; 2026 openBacky · <a href="mailto:support@openbacky.com">support@openbacky.com</a></span><small class="footer-credits">App screens show openBacky with fictional sample data. Sample photos by <a href="https://unsplash.com/photos/SIOdjcYotms" target="_blank" rel="noreferrer">Natalya Zaritskaya</a> and <a href="https://unsplash.com/photos/ry_sD0P1ZL0" target="_blank" rel="noreferrer">Xavier Mouton Photographie</a> / Unsplash.</small></div>
 </div><svg class="foot-mark" viewBox="0 0 1000 178" aria-hidden="true"><text x="500" y="150" text-anchor="middle" textLength="986" lengthAdjust="spacingAndGlyphs">open<tspan class="b">B</tspan>acky</text></svg></footer>
 </div>
-<script src="/main.js?v=harbour-night-1" defer></script>
+<script src="/main.js?v=harbour-night-3" defer></script>
 </body>
 </html>

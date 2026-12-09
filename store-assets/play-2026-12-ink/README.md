@@ -57,6 +57,8 @@ the themes subline changes: it named a count of themes, which no image copy may 
 
 ## Listing copy
 
+The 8 December listing draft opens with “openBacky is in early access. Tell us what isn't working at support@openbacky.com.” The changes below describe the 3 December pack.
+
 The app name and short description are unchanged. One line of the full
 description changes; everything else stays exactly as approved on 27 November
 and revised on 1 and 2 December 2026 (`play-2026-11-harbour/README.md`).

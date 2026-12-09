@@ -1,6 +1,6 @@
 import type {Entry} from './api';
 import type {DeviceMedia} from './native-sync-contract';
-import {mediaDate,type MediaSort,type SortDirection} from './media-presentation';
+import {photoCalendarTime,type MediaSort,type SortDirection} from './media-presentation';
 import {deviceMediaEntry,nativeMissing,pendingDeviceMedia} from './device-library';
 import type {FileTypeFilter} from './file-type-filter';
 
@@ -17,7 +17,7 @@ import type {FileTypeFilter} from './file-type-filter';
  * when its copy answers a HEAD check (or a fresh native match says so), and `phone` only on a
  * positive verdict: a fresh native "not backed up" (`nativeMissing`) or every receipt's copy gone
  * (404/403). No receipt and no native verdict is the absence of a check, so it is `checking` (no
- * mark), as are stale verdicts and uploads in flight; Backup → On this phone searches the account
+ * mark), as are stale verdicts and uploads in flight; a phone album page searches the account
  * before calling those missing. Server items are `cloud` unless matched; with limited photo access,
  * or older than the phone has been read, they carry no mark.
  *
@@ -25,6 +25,7 @@ import type {FileTypeFilter} from './file-type-filter';
  * | Photos state | Marks | Phone-only tiles |
  * |---|---|---|
  * | Newest content (created, desc), any grouping, root or All locations | yes | yes |
+ * | + Date taken (bridges with content-date paging) | yes | matching captures only |
  * | + Photos or Videos file type | yes | matching kind only |
  * | + Favourites, tag, name, date added range, or one storage location | yes | no |
  * | Recently added, oldest first, name/type/size sorts | no | no (server-only Photos) |
@@ -36,7 +37,7 @@ import type {FileTypeFilter} from './file-type-filter';
  * may sit in a selection, but server calls only ever see `serverIds()`. Marks never authorise a
  * delete: Free up and Delete from this phone check the copy again at the moment of action.
  *
- * Paging: native pages are newest-added first, so the timeline renders only down to a horizon
+ * Paging: current native pages use the content timestamp; older bridges page by date added, so the timeline renders only down to a horizon
  * that both sources have covered; the rest waits for Load more. The phone library is never loaded
  * whole: each step reads at most a few pages of 100.
  */
@@ -102,8 +103,8 @@ export function phoneScope(state:{available:boolean;photosFeed:boolean;sort:Medi
 }
 
 /** The oldest stamp both sources have fully covered; slots below it wait for the next page. */
-export function timelineHorizon(server:{more:boolean;oldest:number},device:{more:boolean;oldestAdded:number}){
-  return Math.max(server.more?server.oldest:-Infinity,device.more?device.oldestAdded:-Infinity);
+export function timelineHorizon(server:{more:boolean;oldest:number},device:{more:boolean;oldest:number}){
+  return Math.max(server.more?server.oldest:-Infinity,device.more?device.oldest:-Infinity);
 }
 
 /** `horizon` drops what is not yet covered when phone tiles are inserted; `covered` is how far the
@@ -120,13 +121,14 @@ export function mergeTimeline(entries:TimelineSlot[],device:DeviceMedia[],option
     const presence=phonePresence(item,options.receipts),copyId=presence==='both'?phoneCopyId(item,options.receipts):undefined;
     loose.push({...phoneEntry(item),phone:item,presence,...(copyId?{copyId}:{})});
   }
-  loose.sort((a,b)=>mediaDate(b)-mediaDate(a)||a.id.localeCompare(b.id));
+  loose.sort((a,b)=>deviceStamp(b.phone!)-deviceStamp(a.phone!)||a.id.localeCompare(b.id));
   const result:TimelineSlot[]=[];let next=0;
   for(const entry of entries){
-    if(mediaDate(entry)<horizon)continue;
-    while(next<loose.length&&mediaDate(loose[next])>mediaDate(entry))result.push(loose[next++]);
+    const stamp=photoCalendarTime(entry);
+    if(stamp<horizon)continue;
+    while(next<loose.length&&deviceStamp(loose[next].phone!)>stamp)result.push(loose[next++]);
     const copy=matched.get(entry.id);
-    result.push(entry.pendingUpload?entry:copy?{...entry,presence:'both',phoneCopy:copy}:{...entry,presence:options.limited||mediaDate(entry)<covered?'checking':'cloud'});
+    result.push(entry.pendingUpload?entry:copy?{...entry,presence:'both',phoneCopy:copy}:{...entry,presence:options.limited||stamp<covered?'checking':'cloud'});
   }
   while(next<loose.length)result.push(loose[next++]);
   return result;

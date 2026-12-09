@@ -79,6 +79,7 @@
     "devicePhotoOriginal": true,
     "deviceVideoPlayback": true,
     "deviceMediaSort": true,
+    "deviceContentDates": true,
     "deviceTrash": true,
     "deviceCleanup": true,
     "folderUploadCounts": true,
@@ -365,6 +366,7 @@
     ]
   },
   "deviceMediaSortQuery": {"sort": "largest", "limit": 50, "folder": "external_primary:DCIM/Camera"},
+  "deviceContentDateQuery": {"sort": "content", "takenFromMs": 1735689600000, "takenUntilMs": 1767225600000},
   "deviceFolderStatusQuery": {"cacheAccountId": "account-42", "deviceSessionId": "device-42"},
   "deviceMedia": {
     "items": [

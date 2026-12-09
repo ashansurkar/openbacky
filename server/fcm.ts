@@ -31,7 +31,8 @@ async function fcmResponse(stage:'oauth-token'|'fcm-send',url:string,options:Req
   try{const response=await send(url,options);return {response,text:await response.text()};}
   catch(error){throw new FcmDeliveryError(stage,error instanceof Error&&['AbortError','TimeoutError'].includes(error.name)?'TIMEOUT':'NETWORK_ERROR');}
 }
-export const NATIVE_FCM_PAYLOAD={data:{category:'inbox_changed',route:'/inbox'},android:{ttl:'300s',collapse_key:'openbacky-inbox',priority:'normal'}};
+// High priority wakes a dozing phone; every message shows a notification, as FCM requires.
+export const NATIVE_FCM_PAYLOAD={data:{category:'inbox_changed',route:'/inbox'},android:{ttl:'300s',collapse_key:'openbacky-inbox',priority:'high'}};
 export function fcmConfig(env:Record<string,any>){
   try{
     const raw=env.FCM_SERVICE_ACCOUNT;if(!raw||typeof raw!=='string')return null;

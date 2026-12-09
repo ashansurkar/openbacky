@@ -2,7 +2,8 @@ import type {AlbumUploader} from '../src/lib/album-uploaders';
 
 /** Provenance is internal; only an authorized Album projection may expose identity. */
 export function withoutUploader<T extends Record<string,any>>(entry:T){
-  const {uploader_kind,uploader_user_id,uploader_key,uploader_name,uploader_username,uploader_avatar_version,...safe}=entry;
+  // The edited version's storage location and recipe stay internal too; `edited` tells clients there is one.
+  const {uploader_kind,uploader_user_id,uploader_key,uploader_name,uploader_username,uploader_avatar_version,edit_key,edit_recipe,...safe}=entry;
   return safe;
 }
 

@@ -9,6 +9,8 @@
     "bun": ">=1.4.0"
   },
   "scripts": {
+    "editor:dev": "vite --config editor/vite.config.ts",
+    "editor:build": "vite build --config editor/vite.config.ts",
     "preview:build": "bun --no-env-file scripts/visual-preview.ts build",
     "preview:watch": "bun --no-env-file scripts/visual-preview.ts watch",
     "preview:serve": "bun --no-env-file scripts/visual-preview.ts serve",
@@ -18,7 +20,7 @@
     "dev:web": "vite --host 0.0.0.0 --port 5174 --strictPort",
     "build": "vite build",
     "start": "bun server/index.ts",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p tsconfig.server.json",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && svelte-check --tsconfig ./editor/tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "test": "bun test tests/*.test.ts",
     "test:browser": "bun run build && bun run preview:build && playwright test",
     "memory": "bun scripts/memory.ts",

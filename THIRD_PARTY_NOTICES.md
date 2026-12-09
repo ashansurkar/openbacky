@@ -1,4 +1,4 @@
-# Third-party software
+# Third-party notices
 
 openBacky's own code is distributed under the accompanying MIT `LICENSE`.
 Bundled dependencies retain their own copyright notices and licenses; the MIT
@@ -31,6 +31,14 @@ The self-hosted image contains:
   `static/fonts/Archivo-LICENSE.txt` in the source distribution. The marketing
   site ships byte-identical copies of the same two files with that licence at
   `marketing-site/assets/fonts/LICENSE.txt`, served as `/assets/fonts/LICENSE.txt`.
+- Card typefaces for **Make a card**, self-hosted from Google Fonts in
+  `static/fonts/cards/`: Rozha One and Kalam (copyright 2014 Indian Type Foundry)
+  and Baloo 2 (copyright 2019 The Baloo 2 Project Authors), each under the SIL Open
+  Font License 1.1 (`rozha-one-OFL.txt`, `kalam-OFL.txt`, `baloo-2-OFL.txt`), and
+  Yellowtail under the Apache License 2.0 (`yellowtail-LICENSE.txt`).
+- Card stickers from Microsoft Fluent Emoji (flat style), copyright Microsoft
+  Corporation, under the MIT License at `static/stickers/LICENSE.txt`. The SVGs are
+  unmodified apart from their declared width and height.
 
 The Debian FFmpeg build enables GPL components, including libx264. Its exact build
 options are in `/app/licenses/ffmpeg-build.txt`. Poppler is also GPL software. ExifTool (Perl Artistic or GPL) and the LibRaw tools
@@ -50,3 +58,7 @@ homepage, package inventory or SBOM alone is not a substitute for required sourc
 See `docs/SELF_HOSTED_RELEASE.md` for the source-material and publication gates.
 This notice documents included software; it is not a claim that an unpublished
 candidate has completed redistribution clearance.
+
+## Album video soundtrack
+
+“Happy Loop” by wipics accompanies album highlights. openBacky trims the loop, adjusts its level and fades the ending of each export. The artist released the track under CC0 1.0 Universal. [Original recording](https://opengameart.org/content/happy-loop) · [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/)

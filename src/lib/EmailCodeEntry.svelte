@@ -3,7 +3,6 @@
   import {ArrowUpRight} from '@lucide/svelte';
   import WhaleLoader from './WhaleLoader.svelte';
   export let email:string;
-  export let signup=false;
   export let busy=false;
   export let error='';
   export let resendAt=0;
@@ -13,6 +12,8 @@
   let code='',clock=Date.now(),input:HTMLInputElement,selectionStart=0,selectionEnd=0;
   const cells=Array.from({length:6});
   $: seconds=Math.max(0,Math.ceil((resendAt-clock)/1000));
+  // Once a new code may be requested (60s), offer the usual fixes and another way in.
+  $: waiting=resendAt>0&&seconds===0;
   $: if(error&&input)input.focus();
   function syncSelection(){selectionStart=input.selectionStart??0;selectionEnd=input.selectionEnd??selectionStart;}
   function updateCode(event:Event){
@@ -31,22 +32,25 @@
   async function submit(event:SubmitEvent){event.preventDefault();if(!busy&&/^\d{6}$/.test(code))await onVerify(code);}
 </script>
 
-<p class="code-destination">Enter the six-digit code for <strong translate="no">{email}</strong>.</p>
-<p class="field-help" role="status">{signup?'If this address can create an account, a code will arrive shortly.':'If this address has access, a code will arrive shortly.'} It expires in 10 minutes.</p>
+<!-- Every valid address gets an email (a code, or what to do next), so this is true without revealing whether an account exists. -->
+<p class="code-destination" role="status">We sent a message to <strong translate="no">{email}</strong>. It has your code, or tells you what to do next.</p>
 <form onsubmit={submit} aria-busy={busy}>
   <label><span id="email-code-label">Email code</span><span class="code-control" class:invalid={!!error} class:busy>
     <input bind:this={input} name="code" aria-labelledby="email-code-label" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck={false} maxlength="12" pattern={'[0-9]{6}'} required value={code} oninput={updateCode} onclick={selectCell} onselect={syncSelection} onkeyup={syncSelection} readonly={busy} aria-invalid={!!error} aria-describedby={error?'email-code-error email-code-help':'email-code-help'}/>
     <span class="code-cells" aria-hidden="true">{#each cells as _,index}<span class="code-cell" class:filled={!!code[index]} class:active={index===Math.min(selectionStart,5)} class:selected={selectionEnd>selectionStart&&index>=selectionStart&&index<selectionEnd}>{code[index]||''}</span>{/each}</span>
   </span></label>
-  <p id="email-code-help" class="field-help">Paste the code from your email. Keep this screen open.</p>
+  <p id="email-code-help" class="field-help">Paste the code from your email. Keep this screen open. The code expires in 10 minutes.</p>
   {#if error}<div id="email-code-error" class="error" role="alert">{error}</div>{/if}
-  <button class="primary wide" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={20}/>{/if}{busy?'Verifying…':signup?'Verify email':'Sign in'}<ArrowUpRight size={18} aria-hidden="true"/></button>
+  <button class="primary wide" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={20}/>{/if}{busy?'Verifying…':'Continue'}<ArrowUpRight size={18} aria-hidden="true"/></button>
 </form>
+{#if waiting}<p class="code-nudge" role="note"><strong>Nothing yet?</strong> Check spam and promotions, and that the address is right.</p>{/if}
 <button class="secondary wide" disabled={busy||seconds>0} onclick={()=>void onResend()}>{seconds>0?`Send a new code in ${seconds}s`:'Send a new code'}</button>
+{#if waiting}<slot name="alternative"/>{/if}
 <button class="secondary wide" disabled={busy} onclick={onEmail}>Use another email</button>
 
 <style>
-  .code-destination{overflow-wrap:anywhere;line-height:1.5;margin:10px 0 4px;color:var(--muted)}.code-destination strong{color:var(--ink);font-weight:600}.field-help{margin-bottom:20px}
+  .code-destination{overflow-wrap:anywhere;line-height:1.5;margin:10px 0 20px;color:var(--muted)}.code-destination strong{color:var(--ink);font-weight:600}.field-help{margin-bottom:20px}
+  .code-nudge{margin:16px 0 0;padding:12px 14px;border-radius:var(--radius-well);background:var(--tint);color:var(--ink);line-height:1.45}
   .code-control{position:relative;display:block;direction:ltr;isolation:isolate}
   .code-control input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:text;font-size:1.5rem}
   .code-cells{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;pointer-events:none}

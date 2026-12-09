@@ -447,13 +447,14 @@ test('superadmin configuration page manages flags and variables and hides from o
   await expect(page.getByRole('button',{name:'Admin',exact:true})).toHaveCount(0);
 });
 
-test('hosted sign-up screen requests verification and keeps sign-in available',async({page,app},testInfo)=>{
-  let signupEnabled=false;
-  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled,setupRequired:false,user:null}}));
+test('hosted entry serves sign-in and new accounts from one screen',async({page,app},testInfo)=>{
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
   await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
   await page.goto(app.url+'/login');
-  await expect(page.getByRole('button',{name:'Email me a sign-in code'})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Welcome to openBacky'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue with email'})).toBeVisible();
+  await expect(page.getByText('New here? The same code creates your space.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Create an account'})).toHaveCount(0);
   await expect(page.locator('.auth-card .auth-icon, .auth-foot, .security-note')).toHaveCount(0);
   await page.screenshot({path:testInfo.outputPath('login-desktop.png')});
   await page.setViewportSize({width:390,height:844});
@@ -461,19 +462,82 @@ test('hosted sign-up screen requests verification and keeps sign-in available',a
   await expect(page.locator('.auth-art')).toBeHidden();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('login-mobile.png')});
-  if(process.env.CAPTURE_SIGNUP_EVIDENCE)await page.screenshot({path:'factory/evidence/hosted-signup-0924/before.png'});
-  signupEnabled=true;await page.reload();
-  await expect(page.getByRole('button',{name:'Create an account'})).toBeVisible();
-  await page.screenshot({path:testInfo.outputPath('login-mobile-with-signup.png')});
-  await page.getByRole('button',{name:'Create an account'}).click();
-  await expect(page).toHaveURL(/\/signup$/);
-  if(process.env.CAPTURE_SIGNUP_EVIDENCE)await page.screenshot({path:'factory/evidence/hosted-signup-0924/after.png'});
+  // Older links to /signup land on the same single entry.
+  await page.goto(app.url+'/signup');await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByRole('heading',{name:'Welcome to openBacky'})).toBeVisible();
   await page.getByLabel('Email').fill('person@example.test');
-  await page.getByRole('button',{name:'Email me a verification code'}).click();
+  await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('If this address');
-  await page.getByRole('button',{name:'Sign in'}).click();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('status')).toContainText('We sent a message to person@example.test. It has your code, or tells you what to do next.');
+  await expect(page.getByText('If this address')).toHaveCount(0);
+});
+
+test('a likely email-domain typo is offered once before sending, and nothing is sent until the person continues',async({page,app})=>{
+  const sent:any[]=[];
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
+  await page.route('**/api/auth/code',route=>{sent.push(route.request().postDataJSON());return route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}});});
+  await page.goto(app.url+'/login');
+  await page.getByLabel('Email').fill('alex@gmial.com');
+  await expect(page.getByText('Did you mean')).toHaveCount(0);
+  await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('status')).toContainText('Did you mean alex@gmail.com?');expect(sent).toHaveLength(0);
+  await expect(page.getByLabel('Email')).toHaveValue('alex@gmial.com');
+  await page.getByRole('button',{name:'Use this address'}).click();await expect(page.getByLabel('Email')).toHaveValue('alex@gmail.com');
+  await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();expect(sent.map(body=>body.email)).toEqual(['alex@gmail.com']);
+  // Ignoring the hint, by Enter this time, still sends to the address as typed on the second try.
+  await page.getByRole('button',{name:'Use another email',exact:true}).click();
+  await page.getByLabel('Email').fill('sam@yaho.com');await page.getByLabel('Email').blur();
+  await expect(page.getByText('Did you mean')).toHaveCount(0);
+  await page.getByLabel('Email').press('Enter');
+  await expect(page.getByRole('status')).toContainText('Did you mean sam@yahoo.com?');expect(sent).toHaveLength(1);
+  await expect(page.getByLabel('Email')).toHaveValue('sam@yaho.com');
+  await page.getByLabel('Email').press('Enter');
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();expect(sent.map(body=>body.email)).toEqual(['alex@gmail.com','sam@yaho.com']);
+});
+
+test('a hidden Turnstile check runs only when a code is sent, and a failed check still sends',async({page,app})=>{
+  await page.clock.install();
+  const sent:any[]=[];
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null,turnstileSiteKey:'1x00000000000000000000BB'}}));
+  await page.route('**/api/auth/code',route=>{sent.push(route.request().postDataJSON());return route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}});});
+  await page.route('https://challenges.cloudflare.com/**',route=>route.abort());
+  await page.addInitScript(()=>{const w=window as any;w.turnstileCalls=[];let options:any,count=0;w.turnstileFail=false;
+    w.turnstile={render(_holder:HTMLElement,value:any){options=value;w.turnstileCalls.push(['render',value.sitekey,value.action,value.execution]);return 'widget';},
+      reset(){w.turnstileCalls.push(['reset']);},remove(){},
+      execute(){w.turnstileCalls.push(['execute']);setTimeout(()=>w.turnstileFail?options['error-callback']():options.callback(`token-${++count}`),0);}};});
+  await page.goto(app.url+'/login');
+  await page.getByLabel('Email').fill('alex@gmial.com');await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('status')).toContainText('Did you mean alex@gmail.com?');
+  expect(await page.evaluate(()=>(window as any).turnstileCalls)).toEqual([]);expect(sent).toHaveLength(0);
+  await page.getByRole('button',{name:'Use this address'}).click();await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
+  expect(sent.map(body=>body.turnstile)).toEqual(['token-1']);
+  await page.clock.fastForward(61000);await page.getByRole('button',{name:'Send a new code',exact:true}).click();
+  await expect.poll(()=>sent.length).toBe(2);expect(sent[1].turnstile).toBe('token-2');
+  expect(await page.evaluate(()=>(window as any).turnstileCalls)).toEqual([['render','1x00000000000000000000BB','email-code','execute'],['execute'],['reset'],['execute']]);
+  // A blocked or failing check never stops sign-in: the request goes without a token.
+  await page.evaluate(()=>{(window as any).turnstileFail=true;});
+  await page.clock.fastForward(61000);await page.getByRole('button',{name:'Send a new code',exact:true}).click();
+  await expect.poll(()=>sent.length).toBe(3);expect(sent[2]).not.toHaveProperty('turnstile');expect(sent[2].email).toBe('alex@gmail.com');
+});
+
+test('after a minute without a code, the check-email screen offers the usual fixes and Google',async({page,app})=>{
+  await page.clock.install();
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
+  await page.route('**/api/auth/google/status',route=>route.fulfill({json:{clientId:'123-test.apps.googleusercontent.com'}}));
+  await page.route('**/api/auth/google/challenge',route=>route.fulfill({json:{nonce:'N'.repeat(43)}}));
+  await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
+  await page.addInitScript(()=>{(window as any).google={accounts:{id:{initialize(){},renderButton(holder:HTMLElement){const b=document.createElement('button');b.textContent='Continue with Google';holder.append(b);}}}};});
+  await page.goto(app.url+'/login');await page.getByLabel('Email').fill('person@example.test');
+  await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
+  await expect(page.getByText('Nothing yet?')).toHaveCount(0);await expect(page.getByRole('button',{name:'Continue with Google'})).toHaveCount(0);
+  await page.clock.fastForward(61000);
+  await expect(page.getByText('Nothing yet?')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Send a new code',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Continue with Google'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Use another email',exact:true})).toBeVisible();
 });
 
 test('adaptive video plays segments without adding video bytes to persistent preview storage',async({page,app},testInfo)=>{
@@ -723,30 +787,32 @@ test('hosted welcome requests a private email sign-in code', async ({ page, app 
   await page.route('**/api/auth/status', route => route.fulfill({ json: { authProvider: 'magic', setupRequired: false, user: null } }));
   await page.route('**/api/auth/code', route => route.fulfill({ status: 202, json: { ok: true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60 } }));
   await page.goto(app.url);
-  await expect(page.getByRole('button', { name: 'Email me a sign-in code' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Setup key')).toHaveCount(0);
   await expect(page.locator('.auth-intro')).toContainText('No password needed.');
   await page.screenshot({path:testInfo.outputPath('magic-link-entry.png'),fullPage:true});
   await page.getByLabel('Email').fill('owner@example.test');
-  await page.getByRole('button', { name: 'Email me a sign-in code' }).click();
+  await page.getByRole('button', { name: 'Continue with email' }).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('If this address');
+  await expect(page.getByRole('status')).toContainText('We sent a message to');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('.auth-intro')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('magic-link-welcome.png'), fullPage: true });
   await page.getByRole('button',{name:'Use another email',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Welcome back',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Email me a sign-in code',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Welcome to openBacky',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue with email',exact:true})).toBeVisible();
 });
 
-test('email OTP verifies signup before showing profile onboarding',async({page,app})=>{
+test('a new-account code shows the new space before profile onboarding',async({page,app})=>{
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
   await page.route('**/api/auth/code',route=>{expect(route.request().postDataJSON()).toMatchObject({email:'new@example.test',purpose:'signup'});return route.fulfill({status:202,json:{ok:true,challenge:'S'.repeat(43),expiresIn:600,resendAfter:60}});});
-  await page.route('**/api/auth/code/verify',route=>{expect(route.request().postDataJSON()).toEqual({challenge:'S'.repeat(43),code:'012345'});return route.fulfill({status:201,json:{user:{id:'new-user',email:'new@example.test',displayName:'New',username:'new.user',role:'ADMIN',onboardingComplete:false,mustChangePassword:false,avatarVersion:0},returnTo:'/'}});});
-  await page.goto(app.url+'/signup');await page.getByLabel('Email',{exact:true}).fill('new@example.test');await page.getByRole('button',{name:'Email me a verification code'}).click();
-  await page.getByLabel('Email code',{exact:true}).fill('012345');await page.getByRole('button',{name:'Verify email',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Make this space yours'})).toBeVisible();expect(await page.evaluate(()=>sessionStorage.getItem('openbacky_email_code'))).toBeNull();
+  await page.route('**/api/auth/code/verify',route=>{expect(route.request().postDataJSON()).toEqual({challenge:'S'.repeat(43),code:'012345'});return route.fulfill({status:201,json:{user:{id:'new-user',email:'new@example.test',displayName:'New',username:'new.user',role:'ADMIN',onboardingComplete:false,mustChangePassword:false,avatarVersion:0},returnTo:'/',created:true}});});
+  await page.goto(app.url+'/signup');await page.getByLabel('Email',{exact:true}).fill('new@example.test');await page.getByRole('button',{name:'Continue with email'}).click();
+  await page.getByLabel('Email code',{exact:true}).fill('012345');await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Make this space yours'})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'Your new space is ready for new@example.test.'})).toBeVisible();
+  await expect(page.getByText('Not what you meant? Sign out and use another email.')).toBeVisible();expect(await page.evaluate(()=>sessionStorage.getItem('openbacky_email_code'))).toBeNull();
 });
 
 for(const native of [false,true])test(`email OTP signs in ${native?'inside the open Android app':'in the requesting browser'}`,async({page,app},testInfo)=>{
@@ -758,12 +824,12 @@ for(const native of [false,true])test(`email OTP signs in ${native?'inside the o
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:signedIn?user:null}}));
   await page.route('**/api/auth/code',route=>{expect(route.request().postDataJSON()).toEqual({email:'code@example.test',purpose:'signin',returnTo:'/'});challenge=String(++sends).repeat(43);return route.fulfill({status:202,json:{ok:true,challenge,expiresIn:600,resendAfter:60}});});
   await page.route('**/api/auth/code/verify',route=>{verifies++;const body=route.request().postDataJSON();expect(body.challenge).toBe(challenge);if(body.code!=='012345')return route.fulfill({status:410,json:{error:'That code is incorrect or expired. Request a new code if needed.'}});signedIn=true;return route.fulfill({json:{user,returnTo:'/'}});});
-  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Email me a sign-in code',exact:true}).click();
+  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Continue with email',exact:true}).click();
   const code=page.getByLabel('Email code',{exact:true});await expect(code).toBeFocused();await expect(code).toHaveAttribute('autocomplete','one-time-code');
   await expect(page.getByRole('button',{name:'Send a new code in 60s'})).toBeDisabled();
   await page.screenshot({path:testInfo.outputPath(native?'otp-android.png':'otp-desktop.png')});
   await page.setViewportSize({width:320,height:740});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath('otp-mobile.png')});
-  await code.fill('000000');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('alert')).toContainText('incorrect or expired');
+  await code.fill('000000');await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByRole('alert')).toContainText('incorrect or expired');
   await page.reload();await expect(code).toBeVisible();expect(sends).toBe(1);await expect(code).toHaveValue('');
   await page.clock.fastForward(61000);await page.getByRole('button',{name:'Send a new code',exact:true}).click();expect(sends).toBe(2);await expect(code).toBeFocused();
   await code.fill('0 12345');await expect(code).toHaveValue('012345');await code.press('Enter');await expect(page).toHaveURL(app.url+'/library');expect(verifies).toBe(2);
@@ -776,7 +842,7 @@ test('email OTP boxes preserve editing, paste, focus and busy feedback',async({p
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
   await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
   await page.route('**/api/auth/code/verify',async route=>{verifies++;expect(route.request().postDataJSON().code).toBe('012345');await pendingVerification;await route.fulfill({status:410,json:{error:'That code is incorrect or expired. Request a new code if needed.'}});});
-  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Email me a sign-in code',exact:true}).click();
+  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Continue with email',exact:true}).click();
   const code=page.getByLabel('Email code',{exact:true}),cells=page.locator('.code-cell');
   await expect(cells).toHaveCount(6);await expect(code).toBeFocused();await expect(cells.nth(0)).toHaveClass(/active/);
   await code.pressSequentially('01a2');await expect(code).toHaveValue('012');await expect(cells.nth(3)).toHaveClass(/active/);
@@ -810,7 +876,7 @@ for(const client of ['', '&client=android'])test(`open Android app still accepts
   await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
   await page.route('**/api/auth/magic/verify',route=>{verifyCount++;expect(new URL(page.url()).hash).toBe('');expect(route.request().postDataJSON()).toEqual({token});if(fail)return route.fulfill({status:401,json:{error:'This sign-in link has expired.'}});signedIn=true;return route.fulfill({json:{user}});});
   await page.goto(app.url+'/login');
-  await page.getByLabel('Email').fill('warm@example.test');await page.getByRole('button',{name:'Email me a sign-in code'}).click();
+  await page.getByLabel('Email').fill('warm@example.test');await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
   const boot=await page.evaluate(()=>(window as any).signinBoot);
   // MainActivity.loadUrl changes only the fragment when /login is already open.
@@ -819,7 +885,7 @@ for(const client of ['', '&client=android'])test(`open Android app still accepts
   await expect.poll(()=>verifyCount).toBe(1);
   await expect(page.getByRole('alert')).toContainText('This sign-in link has expired.');
   expect(verifyCount).toBe(1);
-  await page.getByRole('button',{name:'Email me a sign-in code'}).click();
+  await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
   fail=false;token='A'.repeat(43);await page.evaluate(hash=>{location.hash=hash;},'#magic='+token+client);
   // The Android app opens on Photos.
@@ -852,7 +918,7 @@ test('hosted Google Play review email reveals the password sign-in', async ({ pa
   expect(magicRequests).toBe(0);
   await page.getByLabel('Email').fill('owner@example.test');
   await expect(page.getByLabel('Google Play review password')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Email me a sign-in code' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
 });
 
 test('private recipient destination survives the email-code request', async ({ page, app }) => {
@@ -862,9 +928,9 @@ test('private recipient destination survives the email-code request', async ({ p
   await page.route('**/api/auth/code', async route => { submitted=route.request().postDataJSON();await route.fulfill({ status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60} }); });
   await page.goto(app.url+'/received/'+grant);
   await page.getByLabel('Email').fill('recipient@example.test');
-  await page.getByRole('button',{name:'Email me a sign-in code'}).click();
+  await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('If this address');
+  await expect(page.getByRole('status')).toContainText('We sent a message to');
   expect(submitted).toEqual({email:'recipient@example.test',purpose:'signin',returnTo:'/received/'+grant});
   expect(new URL(page.url()).pathname).toBe('/received/'+grant);
 });
@@ -1012,6 +1078,25 @@ test('preview size recovers from a temporary provider denial without reopening t
 
 test.describe('image capture date in a non-UTC browser',()=>{
  test.use({timezoneId:'Pacific/Auckland'});
+ test('mixed captures show the latest item on the first Photos page',async({page,app},info)=>{
+  await setup(page,app);
+  const photo=await sharp({create:{width:120,height:80,channels:3,background:'#7b8790'}}).jpeg().withExif({IFD2:{DateTimeOriginal:'2025:07:09 16:10:00'}}).toBuffer();
+  const video=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','color=s=120x80:d=1','-c:v','libx264','-metadata','creation_time=2025-07-09T04:15:00Z','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
+  for(const [name,mime,data] of [['earlier.jpg','image/jpeg',photo],['later.mp4','video/mp4',video]] as const){
+   const response=await page.request.put(app.url+'/api/upload?name='+name,{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':mime},data});
+   expect(response.status()).toBe(201);
+   const id=(await response.json()).entry.id;
+   await expect.poll(async()=>(await (await page.request.get(app.url+'/api/entries/'+id+'/media')).json()).captureTime,{timeout:20000}).toBeTruthy();
+  }
+  await page.route(url=>url.pathname==='/api/library-feed',route=>{const url=new URL(route.request().url());url.searchParams.set('limit','1');return route.continue({url:url.href});});
+  await page.goto(app.url+'/library');
+  const cards=page.locator('.media-grid .media-preview');
+  await expect(cards).toHaveCount(1);
+  await page.screenshot({animations:'disabled',path:info.outputPath('mixed-first-page.png')});
+  await expect(cards.first()).toHaveAccessibleName('Preview later.mp4');
+  await page.getByRole('button',{name:'Load more media'}).click();
+  await expect(cards).toHaveCount(2);await expect(cards.last()).toHaveAccessibleName('Preview earlier.jpg');
+ });
  test('viewer keeps the EXIF wall time when detailed metadata arrives',async({page,app},testInfo)=>{
   await setup(page,app);
   const response=await page.request.put(app.url+'/api/upload?name=exif-wall-time.jpg',{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/jpeg'},data:await sharp({create:{width:640,height:480,channels:3,background:'#507762'}}).jpeg().toBuffer()});
@@ -1033,6 +1118,47 @@ test.describe('image capture date in a non-UTC browser',()=>{
   await page.screenshot({path:testInfo.outputPath('capture-wall-time.png')});
   await viewer.getByText('Technical details').click();await expect(viewer.getByText('Uploaded at',{exact:true})).toBeVisible();
  });
+});
+test('Photos date range finds earlier captures and puts the afternoon first',async({page,app},info)=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await setup(page,app);
+ // The camera edit timestamps reverse the actual capture order, and both uploads happen this year.
+ for(const [name,time,edited,color] of [['Afternoon.jpg','16:15:00','08:00:00','#d78846'],['Morning.jpg','08:30:00','18:00:00','#598999']]){
+  const data=await sharp({create:{width:120,height:100,channels:3,background:color}}).jpeg().withExif({IFD0:{DateTime:'2025:07:09 '+edited},IFD2:{DateTimeOriginal:'2025:07:09 '+time}}).toBuffer();
+  const upload=await page.request.put(app.url+'/api/upload?name='+name,{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/jpeg'},data});
+  expect(upload.status()).toBe(201);
+  const id=(await upload.json()).entry.id;
+  await expect.poll(async()=>(await (await page.request.get(app.url+'/api/entries/'+id+'/media')).json()).captureTime,{timeout:15000}).toBeTruthy();
+ }
+ await page.goto(app.url+'/library');
+ const cards=page.locator('.media-grid .media-preview');
+ await expect(cards).toHaveCount(2);
+ const unfiltered=await cards.evaluateAll(items=>items.map(item=>item.getAttribute('aria-label')));
+ await page.getByRole('button',{name:'View options'}).click();
+ const dialog=page.getByRole('dialog',{name:'View options'});
+ const taken=dialog.getByRole('group',{name:'Date taken',exact:true});
+ await taken.getByLabel('From',{exact:true}).fill('2025-01-01');
+ await taken.getByLabel('To',{exact:true}).fill('2025-12-31');
+ await dialog.getByRole('button',{name:'Done'}).click();
+ await expect(dialog).toHaveCount(0);
+ await page.screenshot({path:info.outputPath('photos-date-range.png')});
+ expect.soft(unfiltered).toEqual(['Preview Afternoon.jpg','Preview Morning.jpg']);
+ await expect(cards).toHaveCount(2);
+ await expect(cards.first()).toHaveAccessibleName('Preview Afternoon.jpg');
+ await expect(cards.last()).toHaveAccessibleName('Preview Morning.jpg');
+ await page.getByRole('button',{name:'View options'}).click();
+ const added=dialog.getByRole('group',{name:'Date added to openBacky'});
+ await added.scrollIntoViewIfNeeded();
+ await page.screenshot({animations:'disabled',path:info.outputPath('photos-date-options.png')});
+ await added.getByLabel('To',{exact:true}).fill('2025-12-31');
+ await dialog.getByRole('button',{name:'Newest added'}).click();
+ await dialog.getByRole('button',{name:'Done'}).click();
+ await expect(page.getByRole('heading',{name:'No media matches these filters.'})).toBeVisible();
+ await page.reload();
+ await page.getByRole('button',{name:'Remove date added filter'}).click();
+ await expect(cards).toHaveCount(2);
+ await expect(cards.first()).toHaveAccessibleName('Preview Morning.jpg');
+ await expect(page.getByRole('button',{name:'Remove date taken filter'})).toBeVisible();
 });
 test('Library date jump loads the target page and sort controls reset pagination',async({page,app},testInfo)=>{
  await setup(page,app);
@@ -1848,7 +1974,7 @@ test('bulk actions keep a selection-wash hover background', async ({ page, app }
   }
   const move = page.getByRole('region', { name: 'Selected file actions' }).getByRole('button', { name: 'Move', exact: true });
   await move.hover();
-  await expect(move).toHaveCSS('background-color', 'rgb(219, 239, 235)');
+  await expect(move).toHaveCSS('background-color', 'rgb(250, 230, 223)');
 });
 
 test('a touch long press selects at once, and long press then drag selects', async ({ page, app }) => {
@@ -2068,7 +2194,7 @@ test('Library keeps folder sharing and restores sort, filters and layout after r
 async function setup(page, app) {
   await page.goto(app.url);
   await expect(page.locator('img.brand-whale')).toBeVisible();
-  expect(await page.locator('img.brand-whale').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator('img.brand-whale').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /\/icons\/web\/apple-touch-icon\.png\?v=ink$/);
   await page.getByLabel('Setup key').fill('browser-setup-long-enough-key');
   await page.getByLabel('Email', { exact: true }).fill('browser@example.com');
@@ -2894,14 +3020,14 @@ for(const signup of [false,true])test(`Google ${signup?'signup':'signin'} preser
  await page.route('**/api/auth/passkeys/status',r=>r.fulfill({json:{enabled:false}}));
  await page.addInitScript(()=>{(window as any).google={accounts:{id:{initialize(options:any){(window as any).googleOptions=options;},renderButton(holder:HTMLElement){const b=document.createElement('button');b.textContent='Continue with Google';b.onclick=()=>{(window as any).googleOptions.callback({credential:'synthetic-google-token'});};holder.append(b);},disableAutoSelect(){}}}};});
  await page.goto(app.url+(signup?'/signup':'/login'));
- await expect(page.getByRole('button',{name:signup?'Email me a verification code':'Email me a sign-in code',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Continue with email',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Continue with Google'})).toHaveCount(0);
  await page.screenshot({path:testInfo.outputPath('google-before.png')});
  enabled=true;await page.reload();
  await expect(page.getByRole('button',{name:'Continue with Google'})).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('google-after.png')});
  await page.getByRole('button',{name:'Continue with Google'}).click();
- await expect(page.getByRole('heading',{name:signup?'Create your space':'Welcome back',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Welcome to openBacky',exact:true})).toHaveCount(0);
  expect(signedIn).toBe(true);
 });
 test('Google verification failure keeps email login usable',async({page,app})=>{
@@ -2912,7 +3038,7 @@ test('Google verification failure keeps email login usable',async({page,app})=>{
  await page.addInitScript(()=>{(window as any).google={accounts:{id:{initialize(options:any){(window as any).googleOptions=options;},renderButton(holder:HTMLElement){const b=document.createElement('button');b.textContent='Continue with Google';b.onclick=()=>{(window as any).googleOptions.callback({credential:'invalid'});};holder.append(b);}}}};});
  await page.goto(app.url+'/login');await page.getByRole('button',{name:'Continue with Google'}).click();
  await expect(page.getByRole('alert')).toContainText('could not be verified');
- await expect(page.getByRole('button',{name:'Email me a sign-in code',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Continue with email',exact:true})).toBeEnabled();
 });
 
 test('Google signin keeps its challenge stable while the picker is open',async({page,app})=>{

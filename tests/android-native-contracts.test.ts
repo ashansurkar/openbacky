@@ -35,6 +35,9 @@ describe('Android native Slice 0 contracts',()=>{
     const fixture=load('plugin-responses.json');
     const sort:import('../src/lib/native-sync-contract').DeviceMediaQuery=fixture.deviceMediaSortQuery;
     const folders:import('../src/lib/native-sync-contract').LocalMediaFolderQuery=fixture.deviceFolderStatusQuery;
+    const content:import('../src/lib/native-sync-contract').DeviceMediaQuery=fixture.deviceContentDateQuery;
+    expect(content).toEqual({sort:'content',takenFromMs:Date.UTC(2025,0,1),takenUntilMs:Date.UTC(2026,0,1)});
+    expect(fixture.androidCapabilities.deviceContentDates).toBe(true);
     expect(fixture.androidCapabilities.deviceMediaSort).toBe(true);
     expect(WEB_CAPABILITIES.deviceMediaSort).toBeUndefined();
     expect(sort).toEqual({sort:'largest',limit:50,folder:'external_primary:DCIM/Camera'});

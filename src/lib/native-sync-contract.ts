@@ -251,6 +251,7 @@ export type Capabilities = {
   devicePhotoOriginal?: boolean;
   deviceVideoPlayback?: boolean;
   deviceMediaSort?: boolean;
+  deviceContentDates?: boolean;
   deviceStatusCache?: boolean;
   deviceTrash?: boolean;
   nativePush: NativePushCapability;
@@ -321,7 +322,7 @@ export type DeviceStatusCacheRequest = {accountId:string;origin:string;deviceSes
 export type DeviceMedia = DeviceMediaSelection & {name:string;kind:MediaKind;mime?:string|null;size:number;addedAt:number;takenAt?:number|null;modifiedAt:number;folderId:string;folderPath:string;backups:DeviceMediaBackup[];cachedStatus?:DeviceCachedStatus};
 export type DeviceMediaPage = {items:DeviceMedia[];total:number;deviceTotal?:number;snapshot?:string;nextCursor:string|null;limitedAccess:boolean;deviceSessionId:string|null;origin:string|null};
 export type DeviceMediaSort = 'newest'|'largest'|'smallest';
-export type DeviceMediaQuery = {ids?:string[];cursor?:string|null;limit?:number;folder?:string;search?:string;cacheAccountId?:string;sort?:DeviceMediaSort};
+export type DeviceMediaQuery = {ids?:string[];cursor?:string|null;limit?:number;folder?:string;search?:string;cacheAccountId?:string;sort?:DeviceMediaSort|'content';takenFromMs?:number;takenUntilMs?:number};
 export type DeviceUploadRequest = {items:DeviceMediaSelection[];destination:SyncDestination;preserveFolders:boolean;createAlbums:boolean;deviceSessionId:string};
 export type DeviceUploadResult = {jobs:{id:string;state:UploadJobState}[];skipped:number};
 

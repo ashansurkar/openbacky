@@ -3,9 +3,10 @@ title: Install with Docker Compose
 description: Start openBacky on your server in a few minutes, create the administrator account and invite your household.
 slug: install
 order: 2
+updated: 8 December 2026
 ---
 
-These steps install openBacky **0.3.0-rc.1**, a release candidate of the first beta. Every command runs
+These steps install openBacky **0.3.0-rc.1**, an early access release candidate. Every command runs
 on the server.
 
 ## 1. Create a folder and download the Compose file

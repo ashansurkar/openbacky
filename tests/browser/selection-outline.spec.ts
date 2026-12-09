@@ -32,8 +32,8 @@ test('selection edges fade both ways without layout changes and retain keyboard 
   await selector.focus();await selector.press('Space');await expect(selector).toHaveAttribute('aria-pressed','true');
   await expect.poll(async()=>(await edge(target)).opacity).toBe('1');const selected=await edge(target);
   expect(selected.pointerEvents).toBe('none');if(info.project.name!=='reduced-motion')expect(selected.transition).toBe('opacity');
-  if(media){expect(await target.evaluate(node=>getComputedStyle(node,'::after').boxShadow)).toBe('rgb(12, 102, 96) 0px 0px 0px 3px inset');if(info.project.name==='reduced-motion')expect(selected.duration).toBe('0s');else expect(selected.duration).not.toBe('0s');}
-  else{expect(selected.width).toBe('2px');expect(selected.colour).toBe('rgb(12, 102, 96)');expect(await target.evaluate(node=>getComputedStyle(node,'::after').boxShadow)).toBe('none');expect(selected.duration).toBe(info.project.name==='reduced-motion'?'0s':'0.16s');}
+  if(media){expect(await target.evaluate(node=>getComputedStyle(node,'::after').boxShadow)).toBe('rgb(176, 56, 36) 0px 0px 0px 3px inset');if(info.project.name==='reduced-motion')expect(selected.duration).toBe('0s');else expect(selected.duration).not.toBe('0s');}
+  else{expect(selected.width).toBe('2px');expect(selected.colour).toBe('rgb(176, 56, 36)');expect(await target.evaluate(node=>getComputedStyle(node,'::after').boxShadow)).toBe('none');expect(selected.duration).toBe(info.project.name==='reduced-motion'?'0s':'0.16s');}
   const after=await container.boundingBox();expect(after!.width).toBe(before!.width);expect(after!.height).toBe(before!.height);
   await expect(selector).toBeFocused();await expect(selector).toHaveCSS('outline-style','solid');
   await page.screenshot({path:join(evidence,info.project.name+'-'+width+'-'+mode.replaceAll('&','-')+'.png')});

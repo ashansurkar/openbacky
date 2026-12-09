@@ -38,8 +38,8 @@ describe('fixed harbour teal and apricot light application theme',()=>{
   });
   test('uses matching light launch metadata without a remote font dependency',()=>{
     const manifest=JSON.parse(readFileSync(join(root,'static/manifest.webmanifest'),'utf8')),html=readFileSync(join(root,'src/app.html'),'utf8');
-    expect(manifest.background_color).toBe(tokens['--bg']);expect(manifest.theme_color).toBe(tokens['--bg']);expect(html).toContain('name="theme-color" content="#f2f6f5"');expect(html).toContain('viewport-fit=cover');expect(html).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
-    const iconManifest=JSON.parse(readFileSync(join(root,'static/icons/web/manifest.webmanifest'),'utf8'));expect(iconManifest.background_color).toBe(tokens['--bg']);expect(iconManifest.theme_color).toBe(tokens['--bg']);
+    expect(manifest.background_color).toBe('#f6f4f1');expect(manifest.theme_color).toBe('#f6f4f1');expect(html).toContain('name="theme-color" content="#f6f4f1"');expect(html).toContain('viewport-fit=cover');expect(html).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    const iconManifest=JSON.parse(readFileSync(join(root,'static/icons/web/manifest.webmanifest'),'utf8'));expect(iconManifest.background_color).toBe('#f6f4f1');expect(iconManifest.theme_color).toBe('#f6f4f1');
     // openbacky.com keeps its arched header on the Dark ink shell in both schemes (Harbour Night, 2026-12-03).
     for(const path of ['index.html','pricing/index.html','privacy/index.html','terms/index.html','refunds/index.html'])expect(readFileSync(join(root,'marketing-site',path),'utf8')).toContain('name="theme-color" content="#161b25"');
     const colors=readFileSync(join(root,'android/app/src/main/res/values/colors.xml'),'utf8');
@@ -64,7 +64,7 @@ const textOn=(theme:Record<string,string>)=>[
 ].map(([text,background])=>({pair:text+' on '+background,ratio:contrast(theme[text],theme[background])}));
 
 describe('colour themes',()=>{
-  test('every theme restates every colour token, and harbour is the attribute-free default',()=>{
+  test('all palette definitions remain available, including those hidden from Appearance',()=>{
     expect(themes.map(theme=>theme.id)).toEqual(['harbour','cobalt','coral','plum','ink']);
     expect(Object.keys(themeBlocks).sort()).toEqual(['cobalt','coral','ink','plum']);
     expect(themes.filter(theme=>theme.pageSurface==='dark').map(theme=>theme.id)).toEqual(['ink']);
@@ -99,7 +99,8 @@ describe('colour themes',()=>{
     for(const theme of themes){
       const values=palette(theme.id);
       expect([theme.shell,theme.accent,theme.signal,theme.bg],theme.id).toEqual([values['--shell'],values['--accent'],values['--signal'],values['--bg']]);
-      if(theme.id==='harbour')expect(script).not.toContain('harbour');else expect(script).toContain(`${theme.id}:'${theme.bg}'`);
+      if(theme.id==='coral'||theme.id==='ink')expect(script).toContain(theme.bg);
+      else expect(script).not.toContain(theme.bg);
     }
     // The sign-in panel follows the theme's shell; the old harbour illustration is gone.
     const entry=readFileSync(join(root,'src/lib/entry.css'),'utf8');

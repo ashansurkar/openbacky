@@ -186,6 +186,27 @@ describe('owner, files, shares and security boundaries',()=>{
       sql.prepare('UPDATE users SET disabled=0 WHERE id=?').run(owner);sql.prepare('DELETE FROM albums WHERE id=?').run(album);sql.prepare('DELETE FROM users WHERE id=?').run(viewer);sql.close();
     }
   });
+  test('edited photos enforce library ownership and quota before publishing a copy',async()=>{
+    const sql=new Database(join(data,'openbacky.sqlite')),viewer=randomUUID(),token=randomUUID(),id=randomUUID();
+    const limits=(await request('/entitlements')).value.entitlements;
+    const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+    try{
+      const source=await request('/upload?name=quota-photo.png',{method:'PUT',raw:true,body:image,headers:{'X-Upload-Id':id,'Content-Type':'image/png'}});
+      assert.equal(source.status,201);
+      const path='/entries/'+id+'/edited-copy',body={requestId:randomUUID(),modified:source.value.entry.modified,recipe:{version:1,turns:0,crop:{x:0,y:0,width:1,height:1}}};
+      sql.prepare("INSERT INTO users(id,email,password,role,created) VALUES(?,'photo-viewer@example.test','unused','MEMBER',1)").run(viewer);
+      sql.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),viewer,Date.now()+100000);
+      assert.equal((await request(path,{method:'POST',body,headers:{Cookie:'openbacky_session='+token}})).status,404);
+      assert.equal((await request('/entitlements',{method:'PATCH',body:{...limits,maxStorageBytes:image.length}})).status,200);
+      const denied=await request(path,{method:'POST',body});assert.equal(denied.status,413);assert.match(denied.value.error,/quota/i);
+      assert.equal((await request('/entries?q=quota-photo-edited')).value.entries.length,0);
+      assert.equal((await request('/entries/'+id+'/download')).status,200);
+    }finally{
+      await request('/entitlements',{method:'PATCH',body:limits});
+      await request('/entries/'+id,{method:'DELETE'});await request('/trash/'+id,{method:'DELETE'});
+      sql.prepare('DELETE FROM users WHERE id=?').run(viewer);sql.close();
+    }
+  });
   test('interrupted and concurrent duplicate uploads leave no visible partial file',async()=>{
     const id=randomUUID();
     const connection=http.request(base+'/api/upload?name=interrupted.txt',{method:'PUT',headers:{Cookie:cookie,'X-Openbacky':'1','X-Upload-Id':id,'Content-Length':'512'}});
@@ -234,8 +255,8 @@ describe('owner, files, shares and security boundaries',()=>{
     const phoneDirectives=policy.split(';').map(directive=>directive.trim()).filter(directive=>directive.includes('https://device-photos.openbacky.invalid'));
     assert.equal(phoneDirectives.length,1);assert.match(phoneDirectives[0],/^img-src /);
     const manifest=await (await fetch(base+'/manifest.webmanifest')).json();
-    assert.equal(manifest.background_color,'#f2f6f5');assert.equal(manifest.theme_color,'#f2f6f5');
-    assert.doesNotMatch(html,/fonts\.(?:googleapis|gstatic)\.com/);assert.match(html,/name="theme-color" content="#f2f6f5"/);assert.match(html,/viewport-fit=cover/);
+    assert.equal(manifest.background_color,'#f6f4f1');assert.equal(manifest.theme_color,'#f6f4f1');
+    assert.doesNotMatch(html,/fonts\.(?:googleapis|gstatic)\.com/);assert.match(html,/name="theme-color" content="#f6f4f1"/);assert.match(html,/viewport-fit=cover/);
     for(const icon of manifest.icons) assert.equal((await fetch(base+icon.src)).headers.get('content-type'),'image/png');
     assert.equal((await fetch(base+'/service-worker.js')).headers.get('content-type'),'text/javascript');
     const sharePage=await fetch(base+'/s/'+'a'.repeat(43));assert.equal(sharePage.status,200);assert.match(await sharePage.text(),/sveltekit/);

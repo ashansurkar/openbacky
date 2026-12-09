@@ -19,6 +19,7 @@ test('self-hosted password replacement catches asynchronous session failures and
     const setup=await request('/auth/setup',{email:'owner@example.test',password:'old-password-123',setupToken:'synthetic-auth-setup-long-enough-key'});expect(setup.status).toBe(200);
     const cookie=setup.headers.get('set-cookie')!.split(';')[0];
     db=new Database(join(directory,'openbacky.sqlite'));
+    db.exec('PRAGMA busy_timeout=5000'); // This fixture writes alongside the running API.
     db.exec("CREATE TRIGGER reject_test_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'synthetic session insert failure'); END;");
     const failed=await request('/auth/password',{currentPassword:'old-password-123',newPassword:'new-password-123'},cookie);
     expect(failed.status).toBe(500);expect(failed.headers.get('set-cookie')).toBeNull();expect(child.exitCode).toBeNull();

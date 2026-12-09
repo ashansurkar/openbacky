@@ -39,6 +39,19 @@ async function chooseShow(page:Page,label:string){
   await sheet.getByRole('group',{name:'Show'}).getByRole('button',{name:label,exact:true}).click();
   await sheet.getByRole('button',{name:'Done'}).click();await expect(sheet).toBeHidden();
 }
+async function expirePhonePage(page:Page,recoverable:boolean){
+  await page.evaluate(recoverable=>{
+    const w=window as any,read=w.__previewNativePromise;
+    let expired=true;
+    w.__previewNativePromise=async(plugin:string,method:string,args:any)=>{
+      if(expired&&plugin==='NativeSync'&&method==='listDeviceMedia'&&args?.sort==='content'){
+        if(args.cursor||!recoverable)throw Error('This device page expired. Refresh before continuing.');
+        expired=false;
+      }
+      return read(plugin,method,args);
+    };
+  },recoverable);
+}
 
 test.describe('phone timeline',()=>{
   test.beforeEach(async({page})=>{await page.setViewportSize({width:390,height:844});});
@@ -107,6 +120,17 @@ test.describe('phone timeline',()=>{
     await expect(page.getByRole('region',{name:'Device backup',exact:true})).toBeVisible();
   });
 
+  test('a capture range reaches phone-only photos beyond the first device page',async({page})=>{
+    await preview(page,'phone-library=large','/library?takenFrom=2024-06-01&takenTo=2024-06-30');
+    const first=page.getByRole('button',{name:/^Preview Older phone photo/}).first();
+    await expect(first).toBeVisible();
+    await expect(page.locator('.media-group-heading h2')).toHaveText(['June 2024']);
+    await expect(page.getByRole('button',{name:'Load more media'})).toHaveCount(0);
+    await expect(page.getByRole('heading',{name:'No media matches these filters.'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Select',exact:true})).toBeEnabled();
+    await capture(page,'12-capture-range');
+  });
+
   test('other filters apply to openBacky items; phone-only tiles leave and Recently added is server-only',async({page})=>{
     await preview(page);await expect(named(page,'On this phone only, not backed up').first()).toBeVisible();
     await page.getByRole('button',{name:'Favourites',exact:true}).click();
@@ -173,18 +197,20 @@ test.describe('phone timeline',()=>{
     await capture(page,'10-theme-plum');
   });
 
-  test('a long phone library loads in pages; refresh keeps pace, Jump to a date reaches phone-only months, Back closes the phone viewer',async({page})=>{
+  test('Load more resumes an expired phone listing; refresh, date jumps and Android Back still work',async({page})=>{
     await recordBack(page);await preview(page,'phone-library=large');
     await expect(named(page,'On this phone only, not backed up').first()).toBeVisible();
     // The first phone page reaches back only so far; the rest waits for Load more.
     await expect(page.getByRole('button',{name:'Load more media'})).toBeVisible();
-    const first=await tiles(page).count();expect(first).toBeLessThan(330);
+    const loaded=async()=>Number((await page.locator('.library-count').first().textContent())!.replace(/[^0-9]/g,''));
+    const first=await loaded();expect(first).toBeLessThan(330);
+    await expirePhonePage(page,true);
     await page.getByRole('button',{name:'Load more media'}).click();
-    await expect.poll(()=>tiles(page).count()).toBeGreaterThan(first);
+    await expect.poll(loaded).toBeGreaterThan(first);
     // A refresh starts over and keeps the same openBacky items in view.
-    const cloud=await named(page,'In openBacky only').count();
+    await page.evaluate(()=>scrollTo(0,0));
     await page.getByRole('button',{name:/^Refresh/}).first().click();
-    await expect.poll(()=>named(page,'In openBacky only').count()).toBe(cloud);
+    await expect.poll(loaded).toBe(first);
     // Jump to a date loads phone pages until it reaches a month that holds only phone photos.
     await page.evaluate(()=>scrollTo(0,600));
     const bubble=page.getByRole('button',{name:/^Jump to a date, currently /});await expect(bubble).toBeVisible();await bubble.click();
@@ -198,5 +224,20 @@ test.describe('phone timeline',()=>{
     const viewer=page.getByRole('dialog',{name:/^Older phone photo/});await expect(viewer).toBeVisible();
     await pressBack(page);await expect(viewer).toBeHidden();
     await expect(page.getByRole('heading',{name:'June 2024'})).toHaveCount(1);
+  });
+
+  test('a failed phone listing keeps the On this phone filter and offers access to saved photos',async({page})=>{
+    await preview(page,'phone-library=large');
+    await expect(named(page,'On this phone only, not backed up').first()).toBeVisible();
+    await chooseShow(page,'On this phone');
+    await expirePhonePage(page,false);
+    await page.getByRole('button',{name:'Load more media',exact:true}).click();
+    const notice=page.getByRole('status').filter({hasText:'Photos couldn’t check which items are on this phone.'});
+    await expect(notice).toBeVisible();
+    await expect(tiles(page)).toHaveCount(0);
+    await notice.getByRole('button',{name:'Refresh Photos'}).click();
+    await expect(notice).toBeVisible();await expect(tiles(page)).toHaveCount(0);
+    await notice.getByRole('button',{name:'Show all photos'}).click();
+    await expect(page.getByRole('button',{name:'Preview Summer together.jpg',exact:true})).toBeVisible();
   });
 });

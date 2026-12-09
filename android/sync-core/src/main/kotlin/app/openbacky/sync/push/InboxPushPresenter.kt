@@ -18,7 +18,9 @@ object InboxPushPresenter {
         ensureChannel(context)
         val notification = app.openbacky.sync.notify.NotificationBrand.apply(context, NotificationCompat.Builder(context, NativePush.CHANNEL_ID))
             .setSmallIcon(smallIcon(context))
-            .setContentTitle(NativePush.TITLE)
+            .setContentTitle(NativePush.title(data))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(inboxIntent(context))
@@ -35,10 +37,11 @@ object InboxPushPresenter {
         if (Build.VERSION.SDK_INT < 26) return
         val manager: NotificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(NativePush.LEGACY_CHANNEL_ID) != null) manager.deleteNotificationChannel(NativePush.LEGACY_CHANNEL_ID)
         val existing: NotificationChannel? = manager.getNotificationChannel(NativePush.CHANNEL_ID)
         if (existing != null) return
         manager.createNotificationChannel(
-            NotificationChannel(NativePush.CHANNEL_ID, NativePush.CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(NativePush.CHANNEL_ID, NativePush.CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Sharing and access updates"
                 setShowBadge(true)
             },

@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#161B25</color>
-    <!-- Launch screen on the Dark ink shell with ink Backy (user decision 2026-12-03). -->
-    <color name="splash_background">#161B25</color>
+    <!-- Native startup follows system appearance before the WebView loads. -->
+    <color name="splash_background">#F6F4F1</color>
+    <color name="splash_mark">#1A1F29</color>
+    <bool name="splash_light_bars">true</bool>
     <color name="colorPrimary">#0C6660</color>
     <color name="colorPrimaryDark">#F2F6F5</color>
     <color name="colorAccent">#0C6660</color>

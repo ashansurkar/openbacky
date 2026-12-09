@@ -198,87 +198,63 @@ Non-text: control outline 3.5:1 on bg and 3.8:1 on surface; the accent focus
 outline is 6.3:1 on bg and 3.1:1 on the black viewer. `tests/theme.test.ts`
 enforces these pairs and the Signal Rule.
 
-### Themes (Phase 11)
+### Appearance
 
-People choose one of five themes on You > Appearance > Colour: four light themes
-and one dark, **Dark ink and coral** (user decision 2026-12-03: a fifth theme, not
-a dark mode; Harbour stays the default). Each theme restates every colour token;
-nothing else (type, shape, layout, motion) changes. Harbour is `:root` with no
-attribute; the others are `:root[data-theme=cobalt|coral|plum|ink]` in
-`src/daylight.css`. Aliases (`--canvas`, `--link`, `--selection` …) follow
-automatically. `--shade` colours shadows and photo scrims; it is `ink` in the light
-themes and near-black in the dark one, and `--overlay` mixes 40% of it. The dark
-theme also restates `--overlay` and `--media-chip` and sets `color-scheme: dark`.
-The choice is stored on the
-device (`localStorage` key `openbacky.theme`, removed for harbour, kept on
-sign-out) and applied before first paint by the inline script in `src/app.html`
-(hashed into the self-hosted CSP like SvelteKit's own). `theme-color` follows
-each theme's `bg`; all five shells are dark, so Android status bar icons stay
-light over the header. The navigation bar, and the status bar on pages without
-the header, follow each theme's `pageSurface` in `src/lib/theme.ts`: dark icons on
-the light themes, light icons on Dark ink and coral.
+You > Appearance offers System, Light and Dark. System follows the device colour
+scheme, including changes while the app is open. Light uses the Ink and coral
+palette (`data-theme=coral`). Dark uses its charcoal surfaces (`data-theme=ink`).
+Explicit choices persist on this device under `openbacky.theme`. Previously
+saved coral and ink choices retain their appearance. Saved Harbour, Cobalt and Plum choices follow System. Their palette definitions remain available in the code.
 
-| Token | Harbour | Cobalt and marigold | Ink and coral | Plum and tangerine | Dark ink and coral |
-|---|---|---|---|---|---|
-| shell | `#0d5a55` | `#182f8c` | `#1b2230` | `#4b1e78` | `#161b25` |
-| on-shell | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#f3f1ee` |
-| shell-muted | `#c8e6e1` | `#d3dcfb` | `#cfd5e0` | `#e2d4f3` | `#b9c0cc` |
-| shell-accent | `#ffb164` | `#ffc21a` | `#ff8566` | `#ff7b2e` | `#ff8566` |
-| accent | `#0c6660` | `#1f3fb5` | `#b03824` | `#5a2a93` | `#ff8566` |
-| accent-hover | shell | shell | `#8c2a1a` | shell |
-| on-accent | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#1a0b06` |
-| signal | `#ffb164` | `#ffc21a` | `#ff8a6a` | `#ff7b2e` | `#ffb59c` |
-| on-signal | `#2a1500` | `#1a1405` | `#2a0d05` | `#1f0e00` | `#2a0d05` |
-| bg | `#f2f6f5` | `#f3f5fa` | `#f6f4f1` | `#f7f4fa` | `#0e1016` |
-| surface | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#171a22` |
-| tint | `#dbefeb` | `#e2e8fa` | `#fae6df` | `#efe6f9` | `#2c1f1d` |
-| ink | `#10272a` | `#101828` | `#1a1f29` | `#21162e` | `#f1eeea` |
-| muted | `#4e6366` | `#535d73` | `#585e6a` | `#625770` | `#a7adb8` |
-| line | `#dce5e3` | `#dfe3ec` | `#e5e1db` | `#e6dfee` | `#272b35` |
-| danger | `#b4232c` | `#b4232c` | `#a3123a` | `#b4232c` | `#ff5d8f` |
-| control | `#74878a` | `#747d90` | `#7c7f86` | `#827890` | `#7a808c` |
-| gold | `#8a4a00` | `#8a4a00` | `#8a4a00` | `#8a4a00` | `#f0b85a` |
-| gold-wash | `#ffeedd` | `#fff3cc` | `#ffeedd` | `#ffeadb` | `#2b2111` |
-| coral-wash | `#fbeaeb` | `#fbeaeb` | `#fbe8ee` | `#fbeaeb` | `#33161f` |
-| focus-dark | accent | `#d3dcfb` | accent | `#e2d4f3` | accent |
+The first-paint script and the app use the same palettes. The browser theme colour
+and Android navigation bar follow the page surface. The Android status bar follows
+the shell header or the page surface behind it.
 
-Changes from the prototype palettes: cobalt's shell is darker (`#182f8c`, was the
-same as accent) so primary hover still changes; coral's hover is a deeper coral
-(`#8c2a1a`) instead of the near-black shell, and its danger is raspberry
-(`#a3123a`) so Delete reads apart from the coral accent; `focus-dark` (the focus
-ring over black video) uses the pale shell-muted for cobalt and plum, whose
-accents are under 3:1 on black. Control, gold, the washes and danger were not in
-the prototype and were chosen per theme.
+| Token | Ink and coral | Dark ink and coral |
+|---|---|---|
+| shell | `#1b2230` | `#161b25` |
+| on-shell | `#ffffff` | `#f3f1ee` |
+| shell-muted | `#cfd5e0` | `#b9c0cc` |
+| shell-accent | `#ff8566` | `#ff8566` |
+| accent | `#b03824` | `#ff8566` |
+| accent-hover | `#8c2a1a` | `#ffa48b` |
+| on-accent | `#ffffff` | `#1a0b06` |
+| signal | `#ff8a6a` | `#ffb59c` |
+| on-signal | `#2a0d05` | `#2a0d05` |
+| bg | `#f6f4f1` | `#0e1016` |
+| surface | `#ffffff` | `#171a22` |
+| tint | `#fae6df` | `#2c1f1d` |
+| ink | `#1a1f29` | `#f1eeea` |
+| muted | `#585e6a` | `#a7adb8` |
+| line | `#e5e1db` | `#272b35` |
+| danger | `#a3123a` | `#ff5d8f` |
+| control | `#7c7f86` | `#7a808c` |
+| gold | `#8a4a00` | `#f0b85a` |
+| gold-wash | `#ffeedd` | `#2b2111` |
+| coral-wash | `#fbe8ee` | `#33161f` |
+| focus-dark | accent | accent |
 
-| Pair | Harbour | Cobalt | Coral | Plum | Dark ink |
-|---|---|---|---|---|---|
-| ink on bg / surface / tint | 14.3 / 15.6 / 13.0 | 16.3 / 17.7 / 14.5 | 15.0 / 16.5 / 13.7 | 15.8 / 17.2 / 14.2 | 16.4 / 15.0 / 13.7 |
-| muted on bg / surface / tint | 5.8 / 6.4 / 5.3 | 6.1 / 6.6 / 5.4 | 5.9 / 6.5 / 5.4 | 6.2 / 6.7 / 5.6 | 8.4 / 7.7 / 7.1 |
-| accent on bg / surface / tint | 6.2 / 6.8 / 5.7 | 7.9 / 8.6 / 7.0 | 5.6 / 6.1 / 5.1 | 8.8 / 9.6 / 7.9 | 8.0 / 7.3 / 6.7 |
-| danger on bg / surface / tint | 6.0 / 6.5 / 5.5 | 6.0 / 6.5 / 5.3 | 7.1 / 7.8 / 6.5 | 6.0 / 6.5 / 5.4 | 6.5 / 6.0 / 5.5 |
-| gold on bg / surface / gold wash | 6.3 / 6.9 / 6.1 | 6.3 / 6.9 / 6.2 | 6.3 / 6.9 / 6.1 | 6.3 / 6.9 / 5.9 | 10.6 / 9.7 / 8.8 |
-| on-accent on accent / shell / hover | 6.8 / 8.0 / 8.0 | 8.6 / 11.5 / 11.5 | 6.1 / 15.9 / 8.5 | 9.6 / 12.0 / 12.0 | 8.0 / n/a / 10.0 |
-| shell-muted on shell | 6.1 | 8.4 | 10.8 | 8.5 | 9.4 |
-| on-signal on signal | 9.7 | 11.3 | 7.9 | 7.2 | 10.7 |
-| danger on coral wash | 5.6 | 5.6 | 6.6 | 5.6 | 5.7 |
-| control on bg / surface (3:1) | 3.5 / 3.8 | 3.8 / 4.1 | 3.7 / 4.0 | 3.8 / 4.2 | 4.8 / 4.4 |
-| focus-dark on black video (3:1) | 3.1 | 15.4 | 3.4 | 14.9 | 8.8 |
-| signal on shell (3:1) / on bg (must stay <4.5) | 4.5 / 1.6 | 7.1 / 1.5 | 6.9 / 2.1 | 4.6 / 2.4 | 10.1 / 11.2 (dark page: rule n/a) |
-
-On the dark theme, on-accent is near-black (bright coral fails with white), so its
-checkbox tick is drawn dark; it never sits on the shell, and the Signal Rule's
-contrast cap only applies to light pages (signal is still never text).
-`tests/theme.test.ts` checks every theme for these pairs, the Signal Rule and
-complete token coverage, and that the picker, the pre-paint script and the
-stylesheet agree. On-accent stays white in every theme because the checkbox
-tick is a white SVG data URI.
+| Pair | Coral | Dark ink |
+|---|---|---|
+| ink on bg / surface / tint | 15.0 / 16.5 / 13.7 | 16.4 / 15.0 / 13.7 |
+| muted on bg / surface / tint | 5.9 / 6.5 / 5.4 | 8.4 / 7.7 / 7.1 |
+| accent on bg / surface / tint | 5.6 / 6.1 / 5.1 | 8.0 / 7.3 / 6.7 |
+| danger on bg / surface / tint | 7.1 / 7.8 / 6.5 | 6.5 / 6.0 / 5.5 |
+| gold on bg / surface / gold wash | 6.3 / 6.9 / 6.1 | 10.6 / 9.7 / 8.8 |
+| on-accent on accent / shell / hover | 6.1 / 15.9 / 8.5 | 8.0 / n/a / 10.0 |
+| shell-muted on shell | 10.8 | 9.4 |
+| on-signal on signal | 7.9 | 10.7 |
+| danger on coral wash | 6.6 | 5.7 |
+| control on bg / surface (3:1) | 3.7 / 4.0 | 4.8 / 4.4 |
+| focus-dark on black video (3:1) | 3.4 | 8.8 |
+| signal on shell (3:1) / on bg (must stay <4.5) | 6.9 / 2.1 | 10.1 / 11.2 (dark page: rule n/a) |
 
 **Backy and the wordmark (user decisions 2026-12-03).** The whale always takes the
 colour of the "openBacky" text beside it, and the wordmark's B is coral. On dark
 surfaces that is **ink Backy** (`#f1eeea`, `scripts/build-ink-backy.ts` →
 `design/brand/ink/` and `static/icons/brand/whale-ink-*.png`): every logo and icon
 on dark uses it on the Dark ink shell `#161b25` — the app and launcher icon, the
-Android adaptive and splash images (splash background `@color/splash_background`),
+Android adaptive launcher images,
 the Play Store icon, web/PWA icons and favicons, iOS icons, the email header and
 `logo-horizontal-dark.png`, the social card and openbacky.com. In the app, Dark ink
 and coral swaps every `img.backy-mark` to ink Backy, and light Ink and coral
@@ -289,9 +265,10 @@ teal Backy. Above 720px the sidebar's brand sits on a shell-coloured cap with th
 phone header's arched bottom edge (user decision 2026-12-03), so on desktop Backy
 is ink Backy and "openBacky" the shell text colour in every theme, light or dark.
 
-**Stays harbour teal:** the Android window colours before the web view loads, the
-web manifest's install colours and the default `theme-color` in `app.html`. (The
-harbour sign-in illustration was retired on 2026-12-04; see the sign-in panel below.)
+**Android startup.** The native splash follows Android’s system appearance before the
+WebView loads. Light uses the Ink whale on the light page background. Dark uses
+the off-white whale on Charcoal. The WebView loading screen follows the selected
+app mode and uses the same Backy silhouette.
 
 **The State Clarity Rule.** Teal and tint identify action or selection; preserve
 labels, icons and semantic state alongside colour.
@@ -488,8 +465,11 @@ visible focus. The general minimum is 46px; search query input is 50px.
 
 ### Authentication entry
 
-The hosted welcome form normally asks only for email and offers Email me a
-sign-in code. Google sign-in follows it when available, and passkey sign-in
+The hosted welcome form, headed Welcome to openBacky, serves existing and new
+accounts alike: it asks only for email and offers Continue with email, with
+"New here? The same code creates your space." There is no separate sign-up
+toggle, and `/signup` shows the same form. A likely common-domain typo is
+offered once, as a suggestion, before sending. Google sign-in follows it when available, and passkey sign-in
 appears where the server supports it. Reveal the Google Play review password
 only when the recognized review email is entered in sign-in mode; its heading,
 introduction, action and help text describe the Play Console credentials rather
@@ -499,8 +479,11 @@ password, initial server setup or native handoff behavior.
 After requesting a code, replace the entry heading with Check your email and
 remove the entry introduction. Six 56px digit cells with 4px corners decorate one
 real input, which keeps paste, the numeric keyboard and one-time-code autofill.
-The message stays conditional: delivery depends on whether the address has
-access, and it does not confirm an account exists. Keep the status announcement,
+The message says "We sent a message to <email>. It has your code, or tells you
+what to do next." That is true for every valid address, because the server
+always emails: a sign-in code, a new-account code or a notice. The screen never
+confirms whether an account exists; only the inbox owner learns that. After the
+resend cooldown, a "Nothing yet?" note suggests checking spam and offers Google. Keep the status announcement,
 Send a new code with its countdown, and Use another email. Help states that the
 code expires in 10 minutes and works once. Links already issued before codes
 remain redeemable through the existing handoff.
@@ -686,7 +669,7 @@ disabled under reduced motion; forced colors preserves control state.
 The storage illustration places a white 10GB Free forever plane beside a mint
 Your storage plane, separated by an outlined plus. Both remain visible together:
 connected Backblaze B2 adds provider capacity while the free managed allowance
-stays available, including after beta. Provider charges remain explicit; the
+stays available, including after early access. Provider charges remain explicit; the
 illustration does not imply unlimited storage. Beneath it, equal desktop columns
 present two sibling routes separated by “or”: BYO storage offers Connect your
 storage (`/pricing/#byo`) with provider charges; Continue with our storage offers

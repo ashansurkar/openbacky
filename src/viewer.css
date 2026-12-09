@@ -79,7 +79,7 @@
 .viewer-favourite .star{position:relative;display:grid;place-items:center}
 .viewer-favourite.chosen .star svg{color:var(--on-signal);fill:var(--signal)}
 .viewer-favourite .star i{position:absolute;inset:-9px;border:2px solid var(--signal);border-radius:50%;opacity:0;pointer-events:none}
-.viewer-note{position:absolute;left:50%;bottom:calc(100% + 2px);z-index:4;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);margin:0;padding:10px 16px;border-radius:22px;background:var(--ink);color:#fff;font-size:.9rem;font-weight:650;line-height:1.3;white-space:nowrap;translate:-50% 0;pointer-events:none}
+.viewer-note{position:absolute;left:50%;bottom:calc(100% + 2px);z-index:4;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);margin:0;padding:10px 16px;border-radius:22px;background:var(--shell);color:var(--on-shell);font-size:.9rem;font-weight:650;line-height:1.3;white-space:nowrap;translate:-50% 0;pointer-events:none}
 .viewer-note svg{fill:var(--signal);stroke:var(--signal)}
 .download-options{position:absolute;bottom:calc(100% + 14px);left:50%;z-index:5;display:grid;min-width:168px;padding:6px;border-radius:18px;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 12px 30px color-mix(in srgb,var(--shade) 18%,transparent);translate:-50% 0}
 .download-options a{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;padding:8px 12px;border-radius:12px;color:var(--ink);font-size:.875rem;font-weight:600;text-decoration:none}
@@ -112,7 +112,8 @@
 .media-viewer[data-kind=video] .thumbnail.large{background:transparent!important}
 .media-viewer[data-kind=video] .viewer-date,.media-viewer[data-kind=video] .uploader-name{color:#fff}
 .media-viewer[data-kind=video] .viewer-place,.media-viewer[data-kind=video] .uploader-name small{color:rgb(255 255 255/.78)}
-.media-viewer[data-kind=video] .viewer-heading{text-shadow:0 1px 3px rgb(0 0 0/.5)}
+.media-viewer[data-kind=video] .viewer-topbar{background:linear-gradient(to bottom,#05070ac4 calc(100% - 4px),transparent)}
+.media-viewer[data-kind=video] .uploader-name{padding:3px 8px;border-radius:10px;background:#05070ac4}
 .video-viewer .stage-lift{display:flex;flex-direction:column}
 .video-viewer .video-stage{position:relative;flex:1;width:100%;min-height:0}
 .video-viewer .opening-video{display:grid;place-items:center;aspect-ratio:auto!important}
@@ -186,6 +187,7 @@
 .more-grid button svg{color:var(--accent)}
 .more-grid button:hover:not(:disabled),.more-grid button[aria-pressed=true],.more-grid button[aria-expanded=true]{background:var(--tint)}
 .more-choice{display:flex;gap:8px;margin-top:10px}.more-choice button{flex:1;border-radius:999px}
+.more-choice{flex-wrap:wrap}.more-choice>p{flex:1 0 100%;margin:0 0 4px;color:var(--muted);font-size:.875rem;line-height:1.4}.more-choice button{min-height:var(--hit,44px)}
 .viewer-sheet button:focus-visible,.viewer-actions button:focus-visible,.viewer-round:focus-visible,.viewer-nav:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 /* Short landscape windows: compact bars so the picture keeps most of the height. */

@@ -1,3 +1,4 @@
+import {deviceStamp} from '../src/lib/phone-timeline';
 import {createPreviewApi} from './api';
 import {id,sampleTime,sampleToken,samplePdf,type PreviewState,type SampleEntry} from './fixtures';
 import {assets} from 'virtual:preview-assets';
@@ -130,7 +131,7 @@ function installPhone(){
  w.__previewNativePromise=async(plugin:string,method:string,args?:any)=>{
   if(plugin!=='NativeSync')return {};
   phoneCalls.push(method);
-  if(method==='getCapabilities')return {...WEB_CAPABILITIES,nativeSync:true,platform:'android',androidSdk:36,pickedUpload:true,folderBackup:true,instantFolderBackup:true,deviceLibrary:true,deviceTrash:options.get('device-trash')!=='0',downloadTracking:true,backgroundMatching:true};
+  if(method==='getCapabilities')return {...WEB_CAPABILITIES,nativeSync:true,platform:'android',androidSdk:36,pickedUpload:true,folderBackup:true,instantFolderBackup:true,deviceLibrary:true,deviceContentDates:true,deviceTrash:options.get('device-trash')!=='0',downloadTracking:true,backgroundMatching:true};
   if(method==='getStatus')return status;if(method==='getSettings')return status.settings;if(method==='getPermissionState')return status.permission;
   if(method==='setSettings'){Object.assign(status.settings,args?.settings||args);return status;}
   if(method==='exportDiagnostics')return {pushRegistered:false,counts:EMPTY_COUNTS};
@@ -167,7 +168,8 @@ function installPhone(){
   if(method==='listDeviceMedia'){
    const shown=status.permission.images==='none'&&status.permission.videos==='none'?[]:status.permission.limitedAccess?library.slice(0,8):library;
    const ids=Array.isArray(args?.ids)?new Set(args.ids):null,offset=Number(args?.cursor)||0,limit=Math.min(100,Number(args?.limit)||50);
-   const matching=ids?shown.filter(item=>ids.has(item.id)):shown,page=matching.slice(offset,offset+limit);
+   const matching=ids?shown.filter(item=>ids.has(item.id)):args?.sort==='content'?shown.filter(item=>deviceStamp(item)>=(args.takenFromMs??-Infinity)&&deviceStamp(item)<(args.takenUntilMs??Infinity)).sort((a,b)=>deviceStamp(b)-deviceStamp(a)):shown;
+   const page=matching.slice(offset,offset+limit);
    return{items:page.map(({sample,...item})=>item),total:matching.length,nextCursor:!ids&&offset+limit<matching.length?String(offset+limit):null,limitedAccess:status.permission.limitedAccess,origin,deviceSessionId:id(90)};
   }
   if(method==='deviceThumbnail')return {data:library.find(e=>e.id===args?.items?.[0]?.id)?.sample==='family'?assets.family:assets.beach};if(method==='listJobs')return{jobs:[],nextCursor:null};if(method==='listDownloads')return{downloads:[]};

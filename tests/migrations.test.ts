@@ -264,3 +264,22 @@ for(const hosted of RUNTIMES)test('upgrading '+(hosted?'D1':'SQLite')+' preserve
     assert.equal(db.query('SELECT * FROM share_addresses').all().length,0);
   }finally{db.close();}
 });
+
+for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+' album film members upgrade keeps existing videos and shares them with members by default',()=>{
+  const db=new Database(':memory:');
+  try{
+    db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY);CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT);CREATE TABLE entries(id TEXT PRIMARY KEY);
+      CREATE TABLE album_films(id TEXT PRIMARY KEY,album_id TEXT NOT NULL,owner TEXT NOT NULL,automatic INTEGER NOT NULL DEFAULT 0,title TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'pending',due INTEGER NOT NULL DEFAULT 0,dispatched INTEGER NOT NULL DEFAULT 0,lease TEXT,attempts INTEGER NOT NULL DEFAULT 0,asset TEXT,manifest TEXT,created INTEGER NOT NULL);
+      INSERT INTO users VALUES('owner');INSERT INTO albums VALUES('album','owner');INSERT INTO entries VALUES('photo');
+      INSERT INTO album_films(id,album_id,owner,automatic,title,status,asset,manifest,created) VALUES('album','album','owner',1,'Favourites highlight','ready','asset','{}',1);`);
+    if(hosted)db.exec('CREATE TABLE schema_meta(version INTEGER NOT NULL);INSERT INTO schema_meta VALUES(67);');else db.exec('PRAGMA user_version=45');
+    const upgrade=()=>{if(!hosted)migrateCore(db);else if(db.query('SELECT version FROM schema_meta').get()!.version<68)db.exec(readFileSync('cloudflare/migrations/0068_album_film_members.sql','utf8'));};
+    upgrade();upgrade();
+    if(hosted)assert.equal(db.query('SELECT version FROM schema_meta').get()!.version,68);else assert.equal(db.prepare('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
+    assert.deepEqual(db.query('SELECT status,asset,members,played FROM album_films').get(),{status:'ready',asset:'asset',members:1,played:null});
+    // Leaving a photo out queues the album's highlight again.
+    db.exec("INSERT INTO album_film_exclusions(album_id,entry_id,created) VALUES('album','photo',1)");
+    assert.deepEqual(db.query('SELECT status,revision FROM album_films').get(),{status:'pending',revision:2});
+  }finally{db.close();}
+});

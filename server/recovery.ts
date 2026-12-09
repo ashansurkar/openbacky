@@ -1,3 +1,4 @@
+import {albumFilmFile} from './album-film-file';
 import {acquireDataLock} from './data-lock';
 import { Database } from 'bun:sqlite';
 import { existsSync,mkdirSync,readFileSync,writeFileSync,readdirSync,statSync,lstatSync,copyFileSync,rmSync,renameSync,openSync,readSync,closeSync,unlinkSync } from 'node:fs';
@@ -9,6 +10,10 @@ const checksum=path=>{const hash=createHash('sha256'),buffer=Buffer.alloc(1024*1
 
 function files(directory,prefix=''){const result=[];for(const name of readdirSync(join(directory,prefix))){const relative=join(prefix,name),path=join(directory,relative);if(lstatSync(path).isSymbolicLink())throw Error('Symbolic links are not supported in recovery data.');if(statSync(path).isDirectory())result.push(...files(directory,relative));else result.push(relative);}return result;}
 function copy(source,destination,relative){mkdirSync(dirname(join(destination,relative)),{recursive:true,mode:0o700});copyFileSync(join(source,relative),join(destination,relative));}
+function filmAssets(db){
+  const chapters=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='album_film_parts'").get();
+  return db.prepare('SELECT asset FROM album_films WHERE asset IS NOT NULL'+(chapters?' UNION SELECT asset FROM album_film_parts':''));
+}
 function validateLocalData(db,directory){
   const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name));
   if(!tables.has('entries'))throw Error('Backup is missing the entries schema.');
@@ -17,6 +22,20 @@ function validateLocalData(db,directory){
   for(const entry of db.prepare(`SELECT id,size FROM entries WHERE kind='file'${remote?' AND connector_id IS NULL':''}`).iterate()){
     const file=path('blobs',entry.id);
     if(!existsSync(file)||!lstatSync(file).isFile()||statSync(file).size!==entry.size)throw Error('Backup is missing a local original or its size does not match the database.');
+  }
+  if(tables.has('album_films')){
+    const dir=join(directory,'album-films');
+    // Orphans and active leases may survive a backup without corresponding bytes.
+    // Their IDs are later consumed by background maintenance.
+    for(const {id} of db.prepare('SELECT id FROM album_film_assets UNION ALL SELECT lease FROM album_films WHERE lease IS NOT NULL').iterate())albumFilmFile(dir,id);
+    const size=db.prepare('SELECT size FROM album_film_assets WHERE id=?');
+    for(const film of filmAssets(db).iterate()){
+      const file=albumFilmFile(dir,film.asset);
+      if(!existsSync(file)||!lstatSync(file).isFile()||statSync(file).size!==size.get(film.asset)?.size)throw Error('Backup is missing a published album video.');
+    }
+    const wrongOwner=db.prepare('SELECT 1 FROM album_films f LEFT JOIN album_film_assets s ON s.id=f.asset WHERE f.asset IS NOT NULL AND s.owner IS NOT f.owner LIMIT 1').get();
+    const wrongChapter=tables.has('album_film_parts')&&db.prepare('SELECT 1 FROM album_film_parts p JOIN album_films f ON f.id=p.film_id LEFT JOIN album_film_assets s ON s.id=p.asset WHERE s.owner IS NOT f.owner LIMIT 1').get();
+    if(wrongOwner||wrongChapter)throw Error('Backup has inconsistent album video ownership.');
   }
   if(tables.has('upload_sessions'))for(const upload of db.prepare("SELECT id,offset FROM upload_sessions WHERE connector_id IS NULL AND status!='complete' AND expires>? AND offset>0").iterate(Date.now())){
     const part=path('uploads',upload.id),final=path('blobs',upload.id),file=existsSync(part)?part:final;
@@ -40,8 +59,12 @@ function validateDatabase(db,directory){
 export function backup(source,destination){source=resolve(source);destination=resolve(destination);if(destination.startsWith(source+'/')||existsSync(destination))throw Error('Choose a new backup directory outside the data directory.');const release=acquireDataLock(source,'Stop OpenBacky before backup or restore.');
   try{mkdirSync(destination,{recursive:true,mode:0o700});
     const db=new Database(join(source,'openbacky.sqlite'),{readonly:true});
-    try{validateDatabase(db,source);const escaped=join(destination,'openbacky.sqlite').replaceAll("'","''");db.exec(`VACUUM INTO '${escaped}'`);}finally{db.close();}
-    for(const relative of files(source))if(relative==='connector-key'||relative.startsWith('blobs/')||relative.startsWith('uploads/')||relative.startsWith('avatars/'))copy(source,destination,relative);
+    try{validateDatabase(db,source);
+      if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='album_films' AND type='table'").get()){
+        for(const {asset} of filmAssets(db).iterate())copy(source,destination,join('album-films',asset));
+      }
+      const escaped=join(destination,'openbacky.sqlite').replaceAll("'","''");db.exec(`VACUUM INTO '${escaped}'`);}finally{db.close();}
+    for(const relative of files(source))if(relative==='connector-key'||relative.startsWith('blobs/')||relative.startsWith('edits/')||relative.startsWith('uploads/')||relative.startsWith('avatars/'))copy(source,destination,relative);
     const manifest={version:1,created:new Date().toISOString(),externalKey:!!process.env.CONNECTOR_ENCRYPTION_KEY,files:Object.fromEntries(files(destination).map(path=>[path,checksum(join(destination,path))]))};
     writeFileSync(join(destination,'manifest.json'),JSON.stringify(manifest,null,2),{mode:0o600});return manifest;
   }catch(e){rmSync(destination,{recursive:true,force:true});throw e;}finally{release();}

@@ -7,8 +7,10 @@ import androidx.core.app.NotificationManagerCompat
 import app.openbacky.sync.state.NativeErrorCode
 
 object NativePush {
-    const val CHANNEL_ID: String = "openbacky.inbox"
-    const val CHANNEL_NAME: String = "Inbox"
+    /** High-importance channel so sharing alerts show as a banner. Channel importance cannot be raised in place. */
+    const val CHANNEL_ID: String = "openbacky.sharing"
+    const val LEGACY_CHANNEL_ID: String = "openbacky.inbox"
+    const val CHANNEL_NAME: String = "Sharing and albums"
     const val NOTIFICATION_TAG: String = "openbacky-inbox"
     const val NOTIFICATION_ID: Int = 8_100
     const val INBOX_URI: String = "openbacky://app/inbox"
@@ -17,6 +19,17 @@ object NativePush {
     const val CATEGORY: String = "inbox_changed"
     const val ROUTE: String = "/inbox"
     const val PROVIDER: String = "fcm"
+    /** A short headline per event type; like the body, it never carries names or titles. */
+    fun title(data: Map<String, String>): String = when (data["kind"]) {
+        "album-shared" -> "Album shared with you"
+        "private-share" -> "Shared with you"
+        "contribution" -> if (data["target"] == "album") "New in a shared album" else "New shared items"
+        "album-access", "share-access" -> "Access updated"
+        "access-removed" -> "Access removed"
+        "reaction" -> "New reaction"
+        "album-updated" -> "Album updated"
+        else -> TITLE
+    }
     fun body(data: Map<String, String>): String {
       val place = when (data["target"]) { "album" -> "a shared album"; "folder" -> "a shared folder"; else -> "shared content" }
       return when (data["kind"]) {

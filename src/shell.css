@@ -48,8 +48,8 @@
 a.you-row{text-decoration:none}
 .you-about{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;margin:0;color:var(--muted);font-size:.8125rem}
 .you-about strong{color:var(--ink);font-weight:650}
-/* The hosted service is in beta (docs/PLAY_STORE_OPEN_TESTING.md): a quiet teal tag, never apricot. */
-.beta-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.6875rem;font-weight:700;letter-spacing:.04em;line-height:1.4;text-transform:uppercase}
+/* The hosted service is in early access (docs/PLAY_STORE_OPEN_TESTING.md): a quiet teal tag, never apricot. */
+.beta-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.6875rem;font-weight:700;letter-spacing:.04em;line-height:1.4;white-space:nowrap}
 /* Phone cleanup, under Free up space: what the background scan found, ready to review. */
 .you-cleanup{display:flex;align-items:center;gap:10px;width:calc(100% - 64px);min-height:44px;margin:0 10px 8px 64px;padding:8px 14px;border:0;border-radius:var(--radius-pill);background:var(--tint);color:var(--accent);font-size:.875rem;font-weight:600;text-align:left;line-height:1.35}
 .you-cleanup>span{flex:1;min-width:0}.you-cleanup strong{font-variant-numeric:tabular-nums}.you-cleanup>svg{flex:none}
@@ -144,7 +144,7 @@ a.you-row{text-decoration:none}
   .shell-header .transfers-entry[data-state=idle] .status-line-text{color:var(--shell-muted)}
   .shell-header .status-line{width:100%;grid-template-columns:auto minmax(0,1fr)}
   .shell-header .status-line-mark{color:var(--on-shell)}
-  .shell-header .status-line[data-tone=attention] .status-line-mark{background:var(--danger);color:#fff}
+  .shell-header .status-line[data-tone=attention] .status-line-mark{background:var(--danger);color:var(--on-accent)}
   .shell-header .status-line-track{background:rgb(255 255 255 / .2)}
   .shell-header .transfer-state-badge{top:6px;right:8px;border-color:var(--shell)}
   /* Accent disappears on the shell, so counts and waits use apricot with dark text; attention keeps danger. */
@@ -191,7 +191,7 @@ a.you-row{text-decoration:none}
   .shell-blob{display:block;position:fixed;right:max(16px,var(--safe-right));bottom:calc(var(--bar-h) + 28px + var(--safe-bottom));z-index:39}
   .blob-button{display:grid;place-items:center;width:var(--blob);height:var(--blob);padding:0;border:0;background:transparent;color:var(--on-accent)}
   .blob-shape{display:grid;place-items:center;width:var(--blob);height:var(--blob);border-radius:50%;background:var(--accent);box-shadow:0 10px 24px color-mix(in srgb,var(--accent) 32%,transparent)}
-  .blob-button:hover .blob-shape{background:var(--shell)}
+  .blob-button:hover .blob-shape{background:var(--accent-hover)}
   .blob-button:focus-visible{outline:none}.blob-button:focus-visible .blob-shape{outline:3px solid var(--ink);outline-offset:3px}
   .blob-button:disabled .blob-shape{background:var(--control);box-shadow:none}
 
@@ -338,6 +338,11 @@ a.you-row{text-decoration:none}
 /* A light frosted blur, only under the title band, softens a busy photo behind it. */
 .shell-title-scrim{--hero-scrim-solid:calc(var(--hero-title-cover,120px) + 8px);position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,var(--hero-scrim) 0,var(--hero-scrim) var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 56px))}
 .shell-title-scrim::before{content:'';position:absolute;inset:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-mask-image:linear-gradient(to top,#000 var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 24px));mask-image:linear-gradient(to top,#000 var(--hero-scrim-solid),transparent calc(var(--hero-scrim-solid) + 24px))}
+/* A highlight's hero condenses over its own lift, so a page with one can always scroll that far. */
+.workspace:has(>.app-page-header.shell-header.has-hero-action){min-height:calc(100vh + var(--hero-lift,0px))}
+/* A highlight's play control sits under the hero title on its scrim and leaves with the title. */
+.shell-header.has-backdrop .shell-header-hero-action{margin-top:14px;pointer-events:auto}
+.shell-header.condensed .shell-header-hero-action{pointer-events:none;visibility:hidden;transition:visibility 0s linear .2s}
 .shell-header-lead{display:flex;align-items:center;gap:6px;min-width:0}
 .shell-header-compact{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--on-shell);font-size:calc(var(--type-title) * 11 / 15);font-weight:700;line-height:1.15;letter-spacing:-.02em;opacity:0;pointer-events:none}
 /* Out of the grid (an absolute grid item would sit in its grid area), at the cover's bottom-left. */
@@ -402,11 +407,11 @@ a.you-row{text-decoration:none}
    - Painted on the element itself (chips and sheet choices): the element is the compact size and an
      invisible ::before reaches out to the --hit box (1px more, for a bordered chip), so taps around the chip still land on it. */
 @media(max-width:720px){
-  :is(.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button){--compact-h:var(--chip-h)}
+  :is(:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action,:is(.library-workspace,.albums-workspace) .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button){--compact-h:var(--chip-h)}
   :is(.choice-list button,.jump-to-date,.viewer-original){--compact-h:var(--control-h)}
   .viewer-round{--compact-h:var(--icon-btn)}
-  :is(.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button,.choice-list button,.jump-to-date,.viewer-original,.viewer-round){position:relative;min-height:var(--compact-h)!important;height:var(--compact-h);padding-block:0!important;font-size:var(--type-small)!important}
-  :is(.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button,.choice-list button,.jump-to-date,.viewer-original,.viewer-round)::before{content:''!important;display:block!important;position:absolute!important;inset:calc(min(0px,(var(--compact-h) - var(--hit)) / 2) - 1px) 0!important;z-index:1;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;pointer-events:auto!important}
+  :is(:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action,:is(.library-workspace,.albums-workspace) .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button,.choice-list button,.jump-to-date,.viewer-original,.viewer-round){position:relative;min-height:var(--compact-h)!important;height:var(--compact-h);padding-block:0!important;font-size:var(--type-small)!important}
+  :is(:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action,:is(.library-workspace,.albums-workspace) .photos-toolbar .active-filter,.library-workspace .storage-picker .storage-toggle,.album-scope button,.group-choices button,.filter-chip,.filter-chips button,.choice-list button,.jump-to-date,.viewer-original,.viewer-round)::before{content:''!important;display:block!important;position:absolute!important;inset:calc(min(0px,(var(--compact-h) - var(--hit)) / 2) - 1px) 0!important;z-index:1;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;pointer-events:auto!important}
   .viewer-round{width:var(--icon-btn);border-radius:14px}
   .viewer-round::before{inset:min(0px,(var(--icon-btn) - var(--hit)) / 2)!important}
 

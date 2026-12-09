@@ -79,6 +79,17 @@ class FakeOpenBackyServer(
             return json(fail, JSONObject().put("error", "Temporary failure."))
         }
         return when {
+            path.startsWith("/api/device-sync/matches/") && path.endsWith("/fingerprint") -> {
+                val id = path.removeSuffix("/fingerprint").substringAfterLast('/')
+                val session = sessions[id]?.takeIf { it.status == "complete" }
+                    ?: return json(404, JSONObject())
+                check(session.partSize == 8L * 1024 * 1024)
+                val entry = JSONObject().put("id", id).put("revision", "a".repeat(64))
+                    .put("size", session.size).put("parentId", session.parent).put("connectorId", session.connectorId)
+                json(200, JSONObject().put("entry", entry).put("algorithm", "sha256-8m-v1")
+                    .put("chunkSize", session.partSize).put("size", session.size)
+                    .put("digests", JSONArray(session.parts.map { it.digest })))
+            }
             path == "/api/device-sync/target" -> {
                 backupRequests += JSONObject(request.body.readUtf8())
                 json(200, JSONObject().put("destination", JSONObject().put("connectorId", JSONObject.NULL).put("parentId", "44444444-4444-4444-8444-444444444444")))

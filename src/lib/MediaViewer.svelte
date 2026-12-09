@@ -4,7 +4,7 @@
   import {App} from '@capacitor/app';
   import {requestSystemBars,type SystemBarsRequest} from './system-bars';
   let disposed=false;
-  import { CloudUpload,Download,Save,ChevronLeft,ChevronRight,ArrowLeft,Info,Trash2,Play,Pause,Square,X,Ellipsis,Pencil,Share2,Star,ImagePlus,FolderInput,Copy,Check,Image as ImageIcon,Crop,Images,Tag,Smartphone } from '@lucide/svelte';
+  import { CloudUpload,Download,Save,ChevronLeft,ChevronRight,ArrowLeft,Info,Trash2,Play,Pause,Square,X,Ellipsis,Pencil,Share2,Star,ImagePlus,FolderInput,Copy,Check,Image as ImageIcon,Crop,Images,Tag,Smartphone,LayoutTemplate,Undo2 } from '@lucide/svelte';
   import { resource,bytes,api } from './api';
   import {automaticOriginal,canFetchAutomaticOriginal,showOriginalToggle,type PhotoConnection} from './viewer-original';
   import {fetchViewerOriginal,privatePhotoAddress,retainedOriginal,type ViewerPhoto} from './original-cache';
@@ -28,14 +28,14 @@
   import {clampZoom,createTapRouter,pinchZoom,toggleZoomAt,type Point,type Zoom} from './photo-zoom';
   import {viewerSheet,trapWithin} from './viewer-sheet';
   import {createViewerPreviewSession} from './viewer-preview-session';
-  import {loadPlayerPreferences,trackBottomSpace} from './video-player';
+  import {loadPlayerPreferences,trackBottomSpace,phoneVideoWait} from './video-player';
   import {desktopQuery} from './shell-layout';
   // The motion tokens and presence rules; the app shell may load them too, and Vite keeps one copy.
   import './animation/tokens.css';
   import './animation/animation.css';
   import '../viewer.css';
   const viewerSession=createViewerPreviewSession();
-  type GalleryEntry={id?:string;name:string;size:number;mime?:string|null;created?:number;modified?:number;capture_time?:number|null;preview_kind?:string|null;kind?:string|null;media_width?:number|null;media_height?:number|null;focal_x?:number|null;focal_y?:number|null;focal_manual?:number|boolean;thumbnail_uncropped?:number|boolean;duration_ms?:number|null;orientation?:number|null;codec?:string|null;container?:string|null};
+  type GalleryEntry={id?:string;name:string;size:number;mime?:string|null;created?:number;modified?:number;edited?:number|null;edit_size?:number|null;capture_time?:number|null;preview_kind?:string|null;kind?:string|null;media_width?:number|null;media_height?:number|null;focal_x?:number|null;focal_y?:number|null;focal_manual?:number|boolean;thumbnail_uncropped?:number|boolean;duration_ms?:number|null;orientation?:number|null;codec?:string|null;container?:string|null};
   export let entry:GalleryEntry&{favourite?:boolean|number};
   export let basePath:string;
   export let deviceItem:DeviceMedia|undefined=undefined;
@@ -159,6 +159,33 @@
   /** The Android app's Photos, for a photo also on this phone: Free up for this one (verified again first). */
   export let onRemoveFromPhone:(()=>void)|undefined=undefined;
   export let onFocalChanged:((entry:Entry)=>void)|undefined=undefined;
+  export let editOwner='';
+  export let onPhotoSaved:(entry:Entry)=>void=()=>{};
+  // Make a card is offered only where the host passes a place to save it (Library and albums) and the
+  // photo may be downloaded, since a card carries the photo. The host returns where the card went.
+  export let onCardMade:((file:File)=>Promise<string>)|undefined=undefined;
+  export let cardDestination='Photos';
+  let makingCard=false;
+  // Edit in place: show the new version at once (the edited file is ready before previews are rebuilt).
+  let revertChoice=false,reverting=false;
+  function photoEdited(item:Entry){
+    editingPhoto=false;revertChoice=false;
+    viewerSession.forget(resource(endpoint('/thumbnail'),spaceId));
+    configurePhoto(resource(basePath+'/download'+(query?'?'+query:''),spaceId),photoMounted&&!!basePath&&kind==='image'&&allowDownload);
+    revision++;onFocalChanged?.(item);
+    showNote(item.edited?'Edits saved':'Original restored');
+  }
+  async function revertEdit(){
+    if(reverting||!entry.id)return;reverting=true;
+    try{
+      const response=await fetch(resource('/entries/'+entry.id+'/edit',editOwner),{method:'DELETE',headers:{'X-Openbacky':'1'}});
+      const value=await response.json().catch(()=>null);
+      if(!response.ok||!value?.entry)throw Error(value?.error||'Could not restore the original. Try again.');
+      sheet='';photoEdited(value.entry);
+    }catch(reason){showNote((reason as Error).message);}finally{reverting=false;}
+  }
+  let editingPhoto=false;
+  $: canEditPhoto=!!editOwner&&allowDownload&&!!entry.id&&Number.isSafeInteger(entry.modified)&&/^image\/(jpeg|jpg|png)$/i.test(entry.mime||'');
   let adjusting=false,resettingFocal=false,focalError='';
   async function resetFocal(){if(!entry.id||resettingFocal)return;resettingFocal=true;focalError='';try{const response=await fetch(resource('/entries/'+entry.id+'/focal-point',spaceId),{method:'DELETE',headers:{'X-Openbacky':'1'}}),result=await response.json();if(!response.ok)throw Error(result.error||'The thumbnail could not be restored.');onFocalChanged?.(result.entry);}catch(reason){focalError=(reason as Error).message;}finally{resettingFocal=false;}}
   let confirmDelete=false,deleting=false,deleteError='',deleteImpactReady=false;
@@ -257,6 +284,16 @@
     if(!basePath&&deviceItem?.kind==='video')return {items:[{id:deviceItem.id,revision:deviceItem.revision}]};
     if(allowDownload&&/^\/(entries\/[^/]+|albums\/[^/]+\/items\/[^/]+)$/.test(basePath))return {path:resource(endpoint('/viewer-local-original'),spaceId)};
   }
+  // With an openBacky copy to play instead, a slow phone check does not hold the video; a late ticket is released.
+  async function phoneTicket(request:Parameters<typeof NativeSync.prepareDeviceVideo>[0],fallback:boolean){
+    const pending=NativeSync.prepareDeviceVideo(request).then(result=>result?.ticket||null,()=>null);
+    if(!fallback)return pending;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const ticket=await Promise.race([pending,new Promise<null>(done=>{timer=setTimeout(()=>done(null),phoneVideoWait);})]);
+    clearTimeout(timer);
+    if(!ticket)void pending.then(late=>{if(late)releaseTicket(late);});
+    return ticket;
+  }
   function position(){return video?.currentTime()||nativeVideo?.currentTime||0;}
   function wantsPlayback(){
     if(video)return video.wantsPlayback();
@@ -279,7 +316,7 @@
       const request=!quiet&&tryDevice?deviceVideoRequest():undefined;
       if(request){
         probingDevice=true;
-        const ticket=(await NativeSync.prepareDeviceVideo(request).catch(()=>null))?.ticket;
+        const ticket=await phoneTicket(request,!!basePath);
         if(!active()){if(ticket)releaseTicket(ticket);return;}
         probingDevice=false;
         if(ticket&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(ticket)){
@@ -356,7 +393,8 @@
   async function availablePhoto(view:PhotoView){
     const url=privatePhotoAddress(view.address),signal=view.controller.signal;
     if(!url||!view.account)return;
-    if(isNativeSyncAvailable()&&/^\/api\/(entries|albums)\//.test(url.pathname)){
+    // The phone's copy is the unedited original, so an edited photo always comes from openBacky.
+    if(isNativeSyncAvailable()&&!entry.edited&&/^\/api\/(entries|albums)\//.test(url.pathname)){
       const probe=new URL(url);probe.pathname=probe.pathname.replace(/\/download$/,'/viewer-local-original');
       try{
         const response=await fetch(probe,{cache:'no-store',signal,headers:{'X-Openbacky-Viewer':'local'}});
@@ -523,6 +561,8 @@
   $: if(liftNode)placeStage(immersive||!immersive);
   function focusIn(event:FocusEvent){if(kind==='video')video?.revealControls();if(immersive&&(event.target as Element)?.closest?.('.viewer-chrome'))immersive=false;}
   function keydown(event:KeyboardEvent){
+    // The photo editor and the card designer handle their own keys (Delete, arrows, Tab).
+    if(editingPhoto||makingCard)return;
     if(event.key==='Tab'){const openSheet=sideDetails?null:viewerNode.querySelector<HTMLElement>('.viewer-sheet[data-open]');trapWithin(event,openSheet||viewerNode);if(immersive&&!event.defaultPrevented)immersive=false;return;}
     if(event.key==='Escape'){event.stopPropagation();if(adjusting){adjusting=false;event.preventDefault();}else if(presenting){stopPresentation();event.preventDefault();}else if(video?.closeQuality()){event.preventDefault();}else if(downloadsOpen){closeDownloads();event.preventDefault();}else if(sheet){sheet='';event.preventDefault();}else if(document.fullscreenElement===viewerNode){event.preventDefault();void document.exitFullscreen().catch(()=>{});}else requestClose();}
     else if(adjusting||(sheet&&!sideDetails))return;
@@ -548,7 +588,7 @@
     photoVisible=!document.hidden;
     if(!photoVisible&&photoView&&!photoView.manual&&!photoView.suppressed&&!originalUrl)configurePhoto(photoView.address,true);
   }
-  function earlyEscape(event:KeyboardEvent){const target=event.target as Element|null;if(event.key!=='Escape'||!viewerNode||!target||viewerNode.contains(target))return;const host=target.closest?.(overlays);if(host&&!olderOverlays.has(host))return;event.stopImmediatePropagation();keydown(event);event.preventDefault();}
+  function earlyEscape(event:KeyboardEvent){if(editingPhoto||makingCard)return;const target=event.target as Element|null;if(event.key!=='Escape'||!viewerNode||!target||viewerNode.contains(target))return;const host=target.closest?.(overlays);if(host&&!olderOverlays.has(host))return;event.stopImmediatePropagation();keydown(event);event.preventDefault();}
   onMount(()=>{
     photoMounted=true;photoVisibility();document.addEventListener('visibilitychange',photoVisibility);
     olderOverlays=new Set(document.querySelectorAll(overlays));olderOverlays.delete(viewerNode);
@@ -583,14 +623,25 @@
   $: canSlideshow=kind==='image'||kind==='video';
   $: canRename=!!renamePath&&(kind==='image'||kind==='video');
   $: canAdjust=kind==='image'&&!!onFocalChanged&&!!entry.id;
+  $: canMakeCard=!!onCardMade&&kind==='image'&&allowDownload&&!!entry.id;
+  // The saved focus point is a fraction of the whole upright photo when it was set by hand or measured
+  // on an uncropped preview; older cropped previews leave the editor to measure the subject itself.
+  function photoSubject(item:Pick<Entry,'focal_x'|'focal_y'|'focal_manual'|'thumbnail_uncropped'>):{x:number;y:number}|'estimate'{
+    const x=item.focal_x,y=item.focal_y;
+    return typeof x==='number'&&typeof y==='number'&&x>=0&&x<=1&&y>=0&&y<=1&&(item.focal_manual||item.thumbnail_uncropped)?{x,y}:'estimate';
+  }
 </script>
 <svelte:window onkeydowncapture={earlyEscape} onpointerdown={event=>{const target=event.target as Element;if(downloadsOpen&&!target.closest('.download-control,.more-sheet'))closeDownloads();}}/>
 <div class="modal-backdrop viewer-backdrop" role="presentation"><div bind:this={viewerNode} class="modal media-viewer" class:phone-navigation={phoneNavigation&&kind==='image'} class:phase-opening={viewerPhase==='opening'} class:dismissing class:immersive={chromeHidden} class:presenting class:sheet-open={!!sheet&&!sideDetails} class:details-open={sheet==='details'} class:side-panel={sidePanel} class:details-side={sideDetails} data-chrome={chromeHidden?'hidden':'shown'} data-kind={kind} role="dialog" aria-modal="true" aria-labelledby="media-title" tabindex="-1" use:focusDialog onkeydown={keydown} onpointermove={viewerActivity} onfocusin={focusIn}>
+  {#if editingPhoto&&canEditPhoto}{#key entry.id}{#await import('./LibraryPhotoEditor.svelte') then module}
+    <module.default id={entry.id!} filename={entry.name} modified={entry.modified!} owner={editOwner} edited={!!entry.edited} subject={photoSubject(entry)} onClose={()=>editingPhoto=false} onSaved={item=>{editingPhoto=false;onPhotoSaved(item);}} onEdited={photoEdited}/>
+  {:catch}<div role="alert">Could not open the editor. <button onclick={()=>editingPhoto=false}>Close</button></div>{/await}{/key}{/if}
   <div class="viewer-backdrop-layer" bind:this={backdropNode} aria-hidden="true"></div>
   <div class="viewer-black" aria-hidden="true"></div>
   <header class="viewer-topbar viewer-chrome" bind:this={topbarNode} inert={(!!sheet&&!sideDetails)||playbackOpen}>
     <button class="viewer-round" aria-label="Close preview" onclick={requestClose}><ArrowLeft size={22}/></button>
     <div class="viewer-heading"><h2 id="media-title" class="visually-hidden">{entry.name}</h2><p class="viewer-date">{topDate}</p><p class="viewer-place" title={place}>{place}</p></div>
+    {#if canEditPhoto}<button class="viewer-round" aria-label="Edit photo" title="Edit photo" onclick={()=>editingPhoto=true}><Pencil size={21}/></button>{/if}
     {#if originalToggle&&!showingPhoneOriginal}<button class="viewer-original" data-quality-toggle aria-pressed={!!originalUrl} aria-busy={originalLoading||undefined} title={originalUrl?'Back to the preview':'Show the original'} onclick={toggleOriginal}>{#if originalLoading}<span class="original-ring" aria-hidden="true"></span>{:else if originalUrl}<Check class="original-check" size={16} aria-hidden="true"/>{:else}<ImageIcon size={16} aria-hidden="true"/>{/if}<span>Original</span></button>{/if}
     <button class="viewer-round" aria-label="Show file information" title="Details (I)" aria-keyshortcuts="I" aria-expanded={sheet==='details'} aria-controls="viewer-details-sheet" onclick={()=>openSheet('details')}><Info size={22}/></button>
   </header>
@@ -599,7 +650,7 @@
       {#if kind==='video'}
         {#if loading||(source&&!VideoComponent&&!playerLoadFailed)||(source&&(playerLoadFailed||playbackFailed)&&!nativeSource&&!nativeFailed)}{#key revision}<div class="video-stage opening-video" style={`aspect-ratio:${videoAspect}`} aria-label="Opening video…">{#if videoPoster}<Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/>{/if}</div>{/key}{/if}
         {#if playbackStatus==='failed'}<p class="viewer-status" role="status">Adaptive playback could not be prepared. Playing the original.</p>{/if}
-        {#if source&&!playbackFailed&&!playerLoadFailed&&!nativeSource&&VideoComponent}<div class="video-stage" bind:this={slideNode}>{#key entry.id||entry.name}<VideoComponent bind:this={video} {source} {playbackType} {qualities} title={entry.name} {resumeAt} {resumePlaying} {spaceId} aspect={videoAspect} posterPath={videoPoster} presentation={presenting&&!presentationPaused} onEnded={presentationEnded} onError={playbackError} fullscreenTarget={viewerNode} controlsPinned={!!sheet||downloadsOpen||confirmDelete} onControlsVisibleChange={visible=>videoControlsVisible=visible} onSettingsChange={open=>playbackOpen=open} original={!!videoTicket||originalChosen} onOriginalChange={videoTicket?undefined:chooseOriginal} originalSize={entry.size}/>{/key}</div>{/if}
+        {#if source&&!playbackFailed&&!playerLoadFailed&&!nativeSource&&VideoComponent}<div class="video-stage" bind:this={slideNode}>{#key entry.id||entry.name}<VideoComponent bind:this={video} {source} {playbackType} phoneFallback={!!basePath} {qualities} title={entry.name} {resumeAt} {resumePlaying} {spaceId} aspect={videoAspect} posterPath={videoPoster} presentation={presenting&&!presentationPaused} onEnded={presentationEnded} onError={playbackError} fullscreenTarget={viewerNode} controlsPinned={!!sheet||downloadsOpen||confirmDelete} onControlsVisibleChange={visible=>videoControlsVisible=visible} onSettingsChange={open=>playbackOpen=open} original={!!videoTicket||originalChosen} onOriginalChange={videoTicket?undefined:chooseOriginal} originalSize={entry.size}/>{/key}</div>{/if}
         {#if nativeSource&&!nativeFailed}<div class="video-stage native-video"><!-- svelte-ignore a11y_media_has_caption --><video bind:this={nativeVideo} src={nativeSource} controls playsinline preload="metadata" aria-label={entry.name} onloadedmetadata={()=>{if(nativeVideo&&resumeAt>0)nativeVideo.currentTime=resumeAt;if(!document.hidden&&!appPaused&&(presenting?!presentationPaused:resumePlaying))playNative();}} onplay={()=>nativeWantsPlay=true} onpause={()=>{if(!nativeVideo?.error)nativeWantsPlay=false;}} onplaying={()=>nativePlaying=true} onended={()=>{nativeWantsPlay=false;nativePlaying=false;presentationEnded();}} onerror={nativeVideoError}></video>{#if !nativePlaying}{#if videoPoster}<div class="native-poster"><Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/></div>{/if}<button class="native-poster-play" aria-label="Play video" onclick={()=>playNative()}><Play size={24} fill="currentColor"/></button>{/if}</div>{/if}
         {#if nativeFailed}{#if videoPoster}<Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/>{/if}{/if}
         {#if error}<div class="error viewer-status" role="alert">{error}<button onclick={()=>{if(playerLoadFailed)void loadPlayer();void playback(true);}}>Refresh playback</button></div>{/if}
@@ -639,7 +690,7 @@
       {#if onShare}<button aria-label="Share" onclick={()=>void openActionDialog(onShare!)}><Share2 size={21}/><span>Share</span></button>{/if}
       {#if favouritePath}<button class="viewer-favourite" class:chosen={favourite} aria-label={favourite?'Remove from favourites':'Add to favourites'} title="Favourite (F)" aria-keyshortcuts="F" aria-pressed={favourite} disabled={favouriteBusy} onclick={toggleFavourite}><span class="star" bind:this={starNode}><Star size={21} fill={favourite?'currentColor':'none'}/><i bind:this={sparkNode} aria-hidden="true"></i></span><span>Favourite</span></button>{/if}
       {#if onAddToAlbum}<button aria-label="Add to album" onclick={()=>void openActionDialog(onAddToAlbum!)}><ImagePlus size={21}/><span>Album</span></button>{/if}
-      {#if allowDownload}<div class="download-control"><button aria-label="Download options" aria-expanded={downloadsOpen} onclick={toggleDownloads}><Download size={21}/><span>Download</span></button>{#if downloadsOpen}<div class="download-options" role="group" aria-label="Download quality">{#if kind==='image'}<a href={resource(endpoint('/download')+(query?'&':'?')+'quality=preview',spaceId)} download aria-label="Preview" onclick={closeDownloads}>Preview<small>{#if previewSizeLoading}<span class="preview-size-loader" role="status" aria-label="Loading preview size"><i></i><i></i><i></i></span>{:else}{previewSize!==null?bytes(previewSize):'Size unavailable'}{/if}</small></a>{/if}<a href={resource(endpoint('/download'),spaceId)} data-sveltekit-reload aria-label="Original" onclick={closeDownloads}>Original<small>{bytes(entry.size)}</small></a></div>{/if}</div>{/if}
+      {#if allowDownload}<div class="download-control"><button aria-label="Download options" aria-expanded={downloadsOpen} onclick={toggleDownloads}><Download size={21}/><span>Download</span></button>{#if downloadsOpen}<div class="download-options" role="group" aria-label="Download quality">{#if kind==='image'}<a href={resource(endpoint('/download')+(query?'&':'?')+'quality=preview',spaceId)} download aria-label="Preview" onclick={closeDownloads}>Preview<small>{#if previewSizeLoading}<span class="preview-size-loader" role="status" aria-label="Loading preview size"><i></i><i></i><i></i></span>{:else}{previewSize!==null?bytes(previewSize):'Size unavailable'}{/if}</small></a>{/if}{#if entry.edited}<a href={resource(endpoint('/download'),spaceId)} data-sveltekit-reload aria-label="Edited, full size" onclick={closeDownloads}>Edited<small>{entry.edit_size?bytes(entry.edit_size):'Full size'}</small></a><a href={resource(endpoint('/download')+(endpoint('/download').includes('?')?'&':'?')+'original=1',spaceId)} data-sveltekit-reload aria-label="Original, before edits" onclick={closeDownloads}>Original<small>{bytes(entry.size)}</small></a>{:else}<a href={resource(endpoint('/download'),spaceId)} data-sveltekit-reload aria-label="Original" onclick={closeDownloads}>Original<small>{bytes(entry.size)}</small></a>{/if}</div>{/if}</div>{/if}
       {#if onDelete}<button class="danger-action" aria-label={'Move '+entry.name+' to Trash'} title="Move to Trash (Delete)" aria-keyshortcuts="Delete" aria-expanded={confirmDelete} onclick={()=>void openActionDialog(()=>confirmDelete=!confirmDelete)}><Trash2 size={21}/><span>Trash</span></button>{/if}
       <button aria-label="More actions" aria-expanded={sheet==='more'} aria-controls="viewer-more-sheet" onclick={()=>openSheet('more')}><Ellipsis size={21}/><span>More</span></button>
     </div>
@@ -660,18 +711,25 @@
         {#if canSlideshow}<button aria-label="Start slideshow" onclick={()=>fromSheet(()=>void startPresentation())}><Play size={22}/><span>Slideshow</span></button>{/if}
         {#if canRename}<button aria-label="Rename file" onclick={()=>fromSheet(openRename)}><Pencil size={22}/><span>Rename</span></button>{/if}
         {#if onMove||onCopy}<button aria-expanded={onMove&&onCopy?moveChoice:undefined} onclick={()=>{if(onMove&&onCopy)moveChoice=!moveChoice;else fromSheet((onMove||onCopy)!);}}><FolderInput size={22}/><span>{onMove&&onCopy?'Move or copy':onMove?'Move':'Copy'}</span></button>{/if}
-        {#if kind==='image'&&allowDownload&&!showingPhoneOriginal}<button data-quality-toggle disabled={originalLoading} onclick={()=>{sheet='';toggleOriginal();}}><ImageIcon size={22}/><span>{originalUrl?'Show preview':'Show original'}</span></button>{/if}
+        {#if kind==='image'&&allowDownload&&!showingPhoneOriginal}<button data-quality-toggle disabled={originalLoading} onclick={()=>{sheet='';toggleOriginal();}}><ImageIcon size={22}/><span>{originalUrl?'Show preview':entry.edited?'Show full size':'Show original'}</span></button>{/if}
         {#if allowDownload}<button onclick={()=>{sheet='';toggleDownloads();}}><Download size={22}/><span>Download options</span></button>{/if}
         {#if canAdjust}<button onclick={()=>{sheet='';adjusting=true;}}><Crop size={22}/><span>Thumbnail</span></button>{/if}
         {#if onSetCover&&kind==='image'}<button onclick={()=>{sheet='';void onSetCover?.();}}><Images size={22}/><span>Album cover</span></button>{/if}
+        {#if canMakeCard}<button onclick={()=>{sheet='';makingCard=true;}}><LayoutTemplate size={22}/><span>Make a card</span></button>{/if}
+        {#if canEditPhoto&&entry.edited}<button aria-expanded={revertChoice} onclick={()=>revertChoice=!revertChoice}><Undo2 size={22}/><span>Revert to original</span></button>{/if}
         {#if tagEntryId}<button onclick={()=>{sheet='details';requestAnimationFrame(()=>viewerNode.querySelector('.details-sheet .tags input,.details-sheet .tags')?.scrollIntoView({block:'center'}));}}><Tag size={22}/><span>Tags</span></button>{/if}
         <button onclick={()=>sheet='details'}><Info size={22}/><span>Details</span></button>
         {#if onSaveCopy}<button aria-label="Save to Library" onclick={()=>fromSheet(onSaveCopy!)}><Save size={22}/><span>Save to Library</span></button>{/if}
         {#if onRemoveFromPhone}<button onclick={()=>fromSheet(onRemoveFromPhone!)}><Smartphone size={22}/><span>Remove from this phone</span></button>{/if}
       </div>
+      {#if revertChoice&&canEditPhoto&&entry.edited}<div class="more-choice" role="group" aria-label="Revert to original"><p>Your edits are removed and everyone sees the original photo again.</p><button class="secondary" onclick={()=>revertChoice=false}>Keep edits</button><button class="primary" disabled={reverting} onclick={revertEdit}>{reverting?'Restoring…':'Revert to original'}</button></div>{/if}
       {#if moveChoice&&onMove&&onCopy}<div class="more-choice" role="group" aria-label="Move or copy"><button class="secondary" onclick={()=>fromSheet(onMove!)}><FolderInput size={18}/>Move to a folder</button><button class="secondary" onclick={()=>fromSheet(onCopy!)}><Copy size={18}/>Copy to a folder</button></div>{/if}
     </div>
   </div>
+  {#if makingCard&&canMakeCard&&onCardMade}{#key entry.id}{#await import('./card/CardDesigner.svelte') then module}
+    <module.default source={resource(basePath+'/download'+(query?'?'+query:''),spaceId)} fallback={resource(endpoint('/download')+(query?'&':'?')+'quality=preview',spaceId)}
+      subject={photoSubject(entry)} destination={cardDestination} onSave={onCardMade} onClose={()=>makingCard=false} onSaved={message=>{makingCard=false;showNote(message);}}/>
+  {:catch}<div role="alert">Could not open Make a card. <button onclick={()=>makingCard=false}>Close</button></div>{/await}{/key}{/if}
   {#if adjusting&&entry.id}<ThumbnailFocusEditor entry={entry as Entry} {spaceId} onClose={()=>adjusting=false} onSaved={updated=>onFocalChanged?.(updated)}/>{/if}
 </div></div>
 

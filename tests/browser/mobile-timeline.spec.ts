@@ -15,28 +15,44 @@ const test=base.extend<{app:string}>({app:async({},use)=>{
 test.use({serviceWorkers:'block'});
 const albumId='11111111-1111-4111-8111-111111111111';
 function items(count:number,year:number){return Array.from({length:count},(_,index)=>({id:crypto.randomUUID(),name:`Sample ${year}-${index}.png`,kind:'file',mime:'image/png',preview_kind:'image',size:100,created:new Date(year,11-Math.floor(index/3),10).getTime(),modified:0,parent:null,connector_id:null,media_width:400,media_height:400}));}
-async function fixture(page:Page,app:string,kind:string,options:{short?:boolean;failure?:boolean;delay?:boolean;title?:string;mode?:string;storage?:boolean}={}){
+async function fixture(page:Page,app:string,kind:string,options:{short?:boolean;failure?:boolean;delay?:boolean;title?:string;mode?:string;storage?:boolean;mixedDates?:boolean}={}){
  await page.request.post(app+'/api/auth/setup',{headers:{'X-Openbacky':'1'},data:{email:'timeline@example.test',password:'timeline-test-password',setupToken:'timeline-fixture-long-enough-key'}});
  const {user}=await(await page.request.get(app+'/api/auth/status')).json();
  const initial=items(options.short?2:36,2026),older=items(9,2015),state={requests:0,limits:[] as (string|null)[],fail:!!options.failure,delay:!!options.delay,release:()=>{}};
  if(options.mode==='documents')for(const entry of initial){entry.name=entry.name.replace('.png','.pdf');entry.mime='application/pdf';entry.preview_kind='pdf';}
+ // Two sets share May 10, but only under their respective date bases.
+ const uploadMorning=options.mixedDates?await page.evaluate(()=>new Date(2020,4,10,8).getTime()):0;
+ const mixed=options.mixedDates?[...initial,...older].map(entry=>({...entry,capture_time:entry.created})).concat(
+  ...['taken','added'].map(basis=>items(9,2020).map((entry,i)=>{
+   const target=Date.UTC(2020,4,10,8+i);
+   return {...entry,name:basis+'-'+i+'.png',created:basis==='added'?uploadMorning+i*3600000:Date.UTC(2026,7,10,8+i),capture_time:basis==='taken'?target:Date.UTC(2012,2,1,8+i)};
+  }))
+ ):[];
+ function mixedTime(entry:typeof mixed[number],sort:string|null){return sort==='uploaded'?entry.created:entry.capture_time;}
  const storageId='22222222-2222-4222-8222-222222222222';
  if(options.storage)await page.route('**/api/connectors*',route=>route.fulfill({json:{connectors:[{id:storageId,name:'Family photographs and important documents archive',files:36}],nextCursor:null}}));
  const poster=await sharp({create:{width:80,height:80,channels:3,background:'#759aaa'}}).png().toBuffer();
  await page.route('**/api/**/thumbnail*',route=>route.fulfill({contentType:'image/png',body:poster}));
  await page.route('**/api/albums/*/uploaders',route=>route.fulfill({json:{uploaders:[]}}));
  // Photos asks the server which months hold items, so the sheet knows years it has not loaded.
- const months=new Map<string,number>();for(const entry of [...initial,...older]){const date=new Date(entry.created),key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');months.set(key,(months.get(key)||0)+1);}
- await page.route('**/api/library-feed/months?*',route=>route.fulfill({json:{months:[...months].map(([month,count])=>({month,count}))}}));
+ await page.route('**/api/library-feed/months?*',route=>{
+  const sort=new URL(route.request().url()).searchParams.get('sort'),months=new Map<string,number>();
+  const stamps=mixed.length?mixed.map(entry=>mixedTime(entry,sort)):[...initial,...older].map(entry=>entry.created);
+  for(const stamp of stamps){const date=new Date(stamp),key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');months.set(key,(months.get(key)||0)+1);}
+  return route.fulfill({json:{months:[...months].map(([month,count])=>({month,count}))}});
+ });
  await page.route(url=>kind==='library'?['/api/library-feed','/api/entries'].includes(url.pathname):url.pathname==='/api/albums/'+albumId,async route=>{
   const more=new URL(route.request().url()).searchParams.has('cursor');
   if(more){state.requests++;state.limits.push(new URL(route.request().url()).searchParams.get('limit'));if(state.delay)await new Promise<void>(resolve=>state.release=resolve);if(state.fail)return route.fulfill({status:503,json:{error:'Timeline fixture unavailable.'}});}
-  const entries=(more?older:initial).map(entry=>({...entry,owner:user.id}));
+  const sort=new URL(route.request().url()).searchParams.get('sort');
+  const sorted=mixed.toSorted((a,b)=>mixedTime(b,sort)-mixedTime(a,sort));
+  const batch=mixed.length?(more?sorted.slice(initial.length):sorted.slice(0,initial.length)):more?older:initial;
+  const entries=batch.map(entry=>({...entry,owner:user.id}));
   return route.fulfill({json:{entries,nextCursor:more||options.short?null:'older-page',breadcrumbs:[],limit:100,album:{id:albumId,title:options.title||'Years of memories',owner:user.id,permission:'OWNER',item_count:45}}});
  });
  await page.goto(app+(kind==='library'?'/library?mode='+(options.mode||'media')+'&group=month'+(options.storage?'&storage='+storageId:''):'/albums/'+albumId+'?group=month'));
  await expect(page.locator(kind==='library'&&options.mode&&options.mode!=='media'?'.file-row':'.media-card')).toHaveCount(initial.length);
- return{initial,older,state};
+ return{initial,older,state,mixed};
 }
 // The rail's month bubble opens Jump to a date; the heading calendars are named "Jump to a date from …".
 const monthBubble=(page:Page)=>page.getByRole('button',{name:/^Jump to a date, currently /});
@@ -208,15 +224,41 @@ test('library Jump to a date offers every year the server reports before older p
  const sheet=page.getByRole('dialog',{name:'Jump to a date',exact:true});await expect(sheet).toBeVisible();
  const years=sheet.getByRole('group',{name:'Year',exact:true});await expect(years.getByRole('button')).toHaveText(['2026','2015']);
  await years.getByRole('button',{name:'2015',exact:true}).click();
- // Months with items are highlighted; the rest stay available, since counts can lag behind uploads.
+ // A complete server calendar disables months outside the current date basis.
  const months=sheet.getByRole('group',{name:'Months in 2015',exact:true});
  await expect(months.getByRole('button',{name:'Dec 2015',exact:true})).toHaveClass(/\bhas\b/);
- const june=months.getByRole('button',{name:'Jun 2015',exact:true});await expect(june).toBeEnabled();await expect(june).not.toHaveClass(/\bhas\b/);await page.screenshot({path:join(directory,'01-years-from-server.png')});
+ await expect(months.getByRole('button',{name:'Jun 2015, nothing here',exact:true})).toBeDisabled();await page.screenshot({path:join(directory,'01-years-from-server.png')});
  await months.getByRole('button',{name:'Dec 2015',exact:true}).click();
  // The jump asks for full pages, so a long way back takes half the round trips.
  await expect(page.locator('.media-card')).toHaveCount(45);expect(state.requests).toBe(1);expect(state.limits).toEqual(['200']);
  await expect(page.locator('[data-entry-id="'+older[0].id+'"]')).toBeInViewport();
  await expect(page.locator('.timeline-status')).toContainText('Showing that month');await page.screenshot({path:join(directory,'02-jumped-to-dec-2015.png')});
+});
+
+test('Photos jumps to captures or uploads on the same date when the sort changes',async({page,app},info)=>{
+ await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});
+ const {mixed}=await fixture(page,app,'library',{mixedDates:true});
+ const sheet=page.getByRole('dialog',{name:'Jump to a date',exact:true});
+ for(const basis of ['taken','added']){
+  if(basis==='added')await page.getByRole('button',{name:'Recently added',exact:true}).click();
+  await beginScrolling(page);
+  const bubble=monthBubble(page);
+  if(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches))await bubble.tap();else await bubble.click();
+  await expect(sheet).toBeVisible();
+  const directory=join('factory/evidence/photos-date-jump-1207a',process.env.PICKER_PHASE||'after',info.project.name);
+  mkdirSync(directory,{recursive:true});await page.screenshot({path:join(directory,basis+'-sheet.png')});
+  await expect(sheet).toContainText(basis==='taken'?'Jump by date taken.':'Jump by date added to openBacky.');
+  await expect(sheet.getByRole('button',{name:'2012',exact:true})).toHaveCount(basis==='taken'?1:0);
+  if(basis==='taken'){
+   await sheet.getByRole('button',{name:'2020',exact:true}).click();
+   await sheet.getByRole('button',{name:'May 2020',exact:true}).click();
+  }else await sheet.getByLabel('Or pick a day').fill('2020-05-10');
+  const entry=mixed.find(entry=>entry.name===basis+'-8.png')!;
+  const tile=page.locator('[data-entry-id="'+entry.id+'"]');
+  await expect(tile).toBeInViewport();
+  await expect.poll(()=>tile.evaluate(node=>Math.abs(node.getBoundingClientRect().top-parseFloat(getComputedStyle(node).scrollMarginTop)))).toBeLessThan(3);
+  await page.screenshot({path:join(directory,basis+'-landing.png')});
+ }
 });
 
 test('thumbnails a long scroll passes over give way to the tiles in view',async({page,app})=>{
@@ -331,4 +373,40 @@ for(const kind of ['library','album'])test(kind+' collection uses compact mobile
    await slider.focus();const previous=Number(await slider.inputValue());await page.keyboard.press('End');await expect.poll(async()=>Number(await slider.inputValue())).toBeGreaterThan(previous);
   }
  }
+});
+
+for(const width of [390,1440])test('album windows file rows and media at '+width+'px',async({page,app})=>{
+  await page.setViewportSize({width,height:844});await page.emulateMedia({reducedMotion:'reduce'});
+  await fixture(page,app,'album');
+  const photos=Array.from({length:600},(_,i)=>({id:'photo-'+i,name:'Photo '+i+'.jpg',kind:'file',mime:'image/jpeg',preview_kind:'image',size:100,created:Date.UTC(2026,11,7,12)-i*86400000}));
+  const docs=photos.slice(0,400).map((item,i)=>({...item,id:'doc-'+i,name:'Document '+i+'.pdf',mime:'application/pdf',preview_kind:'pdf'}));
+  await page.route(url=>url.pathname==='/api/albums/'+albumId,route=>{
+    const more=new URL(route.request().url()).searchParams.has('cursor');
+    return route.fulfill({json:{album:{id:albumId,title:'Large collection',permission:'OWNER',hidden:true,allow_download:true,item_count:1000},
+      entries:more?photos.slice(500):[...docs,...photos.slice(0,500)],nextCursor:more?null:'more-media'}});
+  });
+  await page.reload();
+  const files=page.getByRole('region',{name:'Other files'}),first=files.getByText('Document 0.pdf',{exact:true});
+  await expect(first).toBeAttached();await files.getByRole('heading',{name:'Files 400'}).scrollIntoViewIfNeeded();
+  const fileNodes=await files.locator('.collection-file').count();
+  await files.evaluate(node=>scrollBy(0,node.getBoundingClientRect().bottom-innerHeight/2));
+  await expect(files.getByRole('link',{name:'Download Document 399.pdf'})).toBeInViewport();
+  const media=page.locator('.album-date-groups');
+  await media.evaluate(node=>scrollBy(0,node.getBoundingClientRect().top-100));
+  await expect(media.locator('[data-entry-id="photo-0"]')).toBeInViewport();
+  const mounted=await media.locator('.media-card').count();
+  if(process.env.ALBUM_WINDOW_EVIDENCE)console.log(JSON.stringify({width,fileTotal:400,fileNodes,mediaTotal:500,mounted}));
+  expect(fileNodes).toBeLessThan(65);expect(mounted).toBeLessThan(150);await expect(first).toHaveCount(0);
+  await page.evaluate(()=>scrollTo(0,0));
+  await expect(media.locator('.media-card')).toHaveCount(0);
+  await page.getByRole('button',{name:'View options',exact:true}).click();
+  await page.getByRole('dialog',{name:'View options'}).getByRole('button',{name:'Jump to a date',exact:true}).click();
+  await page.getByRole('dialog',{name:'Jump to a date'}).getByLabel('Or pick a day').fill('2025-05-20');
+  const older=media.locator('[data-entry-id="photo-'+(Date.UTC(2026,11,7)-Date.UTC(2025,4,20))/86400000+'"]');
+  await expect(older).toBeInViewport();
+  if(width===390)await expect.poll(()=>older.evaluate(node=>
+    node.getBoundingClientRect().top-document.querySelector('.app-page-header')!.getBoundingClientRect().bottom
+  )).toBeGreaterThanOrEqual(0);
+  await expect(page.getByRole('button',{name:'Load more',exact:true})).toHaveCount(0);
+  await expect(media.locator('[data-entry-id="photo-0"]')).toHaveCount(0);
 });

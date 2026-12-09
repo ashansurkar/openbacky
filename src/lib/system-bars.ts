@@ -20,7 +20,7 @@ export function createSystemBarsStack(apply:(state:SystemBarsState)=>void){
     /** The navigation bar sits over the page or the bottom bar: light in the light themes, dark in the dark one. */
     setBase(status:SystemBarsSurface,shell=false){base={status,navigation:page};overShell=shell;flush();},
     /** A colour theme changed: a base set over the shell header follows the new shell, the navigation bar follows the new page, and the style is sent again. */
-    refreshShell(status:SystemBarsSurface,pageSurface:SystemBarsSurface=page){page=pageSurface;base={status:overShell?status:base.status,navigation:page};applied='';flush();},
+    refreshShell(status:SystemBarsSurface,pageSurface:SystemBarsSurface=page){page=pageSurface;base={status:overShell?status:pageSurface,navigation:page};applied='';flush();},
     request(surface:SystemBarsSurface):SystemBarsRequest{
       const entry={surface};let released=false;
       requests.push(entry);flush();
