@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {Database} from 'bun:sqlite';
 import sharp from 'sharp';
+import {saveInPlace} from '../server/edit-photo';
 
 // Edit in place on the self-hosted server: the original file never changes, the edit is served by
 // default, the original on request, and reverting removes the edited version.
@@ -109,6 +110,12 @@ test('edits count towards storage, and only the owner can edit',async()=>{
     const saved=await request('/entries/'+id+'/edit',{method:'PUT',body:{requestId:randomUUID(),modified:upload.value.entry.modified,recipe}});
     expect(saved.status).toBe(200);
     const row=db.query('SELECT edit_size FROM entries WHERE id=?').get(id) as {edit_size:number};expect(row.edit_size).toBeGreaterThan(0);
+    const reserve=(size:number)=>request('/uploads',{method:'POST',body:{id:randomUUID(),name:'reserved.bin',size,mime:'application/octet-stream'}});
+    try{
+      expect((await request('/entitlements',{method:'PATCH',body:{...limits,maxStorageBytes:used+row.edit_size+8}})).status).toBe(200);
+      expect((await reserve(9)).status).toBe(413);
+      expect((await reserve(8)).status).toBe(201);
+    }finally{await request('/entitlements',{method:'PATCH',body:limits});}
     // Another account cannot read or change the edit.
     const viewer=randomUUID(),token=randomUUID();
     db.query("INSERT INTO users(id,email,password,role,created) VALUES(?,'edit-viewer@example.test','unused','MEMBER',1)").run(viewer);
@@ -117,5 +124,33 @@ test('edits count towards storage, and only the owner can edit',async()=>{
     expect((await request('/entries/'+id+'/edit',{auth:other})).status).toBe(404);
     expect((await request('/entries/'+id+'/edit',{method:'DELETE',auth:other})).status).toBe(404);
     expect(edits(id)).toHaveLength(1);
+  }finally{db.close();}
+});
+
+test('resetting an edit requires current access and the same stored revision',async()=>{
+  const bytes=await photo(),id=randomUUID(),path='/entries/'+id+'/edit';
+  const upload=await request('/upload?name=Revision.jpg',{method:'PUT',raw:true,body:bytes,headers:{'X-Upload-Id':id,'Content-Type':'image/jpeg'}});
+  expect(upload.status).toBe(201);
+  const modified=upload.value.entry.modified;
+  const original={version:1,turns:0,crop:{x:0,y:0,width:1,height:1}};
+  const update=(recipe:object)=>({method:'PUT',body:{requestId:randomUUID(),modified,recipe}});
+  expect((await request(path,update({...original,turns:1}))).status).toBe(200);
+  const db=new Database(join(data,'openbacky.sqlite'));
+  try{
+    const read=()=>db.query('SELECT * FROM entries WHERE id=?').get(id) as Record<string,any>;
+    const first=read();
+    const reset=(entry:Record<string,any>,check:()=>void)=>saveInPlace({
+      entry,data:update(original).body,db,edits:join(data,'edits'),check,blobs:join(data,'blobs'),storage:null,
+      refresh:()=>{throw Error('Unexpected preview refresh');},quota:()=>{throw Error('Unexpected quota charge');}
+    });
+    await expect(reset(first,()=>{throw Object.assign(Error('Session changed'),{status:401});})).rejects.toMatchObject({status:401});
+    expect(read().edit_key).toBe(first.edit_key);
+    expect((await request(path,update({...original,turns:2}))).status).toBe(200);
+    const second=read();expect(second.edit_key).not.toBe(first.edit_key);
+    await expect(reset(first,()=>{})).rejects.toMatchObject({status:409});
+    expect(read().edit_key).toBe(second.edit_key);
+    expect(existsSync(join(data,'edits',second.edit_key))).toBe(true);
+    expect((await request(path,update(original))).status).toBe(200);
+    expect(read().edit_key).toBeNull();
   }finally{db.close();}
 });

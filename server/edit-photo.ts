@@ -71,21 +71,23 @@ export async function saveInPlace({entry,data,storage,blobs,edits,db,check,quota
   if(entry.kind!=='file'||!supportsPhotoEdit(entry.mime))throw Object.assign(Error('Choose a JPEG or PNG photo.'),{status:415});
   if(entry.modified!==input.modified)throw Object.assign(Error('The original changed. Reopen it to edit the latest version.'),{status:409});
   if(entry.size<=0||entry.size>maxEditorBytes)throw Object.assign(Error('Choose a photo up to 256 MB.'),{status:413});
-  if(isOriginal(input.recipe))return revertInPlace({entry,edits,db,refresh});
+  if(isOriginal(input.recipe))return revertInPlace({entry,edits,db,check,refresh});
   const text=JSON.stringify(input.recipe);
-  if(entry.edit_key&&entry.edit_recipe===text&&editPath(edits,entry.edit_key))return entry;
+  if(entry.edit_key&&entry.edit_recipe===text&&editPath(edits,entry.edit_key)){check();return entry;}
   const result=await renderOriginal(entry,input.recipe,storage,blobs);
   try{
     if(result.status!==200)throw Object.assign(Error('Could not edit this image.'),{status:422});
-    await check();
-    quota(result.size-(Number(entry.edit_size)||0));
     const name=editFileName(result.mime!),key=entry.id+'/'+name,target=join(edits,entry.id,name);
     await mkdir(join(edits,entry.id),{recursive:true,mode:0o700});
     await rename(result.output!,target);
-    const focal=changesGeometry(input.recipe)!==changesGeometry(storedRecipe(entry.edit_recipe))||changesGeometry(input.recipe);
-    const updated=db.prepare(`UPDATE entries SET edit_recipe=?,edit_key=?,edit_size=?,edit_mime=?,edited=?${focal?',focal_manual=0':''} WHERE id=? AND modified=? AND size=? AND edit_key IS ? AND deleted_at IS NULL`)
-      .run(text,key,result.size,result.mime,Date.now(),entry.id,entry.modified,entry.size,entry.edit_key??null);
-    if(!updated.changes){await rm(target,{force:true});throw Object.assign(Error('The photo changed while saving. Reopen it and try again.'),{status:409});}
+    try{
+      check();
+      quota(result.size-(Number(entry.edit_size)||0));
+      const focal=changesGeometry(input.recipe)!==changesGeometry(storedRecipe(entry.edit_recipe))||changesGeometry(input.recipe);
+      const updated=db.prepare(`UPDATE entries SET edit_recipe=?,edit_key=?,edit_size=?,edit_mime=?,edited=?${focal?',focal_manual=0':''} WHERE id=? AND modified=? AND size=? AND edit_key IS ? AND deleted_at IS NULL`)
+        .run(text,key,result.size,result.mime,Date.now(),entry.id,entry.modified,entry.size,entry.edit_key??null);
+      if(!updated.changes)throw Object.assign(Error('The photo changed while saving. Reopen it and try again.'),{status:409});
+    }catch(error){await rm(target,{force:true});throw error;}
     const previous=editPath(edits,entry.edit_key);if(previous)await rm(previous,{force:true});
     refresh(entry.id);
     return db.prepare('SELECT * FROM entries WHERE id=?').get(entry.id);
@@ -107,10 +109,13 @@ export async function rebuildEdit({entry,storage,blobs,edits,db,refresh}){
     return db.prepare('SELECT * FROM entries WHERE id=?').get(entry.id);
   }finally{await rm(result.directory,{recursive:true,force:true});}
 }
-export async function revertInPlace({entry,edits,db,refresh}){
+export async function revertInPlace({entry,edits,db,check,refresh}){
+  check();
   if(!entry.edit_key&&!entry.edit_recipe)return entry;
   const focal=changesGeometry(storedRecipe(entry.edit_recipe));
-  db.prepare(`UPDATE entries SET edit_recipe=NULL,edit_key=NULL,edit_size=NULL,edit_mime=NULL,edited=NULL${focal?',focal_manual=0':''} WHERE id=?`).run(entry.id);
+  const updated=db.prepare(`UPDATE entries SET edit_recipe=NULL,edit_key=NULL,edit_size=NULL,edit_mime=NULL,edited=NULL${focal?',focal_manual=0':''} WHERE id=? AND owner=? AND modified=? AND size=? AND connector_id IS ? AND object_key IS ? AND version_id IS ? AND edit_key IS ? AND deleted_at IS NULL`)
+    .run(entry.id,entry.owner,entry.modified,entry.size,entry.connector_id,entry.object_key,entry.version_id,entry.edit_key);
+  if(!updated.changes)throw Object.assign(Error('The photo changed. Reopen it and try again.'),{status:409});
   const previous=editPath(edits,entry.edit_key);if(previous)await rm(previous,{force:true});
   refresh(entry.id);
   return db.prepare('SELECT * FROM entries WHERE id=?').get(entry.id);
