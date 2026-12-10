@@ -22,7 +22,8 @@ export async function notifications(db:OrganizationDB,url:URL,method:string,acto
   if(!Number.isInteger(limit)||limit<1||limit>100||parts&&(!/^\d+(?::\d+)?$/.test(cursor!)||parts.some(value=>!Number.isSafeInteger(value)||value<1)))throw fail(400,'This notification page is invalid. Refresh the inbox.');
   const legacy=parts?.length===1,where=parts?(legacy?' AND id<?':' AND (COALESCE(updated,created)<? OR (COALESCE(updated,created)=? AND id<?))'):'';
   const args=parts?(legacy?[parts[0]]:[parts[0],parts[0],parts[1]]):[];
-  const rows=await db.all('SELECT id,actor,kind,target_kind,target_id,created,updated,read_at,item_count,photo_count,video_count,revision,access_permission FROM notifications WHERE recipient=? AND created>=?'+where+' ORDER BY '+(legacy?'id DESC':'COALESCE(updated,created) DESC,id DESC')+' LIMIT ?',[actor.id,cutoff,...args,limit+1]),items=[];
+  const rows=await db.all('SELECT id,actor,CASE WHEN kind=\'private-share\' AND target_kind=\'recipient-share\' AND EXISTS(SELECT 1 FROM recipient_shares r WHERE r.id=notifications.target_id AND r.album_id IS NOT NULL) THEN \'album-shared\' ELSE kind END kind,target_kind,target_id,created,updated,read_at,item_count,photo_count,video_count,revision,access_permission FROM notifications WHERE recipient=? AND created>=?'+where+' ORDER BY '+(legacy?'id DESC':'COALESCE(updated,created) DESC,id DESC')+' LIMIT ?',[actor.id,cutoff,...args,limit+1]),items=[];
+  // An album shared with an outside account is stored as a private share; it reads as an album share.
   for(const row of rows.slice(0,limit)){
     const target=row.target_id?await resolve(row.target_kind,row.target_id):null;
     const person=target&&row.actor?await db.get('SELECT display_name FROM users WHERE id=? AND disabled=0',[row.actor]):null;

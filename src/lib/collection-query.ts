@@ -1,6 +1,7 @@
+import {imageNameSQL} from '../../media-container/media-types';
 import {readFileType,type FileTypeFilter} from './file-type-filter';
 
-export function collectionFilters(url:URL){
+export function collectionFilters(url:URL,media=url.searchParams.get('view')==='media'){
   const name=(url.searchParams.get('filterName')||'').trim(),tag=url.searchParams.get('tag')||'',favourite=url.searchParams.get('favourite')==='1';
   const fail=()=>Object.assign(Error('Choose valid collection filters.'),{status:400});
   if(name.length>200||tag&&!/^[0-9a-f-]{36}$/.test(tag)||url.searchParams.has('favourite')&&!['0','1'].includes(url.searchParams.get('favourite')||''))throw fail();
@@ -8,7 +9,41 @@ export function collectionFilters(url:URL){
   const from=day('from'),to=day('to');if(from!==null&&to!==null&&from>to)throw fail();
   const requestedType=url.searchParams.get('fileType'),fileType=readFileType(requestedType);
   if(requestedType&&!fileType)throw fail();
-  return{name,tag,favourite,from,to,...(fileType?{fileType}:{})};
+  const offset=(key:string)=>{const minutes=Number(url.searchParams.get(key)||0);if(!Number.isInteger(minutes)||Math.abs(minutes)>840)throw fail();return minutes*60000;};
+  const takenFrom=media?day('takenFrom'):null,takenTo=media?day('takenTo'):null;
+  if(takenFrom!==null&&takenTo!==null&&takenFrom>takenTo)throw fail();
+  const taken=takenFrom!==null||takenTo!==null?{from:takenFrom,to:takenTo,fromOffset:offset('takenFromOffset'),untilOffset:offset('takenUntilOffset')}:null;
+  return{name,tag,favourite,from:from!==null&&media?from+offset('fromOffset'):from,to:to!==null&&media?to+offset('untilOffset'):to,...(taken?{taken}:{}),...(fileType?{fileType}:{})};
+}
+
+// Hosted Photos recognizes MIME types; the self-hosted previewer also recognizes image filenames.
+export function cameraClockSQL(hosted:boolean){
+  const image="mime LIKE 'image/%'";
+  return "capture_time IS NOT NULL AND "+(hosted?image:"("+image+" OR ("+imageNameSQL+"))");
+}
+
+export const contentDateSQL='COALESCE(capture_time,created)';
+
+/** EXIF image dates hold wall-clock fields. Other times are instants, bounded by the viewer's local midnight. */
+export function libraryDateConditions(filters:ReturnType<typeof collectionFilters>,where:string[],params:unknown[],hosted=false){
+  if(filters.from!==null){where.push('created>=?');params.push(filters.from);}
+  if(filters.to!==null){where.push('created<?');params.push(filters.to+86400000);}
+  if(!filters.taken)return;
+  function captureBound(op:string,day:number,offset:number){
+    if(offset){
+      where.push(`${contentDateSQL}${op}(CASE WHEN ${cameraClockSQL(hosted)} THEN ? ELSE ? END)`);
+      params.push(day,day+offset);
+    }else{where.push(contentDateSQL+op+'?');params.push(day);}
+  }
+  const {from,to,fromOffset,untilOffset}=filters.taken;
+  if(from!==null)captureBound('>=',from,fromOffset);
+  if(to!==null)captureBound('<',to+86400000,untilOffset);
+}
+
+export function localDateBounds(from:string,to:string){
+  const start=from?new Date(from+'T00:00:00'):undefined,end=to?new Date(to+'T00:00:00'):undefined;
+  if(end)end.setDate(end.getDate()+1);
+  return{from:start?.getTime(),until:end?.getTime()};
 }
 
 /** Album candidates opt in to members with `include=in-album`; other include values fail. */
@@ -35,14 +70,24 @@ export function albumCandidateFilterSQL(actorId:string,favourite:boolean,connect
   return{where,params};
 }
 
-export function hasCollectionFilters(url:URL){return['filterName','tag','favourite','from','to','fileType'].some(key=>url.searchParams.has(key));}
+export function hasCollectionFilters(url:URL){return['filterName','tag','favourite','from','to','takenFrom','takenTo','fileType'].some(key=>url.searchParams.has(key));}
 
-export function addCollectionFilters(params:URLSearchParams,{name,tag,favourite,from,to,uploaders,fileType}:{name:string;tag:string;favourite:boolean;from:string;to:string;uploaders?:string[];fileType?:FileTypeFilter}){
+export function addCollectionFilters(params:URLSearchParams,{name,tag,favourite,from,to,takenFrom='',takenTo='',uploaders,fileType}:{name:string;tag:string;favourite:boolean;from:string;to:string;takenFrom?:string;takenTo?:string;uploaders?:string[];fileType?:FileTypeFilter}){
   if(name.trim())params.set('filterName',name.trim());
   if(tag)params.set('tag',tag);
   if(favourite)params.set('favourite','1');
   if(from)params.set('from',from);
   if(to)params.set('to',to);
+  if(takenFrom)params.set('takenFrom',takenFrom);
+  if(takenTo)params.set('takenTo',takenTo);
+  if(params.get('view')==='media'){
+    if(params.get('sort')==='created')params.set('timeZone',Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC');
+    for(const [start,end,startKey,endKey] of [[from,to,'fromOffset','untilOffset'],[takenFrom,takenTo,'takenFromOffset','takenUntilOffset']]){
+      const bounds=localDateBounds(start,end);
+      if(bounds.from!==undefined)params.set(startKey,String((bounds.from-Date.parse(start))/60000));
+      if(bounds.until!==undefined)params.set(endKey,String((bounds.until-Date.parse(end)-86400000)/60000));
+    }
+  }
   if(fileType)params.set('fileType',fileType);
   if(uploaders){params.delete('uploader');for(const key of [...new Set(uploaders)].sort())params.append('uploader',key);}
   return params;

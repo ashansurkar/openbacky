@@ -1,9 +1,10 @@
 <script lang="ts">
   import {onDestroy,onMount,tick,type Snippet} from 'svelte';
-  import {SlidersHorizontal,X,Star,Archive,Tag,CalendarDays,Search,RotateCcw,Check,Users,FileType,Smartphone} from '@lucide/svelte';
+  import {SlidersHorizontal,X,Star,Archive,Tag,CalendarDays,Search,RotateCcw,Check,Users,FileType,Smartphone,ChevronDown} from '@lucide/svelte';
   import {api} from './api';
   import {uploaderColour,type AlbumUploader} from './album-uploaders';
   import Sheet from './shell/Sheet.svelte';
+  import SegmentedControl from './SegmentedControl.svelte';
   import {isDateSort,type DateGrouping,type MediaSort,type SortDirection} from './media-presentation';
   import {fileTypeGroups,fileTypeLabel,readFileType,type FileTypeFilter,type FileTypeScope} from './file-type-filter';
   import {phoneShows,type PhoneShow} from './phone-timeline';
@@ -16,6 +17,7 @@
   export let tag='';
   export let from='';
   export let to='';
+  export let captureDates=false,takenFrom='',takenTo='';
   export let name='';
   export let fileType:FileTypeFilter='';
   export let fileTypeScope:FileTypeScope|''='';
@@ -59,7 +61,7 @@
   export let onJumpToDate:((origin:HTMLElement|null)=>void)|null=null;
 
   let tags:{id:string;name:string}[]=[],tagError='',nameTimer:ReturnType<typeof setTimeout>|undefined,focusUploaders=false,uploaderHeading:HTMLHeadingElement|undefined,tagRequest=0,trigger:HTMLButtonElement|null=null;
-  $: filterCount=Number(favourite)+Number(context==='albums'&&archived)+Number(tagsEnabled&&!!tag)+Number(!!from||!!to)+Number(!!name.trim())+Number(!!fileTypeScope&&!!fileType)+Number(context==='album'&&selectedUploaders.length>0)+Number(showPhone&&phoneShow!=='all');
+  $: filterCount=Number(favourite)+Number(context==='albums'&&archived)+Number(tagsEnabled&&!!tag)+Number(!!from||!!to)+Number(captureDates&&!!(takenFrom||takenTo))+Number(!!name.trim())+Number(!!fileTypeScope&&!!fileType)+Number(context==='album'&&selectedUploaders.length>0)+Number(showPhone&&phoneShow!=='all');
   $: pillCount=filterCount-Number(favourite&&!favouritePill);
   $: uploaderLabel=selectedUploaders.length===1?(uploaders.find(item=>item.key===selectedUploaders[0])?.name||'1 uploader'):selectedUploaders.length+' uploaders';
   $: mixedUploaders=!uploadersError&&uploaders.length>1;
@@ -68,10 +70,18 @@
   $: showChoice=context==='album'&&fileTypeScope==='media';
   $: shown=fileTypeGroups.find(group=>group.options.some(([value])=>value===fileType))?.id;
   $: typeGroups=fileTypeGroups.filter(group=>fileTypeScope==='all'||group.scope===fileTypeScope||group.options.some(([value])=>value===fileType));
-  $: sortOptions=context==='shares'?[['uploaded:desc','Newest links'],['uploaded:asc','Oldest links'],['name:asc','Name: A–Z'],['name:desc','Name: Z–A']]:context==='albums'?[['uploaded:desc','Newest albums'],['uploaded:asc','Oldest albums'],['name:asc','Name: A–Z'],['name:desc','Name: Z–A']]:[['uploaded:desc','Newest added'],['uploaded:asc','Oldest added'],['created:desc','Newest content'],['created:asc','Oldest content'],['name:asc','Name: A–Z'],['name:desc','Name: Z–A'],['type:asc','Type: A–Z'],['type:desc','Type: Z–A'],['size:desc','Largest first'],['size:asc','Smallest first']];
-  $: sortLabel=sortOptions.find(([value])=>value===sort+':'+direction)?.[1]||'Newest added';
-  $: groupLabel=grouping==='none'?'No grouping':grouping[0].toUpperCase()+grouping.slice(1)+' grouping';
-  const groupOptions:[DateGrouping,string][]=[['none','No grouping'],['day','Day'],['week','Week'],['month','Month'],['year','Year']];
+  // Sorting is two small choices: what to sort by, then which way. Only date sorts can be grouped.
+  $: sortFields=(context==='shares'||context==='albums'?[['uploaded','Date created'],['name','Name']]:[['created',context==='files'||fileTypeScope==='documents'?'File date':'Date taken'],['uploaded','Date added'],['name','Name'],['type','Type'],['size','Size']]) as [MediaSort,string][];
+  // Albums and links store one creation time, so their content-date sort is the same field as Date created.
+  $: shownField=(context==='albums'||context==='shares')&&sort==='created'?'uploaded':sort;
+  $: fieldLabel=sortFields.find(([value])=>value===shownField)?.[1]||sortFields[0][1];
+  $: orderOptions=(sort==='name'||sort==='type'?[['asc','A–Z'],['desc','Z–A']]:sort==='size'?[['desc','Largest first'],['asc','Smallest first']]:[['desc','Newest first'],['asc','Oldest first']]).map(([value,label])=>({value:value as SortDirection,label}));
+  $: orderLabel=orderOptions.find(option=>option.value===direction)?.label||orderOptions[0].label;
+  $: sortSummary=fieldLabel+', '+(/^[A-Z][a-z]/.test(orderLabel)?orderLabel.toLowerCase():orderLabel);
+  $: groupSummary=dateSort&&grouping!=='none'?'By '+grouping:'';
+  const groupOptions:[DateGrouping,string][]=[['none','None'],['day','Day'],['week','Week'],['month','Month'],['year','Year']];
+  $: addedLabel=context==='shares'||context==='albums'?'Date created':'Date added';
+  $: tagValue=tag?tags.find(item=>item.id===tag)?.name||'Tagged':tagError?'Unavailable':'All';
   async function loadTags(){const request=++tagRequest,id=albumId;try{const result=await api(tagsPath||'/organization/tags'+(id?'?album='+encodeURIComponent(id):''));if(request!==tagRequest||id!==albumId)return;tags=result.tags;tagError='';}catch{if(request===tagRequest&&id===albumId){tags=[];tagError='Tags could not be loaded.';}}}
   function show(uploader=false){focusUploaders=uploader;open=true;if(tagsEnabled)void loadTags();if(uploader)setTimeout(focusUploaderSection,80);}
   function focusUploaderSection(){if(!open||!focusUploaders)return;uploaderHeading?.focus({preventScroll:true});uploaderHeading?.scrollIntoView({block:'start'});}
@@ -80,9 +90,15 @@
   function close(){flushName();open=false;}
   async function jumpToDate(){close();await tick();onJumpToDate?.(trigger);}
   function changeSort(value:string){const [field,order]=value.split(':');sort=field as MediaSort;direction=order as SortDirection;if(!isDateSort(sort))grouping='none';onChange('sort');}
+  /** A new field starts in its natural order (newest, A–Z, largest); moving between the two dates keeps the order. */
+  function chooseField(field:MediaSort){if(field===shownField)return;changeSort(field+':'+(isDateSort(field)&&dateSort?direction:field==='name'||field==='type'?'asc':'desc'));}
+  /** Choosing the order already in place changes nothing, so it neither refetches nor clears a selection. */
+  function chooseOrder(value:SortDirection){if(value!==direction)changeSort(sort+':'+value);}
+  function rangeText(start:string,end:string){return start&&end?start+' – '+end:start?'from '+start:'until '+end;}
+  function rangeValue(start:string,end:string){if(!start&&!end)return'Any time';const text=rangeText(start,end);return text[0].toUpperCase()+text.slice(1);}
   function changeName(value:string){name=value;clearTimeout(nameTimer);nameTimer=setTimeout(()=>{nameTimer=undefined;onChange('filter');},250);}
-  function reset(event:MouseEvent){clearTimeout(nameTimer);nameTimer=undefined;favourite=false;archived=false;tag='';from='';to='';name='';fileType='';selectedUploaders=[];phoneShow='all';onChange('filter');(event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>('.done-button')?.focus({preventScroll:true});}
-  function clearFilter(field:'name'|'favourite'|'archived'|'tag'|'date'|'uploader'|'fileType'|'phone'){if(field==='phone'){phoneShow='all';onPhoneShow();return;}else if(field==='name'){clearTimeout(nameTimer);nameTimer=undefined;name='';}else if(field==='favourite')favourite=false;else if(field==='archived')archived=false;else if(field==='tag')tag='';else if(field==='uploader')selectedUploaders=[];else if(field==='fileType')fileType='';else{from='';to='';}onChange('filter');}
+  function reset(event:MouseEvent){clearTimeout(nameTimer);nameTimer=undefined;favourite=false;archived=false;tag='';from='';to='';takenFrom='';takenTo='';name='';fileType='';selectedUploaders=[];phoneShow='all';onChange('filter');(event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>('.done-button')?.focus({preventScroll:true});}
+  function clearFilter(field:'name'|'favourite'|'archived'|'tag'|'date'|'taken'|'uploader'|'fileType'|'phone'){if(field==='phone'){phoneShow='all';onPhoneShow();return;}else if(field==='name'){clearTimeout(nameTimer);nameTimer=undefined;name='';}else if(field==='favourite')favourite=false;else if(field==='archived')archived=false;else if(field==='tag')tag='';else if(field==='uploader')selectedUploaders=[];else if(field==='fileType')fileType='';else if(field==='taken'){takenFrom='';takenTo='';}else{from='';to='';}onChange('filter');}
   function toggleUploader(key:string){selectedUploaders=selectedUploaders.includes(key)?selectedUploaders.filter(value=>value!==key):[...selectedUploaders,key].sort();onChange('filter');}
   function pickerName(item:AlbumUploader){return item.kind==='guest'?'Guests':item.name;}
   function duplicateName(item:AlbumUploader){return item.kind==='account'&&!!item.username&&uploaders.some(other=>other.key!==item.key&&other.name===item.name);}
@@ -105,15 +121,16 @@
     {#if favourite&&favouritePill}<button class="active-filter" aria-label="Remove favourites filter" onclick={()=>clearFilter('favourite')}><Star size={14}/><span>Favourites</span><X size={14}/></button>{/if}
     {#if context==='albums'&&archived}<button class="active-filter" aria-label="Remove archived filter" onclick={()=>clearFilter('archived')}><Archive size={14}/><span>Archived</span><X size={14}/></button>{/if}
     {#if tagsEnabled&&tag}<button class="active-filter" aria-label="Remove tag filter" onclick={()=>clearFilter('tag')}><Tag size={14}/><span>{tags.find(item=>item.id===tag)?.name||'Tagged'}</span><X size={14}/></button>{/if}
-    {#if from||to}<button class="active-filter" aria-label="Remove date filter" onclick={()=>clearFilter('date')}><CalendarDays size={14}/><span>{from&&to?from+' – '+to:from?'From '+from:'Until '+to}</span><X size={14}/></button>{/if}
+    {#if captureDates&&(takenFrom||takenTo)}<button class="active-filter" aria-label="Remove date taken filter" onclick={()=>clearFilter('taken')}><CalendarDays size={14}/><span>Taken {rangeText(takenFrom,takenTo)}</span><X size={14}/></button>{/if}
+    {#if from||to}<button class="active-filter" aria-label={captureDates?'Remove date added filter':'Remove date filter'} onclick={()=>clearFilter('date')}><CalendarDays size={14}/><span>{captureDates?'Added ':''}{rangeText(from,to)}</span><X size={14}/></button>{/if}
     {#if fileTypeScope&&fileType&&!(compact&&showChoice)}<button class="active-filter" aria-label="Remove file type filter" onclick={()=>clearFilter('fileType')}><FileType size={14} aria-hidden="true"/><span>{fileTypeLabel(fileType)}</span><X size={14} aria-hidden="true"/></button>{/if}
     {#if context==='album'&&selectedUploaders.length}<button class="active-filter" aria-label="Remove uploader filter" onclick={()=>clearFilter('uploader')}><Users size={14}/><span>Uploaded by: {uploaderLabel}</span><X size={14}/></button>{/if}
 {/snippet}
 
-<Sheet bind:open title="View options" description={[countLabel,sortLabel,groupLabel].filter(Boolean).join(' · ')} origin={trigger} className="view-options-sheet" closeLabel="Close view options" onClose={flushName}>
+<Sheet bind:open title="View options" description={[countLabel,sortSummary,groupSummary].filter(Boolean).join(' · ')} origin={trigger} className="view-options-sheet" closeLabel="Close view options" onClose={flushName}>
   <div class="controls-body">
         {#if showChoice}<section class="control-section"><h3 id="show-choice-title">Show</h3><div class="group-choices show-choices" role="group" aria-labelledby="show-choice-title">{#each [['','All'],['photos','Photos'],['videos','Videos']] as [value,label] (value)}{@const chosen=(shown||'')===value}<button type="button" class:chosen aria-pressed={chosen} onclick={()=>{fileType=value==='photos'?'image':value==='videos'?'video':'';onChange('filter');}}>{label}</button>{/each}</div></section>{/if}
-        {#if showPhone}<section class="control-section"><h3 id="phone-show-title">Show</h3><div class="group-choices" role="group" aria-labelledby="phone-show-title">{#each phoneShows as [value,label] (value)}<button type="button" class:chosen={phoneShow===value} aria-pressed={phoneShow===value} onclick={()=>{phoneShow=value;onPhoneShow();}}>{label}</button>{/each}</div><p class="section-hint">Photos on this phone appear with your openBacky photos when sorted by newest content.</p></section>{/if}
+        {#if showPhone}<section class="control-section"><h3 id="phone-show-title">Show</h3><div class="group-choices" role="group" aria-labelledby="phone-show-title">{#each phoneShows as [value,label] (value)}<button type="button" class:chosen={phoneShow===value} aria-pressed={phoneShow===value} onclick={()=>{phoneShow=value;onPhoneShow();}}>{label}</button>{/each}</div><p class="section-hint">Photos on this phone appear with your openBacky photos when sorted by date taken, newest first.</p></section>{/if}
         {#if showLayout}<section class="control-section"><h3>Layout</h3>{@render layoutControl?.()}</section>{/if}
         {#if context==='album'&&uploadersEnabled}<section class="control-section uploader-section" aria-labelledby="uploader-section-title">
           <h3 id="uploader-section-title" tabindex="-1" bind:this={uploaderHeading}>Uploaded by</h3>
@@ -131,19 +148,32 @@
           <label class="uploader-colours"><input type="checkbox" checked={showUploaderColours} onchange={event=>{showUploaderColours=event.currentTarget.checked;onUploaderColours(showUploaderColours);}}/>Show uploader colours</label>
           <p class="section-hint">Names identify uploaders. Optional colour cues appear only in albums with multiple uploaders.</p>
         </section>{/if}
-        <section class="control-section"><h3>Sort by</h3><div class="choice-list">{#each sortOptions as [value,label]}<button type="button" class:chosen={sort+':'+direction===value} aria-pressed={sort+':'+direction===value} onclick={()=>changeSort(value)}><span>{label}</span>{#if sort+':'+direction===value}<Check size={17}/>{/if}</button>{/each}</div>{#if onJumpToDate&&dateSort}<button type="button" class="jump-to-date" aria-haspopup="dialog" onclick={jumpToDate}><CalendarDays size={16} aria-hidden="true"/>Jump to a date</button>{/if}</section>
-        <section class="control-section"><h3>Group by</h3>{#if !dateSort}<p class="section-hint">Choose a date sort to group items.</p>{/if}<div class="group-choices">{#each groupOptions as [value,label]}<button type="button" class:chosen={grouping===value} aria-pressed={grouping===value} disabled={!dateSort&&value!=='none'} onclick={()=>{grouping=value;onChange('group');}}>{label}</button>{/each}</div></section>
-        {#if filters}<section class="control-section"><h3>Filter</h3><label class="name-field"><Search size={16}/><input type="search" aria-label="Filter by name" placeholder="Name contains…" maxlength="200" value={name} oninput={event=>changeName(event.currentTarget.value)}/></label>
-          {#if fileTypeScope&&!showChoice}<label class="file-type-field">
-            <span class="filter-label"><FileType size={16} aria-hidden="true"/>File types</span>
-            <select name="fileType" value={fileType} onchange={event=>{fileType=readFileType(event.currentTarget.value);onChange('filter');}}>
-              <option value="">All file types</option>
-              {#each typeGroups as group (group.id)}<optgroup label={group.label}>{#each group.options as [value,label] (value)}<option {value}>{label}</option>{/each}</optgroup>{/each}
-            </select>
-          </label>{/if}
-          <div class="filter-label"><Star size={16}/>Status</div><div class="tag-choices"><button type="button" class="filter-chip" class:chosen={favourite} aria-pressed={favourite} onclick={()=>{favourite=!favourite;onChange('filter');}}><Star size={15} fill={favourite?'currentColor':'none'}/>Favourites</button>{#if context==='albums'}<button type="button" class="filter-chip" class:chosen={archived} aria-pressed={archived} onclick={()=>{archived=!archived;onChange('filter');}}><Archive size={15}/>Archived</button>{/if}</div>
-          {#if tagsEnabled}<div class="filter-label"><Tag size={16}/>Tags</div><div class="tag-choices"><button type="button" class="filter-chip" class:chosen={!tag} aria-pressed={!tag} onclick={()=>{tag='';onChange('filter');}}>All tags</button>{#each tags as item (item.id)}<button type="button" class="filter-chip" class:chosen={tag===item.id} aria-pressed={tag===item.id} onclick={()=>{tag=tag===item.id?'':item.id;onChange('filter');}}>{item.name}</button>{/each}</div>{#if tagError}<p class="section-hint" role="status">{tagError}</p>{/if}{/if}
-          <div class="filter-label"><CalendarDays size={16}/>Date {context==='shares'?'created':context==='albums'?'created':'added'}</div><div class="date-fields"><label>From<input type="date" value={from} max={to||undefined} onchange={event=>{from=event.currentTarget.value;onChange('filter');}}/></label><label>To<input type="date" value={to} min={from||undefined} onchange={event=>{to=event.currentTarget.value;onChange('filter');}}/></label></div>
+        <section class="control-section sort-section">
+          <div class="section-head"><h3 id="sort-field-title">Sort by</h3>{#if onJumpToDate&&dateSort}<button type="button" class="jump-to-date" aria-haspopup="dialog" onclick={jumpToDate}><CalendarDays size={16} aria-hidden="true"/>Jump to a date</button>{/if}</div>
+          <div class="group-choices sort-fields" role="group" aria-labelledby="sort-field-title">{#each sortFields as [value,label] (value)}<button type="button" class:chosen={shownField===value} aria-pressed={shownField===value} onclick={()=>chooseField(value)}>{label}</button>{/each}</div>
+          <SegmentedControl label="Sort order" options={orderOptions} value={direction} onChange={chooseOrder}/>
+          {#if dateSort}<div class="group-row"><h4 id="group-by-title">Group by</h4><div class="group-choices" role="group" aria-labelledby="group-by-title">{#each groupOptions as [value,label] (value)}<button type="button" class:chosen={grouping===value} aria-pressed={grouping===value} onclick={()=>{grouping=value;onChange('group');}}>{label}</button>{/each}</div></div>{/if}
+        </section>
+        {#if filters}<section class="control-section"><h3>Filter</h3><label class="name-field"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Filter by name" placeholder="Name contains…" maxlength="200" value={name} oninput={event=>changeName(event.currentTarget.value)}/></label>
+          <div class="filter-rows">
+            <div class="filter-row quick-filters"><button type="button" class="filter-chip" class:chosen={favourite} aria-pressed={favourite} onclick={()=>{favourite=!favourite;onChange('filter');}}><Star size={15} fill={favourite?'currentColor':'none'} aria-hidden="true"/>Favourites</button>{#if context==='albums'}<button type="button" class="filter-chip" class:chosen={archived} aria-pressed={archived} onclick={()=>{archived=!archived;onChange('filter');}}><Archive size={15} aria-hidden="true"/>Archived</button>{/if}</div>
+            {#if fileTypeScope&&!showChoice}<label class="filter-row">
+              <span class="row-label"><FileType size={18} aria-hidden="true"/>File types</span>
+              <select name="fileType" class:set={!!fileType} value={fileType} onchange={event=>{fileType=readFileType(event.currentTarget.value);onChange('filter');}}>
+                <option value="">All</option>
+                {#each typeGroups as group (group.id)}<optgroup label={group.label}>{#each group.options as [value,label] (value)}<option {value}>{label}</option>{/each}</optgroup>{/each}
+              </select>
+            </label>{/if}
+            {#if tagsEnabled}<details class="filter-row"><summary><span class="row-label"><Tag size={18} aria-hidden="true"/>Tags</span><span class="row-value" class:set={!!tag}>{tagValue}</span><ChevronDown class="row-chevron" size={18} aria-hidden="true"/></summary>
+              <div class="row-body tag-choices" role="group" aria-label="Tags"><button type="button" class="filter-chip" class:chosen={!tag} aria-pressed={!tag} onclick={()=>{tag='';onChange('filter');}}>All tags</button>{#each tags as item (item.id)}<button type="button" class="filter-chip" class:chosen={tag===item.id} aria-pressed={tag===item.id} onclick={()=>{tag=tag===item.id?'':item.id;onChange('filter');}}>{item.name}</button>{/each}</div>
+            </details>{#if tagError}<p class="section-hint row-error" role="status">{tagError}</p>{/if}{/if}
+            {#if captureDates}<details class="filter-row"><summary><span class="row-label"><CalendarDays size={18} aria-hidden="true"/>Date taken</span><span class="row-value" class:set={!!(takenFrom||takenTo)}>{rangeValue(takenFrom,takenTo)}</span><ChevronDown class="row-chevron" size={18} aria-hidden="true"/></summary>
+              <fieldset class="row-body date-fields" aria-label="Date taken"><label>From<input name="takenFrom" type="date" value={takenFrom} max={takenTo||undefined} onchange={event=>{takenFrom=event.currentTarget.value;onChange('filter');}}/></label><label>To<input name="takenTo" type="date" value={takenTo} min={takenFrom||undefined} onchange={event=>{takenTo=event.currentTarget.value;onChange('filter');}}/></label></fieldset>
+            </details>{/if}
+            <details class="filter-row"><summary><span class="row-label"><CalendarDays size={18} aria-hidden="true"/>{addedLabel}</span><span class="row-value" class:set={!!(from||to)}>{rangeValue(from,to)}</span><ChevronDown class="row-chevron" size={18} aria-hidden="true"/></summary>
+              <fieldset class="row-body date-fields" aria-label={addedLabel}><label>From<input name="from" type="date" value={from} max={to||undefined} onchange={event=>{from=event.currentTarget.value;onChange('filter');}}/></label><label>To<input name="to" type="date" value={to} min={from||undefined} onchange={event=>{to=event.currentTarget.value;onChange('filter');}}/></label></fieldset>
+            </details>
+          </div>
         </section>{/if}
       </div>
   <footer class="controls-footer"><button type="button" class="clear-button" disabled={!filterCount} onclick={reset}><RotateCcw size={15}/>Clear filters</button><button type="button" class="primary done-button" onclick={close}>{doneLabel}</button></footer>
@@ -171,20 +201,33 @@
   @media(width > 720px){.controls-trigger.compact{display:inline-flex;gap:8px;width:auto;padding:0 16px 0 14px;border-radius:var(--radius-pill);font-size:.875rem;font-weight:650}.controls-trigger.compact::before{border-radius:var(--radius-pill)}.controls-trigger.compact .controls-label{position:static;width:auto;height:auto;clip-path:none}.view-dot{top:6px;right:auto;left:28px}}
   @media(forced-colors:active){.controls-trigger.compact::before{border:1px solid ButtonText}.view-dot{background:Highlight;box-shadow:none}}
   .control-section{padding:20px 0;border-bottom:1px solid var(--line)}.control-section:last-child{border:0}.control-section h3{margin:0 0 14px;font-size:16px;font-weight:600}
-  .choice-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .jump-to-date{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:12px;padding:8px 12px;border:1px solid var(--line);border-radius:24px;background:var(--surface);color:var(--accent);font-size:var(--type-small);font-weight:600}
-  .choice-list button{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:24px;background:transparent;color:var(--muted);text-align:left;font-size:var(--type-small);font-weight:500}
-  .choice-list button :global(svg){flex:none}
+  .section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.section-head h3{margin:0}
+  .jump-to-date{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-right:-8px;padding:0 8px;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--accent);font-size:var(--type-small);font-weight:600;white-space:nowrap}
+  .jump-to-date:hover{background:var(--surface-raised)}
+  .sort-fields{margin-bottom:12px}
+  .group-row{margin-top:18px}.group-row h4{margin:0 0 10px;color:var(--muted);font-size:var(--type-small);font-weight:600}
   .group-choices,.tag-choices{display:flex;flex-wrap:wrap;gap:8px}
   .group-choices button,.filter-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:24px;background:transparent;color:var(--muted);font-size:var(--type-small);font-weight:500}
-  .choice-list button:hover,.group-choices button:hover,.filter-chip:hover,.uploader-choices button:hover{background:var(--surface-raised)}
-  .choice-list button.chosen,.group-choices button.chosen,.filter-chip.chosen,.uploader-choices button.chosen{border-color:var(--accent);background:var(--selection);color:var(--accent)}
-  .group-choices button:disabled{opacity:.45;cursor:not-allowed}
+  .group-choices button:hover,.filter-chip:hover,.uploader-choices button:hover{background:var(--surface-raised)}
+  .group-choices button.chosen,.filter-chip.chosen,.uploader-choices button.chosen{border-color:var(--accent);background:var(--selection);color:var(--accent)}
   .section-hint{margin:0 0 12px;color:var(--muted);font-size:13px;line-height:1.5}
-  .name-field{display:flex;align-items:center;gap:8px;min-height:46px;margin-bottom:20px;padding:0 12px;border:1px solid var(--control);border-radius:8px;color:var(--muted)}
+  .name-field{display:flex;align-items:center;gap:8px;min-height:46px;margin-bottom:4px;padding:0 12px;border:1px solid var(--control);border-radius:8px;color:var(--muted)}
   .name-field input{flex:1;min-width:0;min-height:44px;padding:0;border:0!important;background:transparent!important;box-shadow:none!important;font-size:14px}
-  .filter-label{display:flex;align-items:center;gap:8px;margin:20px 0 10px;color:var(--muted);font-size:var(--type-small);font-weight:600}
-  .file-type-field{display:block}.file-type-field select{min-height:48px;height:48px;font-size:14px}
+  /* Less-used filters are one line each: a name, the current value, and the control behind it. */
+  .filter-row{display:block;min-width:0}.filter-row~.filter-row{border-top:1px solid var(--line)}.row-error{margin:-6px 0 10px}
+  div.filter-row,label.filter-row,.filter-row>summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:52px;padding:4px 0}
+  .filter-row>summary{flex-wrap:nowrap;cursor:pointer;list-style:none;border-radius:8px}.filter-row>summary::-webkit-details-marker{display:none}
+  .row-label{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font-size:.9375rem;font-weight:550;white-space:nowrap}.row-label :global(svg){flex:none;color:var(--muted)}
+  .row-value{flex:1;min-width:0;overflow:hidden;color:var(--muted);text-align:right;text-overflow:ellipsis;white-space:nowrap;font-size:var(--type-small)}
+  .row-value.set,.filter-row select.set{color:var(--accent);font-weight:600}
+  .filter-row :global(.row-chevron){flex:none;color:var(--muted)}.filter-row[open] :global(.row-chevron){transform:rotate(180deg)}
+  /* Favourites and Archived are self-describing toggles, so they lead the rows without a label. */
+  div.quick-filters{gap:8px;padding:6px 0 10px}
+  /* The type menu reads like the other rows' values: quiet until hovered, accent once a type is chosen. */
+  .filter-row select{flex:0 1 auto;width:auto;min-width:0;max-width:62%;min-height:48px;height:48px;margin:0 -4px 0 auto;padding:0 4px 0 10px;border-color:transparent!important;background-color:transparent!important;color:var(--muted)!important;text-align:right;text-align-last:right;font-size:var(--type-small)}
+  .filter-row select:hover{background-color:var(--surface-raised)!important}.filter-row select.set{color:var(--accent)!important}
+  .row-body{padding:2px 0 16px}
+  fieldset{border:0;padding:0;margin:0;min-width:0}
   .date-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.date-fields label{display:grid;gap:6px;color:var(--muted);font-size:13px}.date-fields input{width:100%;min-width:0;min-height:44px;padding:8px;font-size:14px}
   .uploader-choices{display:grid;gap:8px}.uploader-choices button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);text-align:left;font-size:var(--type-small)}
   .uploader-choices button :global(svg){flex:none}.uploader-avatar{position:relative;display:grid;place-items:center;flex:0 0 30px;height:30px;overflow:hidden;border-radius:50%;background:var(--surface-raised);color:var(--muted);font-size:12px;font-weight:600}.uploader-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -193,6 +236,7 @@
   .uploader-colours{display:flex;align-items:center;gap:10px;min-height:44px;margin:12px 0;color:var(--ink);font-size:var(--type-small)}.uploader-colours input{margin:0}.uploader-section h3:focus{outline:0}
   .controls-footer{position:sticky;bottom:calc(-20px - var(--safe-bottom));z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -20px calc(-20px - var(--safe-bottom));padding:14px 20px calc(14px + var(--safe-bottom));border-top:1px solid var(--line);background:var(--surface)}
   .clear-button{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--accent);font-size:var(--type-small)}.clear-button:disabled{opacity:.45}.done-button{font-size:var(--type-small)}
-  .active-filter:focus-visible,:global(.view-options-sheet) :is(button,input,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .active-filter:focus-visible,:global(.view-options-sheet) :is(button,input,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media(prefers-reduced-motion:no-preference){.filter-row :global(.row-chevron){transition:transform var(--motion-fast,.14s) ease}}
   @media(prefers-reduced-motion:reduce){.control-section,.filter-count{transition:none;animation:none}}
 </style>

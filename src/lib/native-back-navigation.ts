@@ -34,8 +34,8 @@ function historyEntry(state:unknown,scope:string){
   if(!state||typeof state!=='object')return null;
   const entry=(state as Record<string,unknown>).openbackyNavigation;
   if(!entry||typeof entry!=='object')return null;
-  const {scope:entryScope,depth,phoneFolder,tab}=entry as Record<string,unknown>;
-  return entryScope===scope&&typeof depth==='number'&&Number.isSafeInteger(depth)&&depth>=0?{depth,phoneFolder,tab:tab===true}:null;
+  const {scope:entryScope,depth,tab}=entry as Record<string,unknown>;
+  return entryScope===scope&&typeof depth==='number'&&Number.isSafeInteger(depth)&&depth>=0?{depth,tab:tab===true}:null;
 }
 
 /**
@@ -43,19 +43,14 @@ function historyEntry(state:unknown,scope:string){
  * one entry a tab switch pushes from Photos; replacing that entry (the next tab switch) keeps it,
  * so the browser's Back returns to Photos instead of retracing every tab.
  */
-export function navigationHistoryState(state:unknown,scope:string,push=false,phoneFolder='',tab=false){
+export function navigationHistoryState(state:unknown,scope:string,push=false,tab=false){
   const entry=historyEntry(state,scope);
-  return {...(state&&typeof state==='object'?state:{}),openbackyNavigation:{scope,depth:entry?entry.depth+(push?1:0):0,...(phoneFolder?{phoneFolder}:{}),...(tab||(!push&&entry?.tab)?{tab:true}:{})}};
+  return {...(state&&typeof state==='object'?state:{}),openbackyNavigation:{scope,depth:entry?entry.depth+(push?1:0):0,...(tab||(!push&&entry?.tab)?{tab:true}:{})}};
 }
 
 export function hasNavigationBack(state:unknown,scope:string){return (historyEntry(state,scope)?.depth??0)>0;}
 /** True on the entry a tab switch pushed from Photos: the entry beneath it is Photos. */
 export function isTabEntry(state:unknown,scope:string){return !!historyEntry(state,scope)?.tab&&hasNavigationBack(state,scope);}
-
-export function navigationPhoneFolder(state:unknown,scope:string){
-  const folder=historyEntry(state,scope)?.phoneFolder;
-  return typeof folder==='string'?folder:'';
-}
 
 export type BackState={
   pathname:string;search?:string;
@@ -114,11 +109,6 @@ export function backTarget({pathname,search='',layer=false,selecting=false,signe
     if(route.view==='device-cleanup'){
       if(origins.cleanup!=='device-backup')return parent(originPaths[origins.cleanup]);
       const next=new URLSearchParams();writeBackupOrigins('device-backup',origins,next);
-      return parent('/device-backup',next);
-    }
-    if(params.get('tab')==='phone'){
-      const next=new URLSearchParams();writeBackupOrigins('device-backup',origins,next);
-      if(params.get('task'))next.set('tab','phone');
       return parent('/device-backup',next);
     }
     return origins.backup==='tab'?home:parent(originPaths[origins.backup]);

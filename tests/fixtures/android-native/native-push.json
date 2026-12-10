@@ -31,7 +31,7 @@
     "android": {
       "ttl": "300s",
       "collapse_key": "openbacky-inbox",
-      "priority": "normal"
+      "priority": "high"
     }
   },
   "summaryPayload": {

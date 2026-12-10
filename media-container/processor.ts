@@ -2,6 +2,7 @@ import { mkdtemp, rm, statfs } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
+import {photoCaptureTime} from './photo-capture-time.ts';
 import {suggestFocalPoint} from './focal-point';
 import {rawRaster,RawFailure,type RawDetails} from './raw';
 import {isRawMime} from './media-types';
@@ -18,7 +19,7 @@ type FailureReason = 'source-unavailable'|'source-timeout'|'source-capacity'|'de
 type RasterInput = string | Uint8Array;
 class MediaProcessFailure extends Error { constructor(readonly reason: FailureReason,readonly diagnostic?:string,readonly exitCode?:number) { super(reason); } }
 const executable = (name: 'ffmpeg' | 'pdftoppm') => process.platform === 'darwin' ? name : `/usr/bin/${name}`;
-function internalUrl(value: unknown, host: string) {
+export function internalUrl(value: unknown, host: string) {
   if (typeof value !== 'string') return false;
   try { const url = new URL(value); return url.protocol === 'http:' && url.host === host && !url.username && !url.password && !url.search && !url.hash && /^\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(url.pathname); } catch { return false; }
 }
@@ -124,7 +125,7 @@ export async function processJob(job: Job, fetcher: typeof fetch = fetch, onPrev
     let metadata: Awaited<ReturnType<Bun.Image['metadata']>>;
     try { phase=performance.now();metadata = await new Bun.Image(input, { maxPixels: IMAGE_PIXEL_LIMIT, autoOrient: true }).metadata();timings.imageMetadataMs=Math.round(performance.now()-phase); }
     catch { throw new MediaProcessFailure('image-decode'); }
-    let details:{captureTime:number|null;width:number|null;height:number|null;durationMs:number|null;orientation:number|null;codec:string|null;container:string|null}=job.mime.startsWith('video/')?videoDetails||{captureTime:null,width:metadata.width,height:metadata.height,durationMs:null,orientation:null,codec:null,container:null}:rawDetails?{...(rawDetails as RawDetails),durationMs:null,codec:'raw',container:'raw'}:job.mime.startsWith('image/')?{captureTime:captureTime(new TextDecoder('latin1').decode(await filePrefix(source, 1024 * 1024))),width:metadata.width,height:metadata.height,durationMs:null,orientation:(metadata as any).orientation||null,codec:(metadata as any).format||job.mime.slice(6),container:(metadata as any).format||job.mime.slice(6)}:{captureTime:null,width:metadata.width,height:metadata.height,durationMs:null,orientation:null,codec:null,container:'pdf'};
+    let details:{captureTime:number|null;width:number|null;height:number|null;durationMs:number|null;orientation:number|null;codec:string|null;container:string|null}=job.mime.startsWith('video/')?videoDetails||{captureTime:null,width:metadata.width,height:metadata.height,durationMs:null,orientation:null,codec:null,container:null}:rawDetails?{...(rawDetails as RawDetails),durationMs:null,codec:'raw',container:'raw'}:job.mime.startsWith('image/')?{captureTime:photoCaptureTime(await sharp(source,{limitInputPixels:IMAGE_PIXEL_LIMIT}).metadata().then(meta=>meta.exif).catch(()=>undefined)),width:metadata.width,height:metadata.height,durationMs:null,orientation:(metadata as any).orientation||null,codec:(metadata as any).format||job.mime.slice(6),container:(metadata as any).format||job.mime.slice(6)}:{captureTime:null,width:metadata.width,height:metadata.height,durationMs:null,orientation:null,codec:null,container:'pdf'};
     for (const output of [...job.outputs].sort((a,b)=>a.width-b.width)) {
       if(output.variant==='viewer'&&job.mime.startsWith('image/')&&metadata.width<=420&&metadata.height<=315){await onPreview?.(output.variant,{...details,reusedVariant:'library',timings:metrics()});continue;}
       stage = 'decode';

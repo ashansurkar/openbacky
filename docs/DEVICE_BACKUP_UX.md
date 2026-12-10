@@ -40,6 +40,27 @@ The existing app palette and system type remain. Use one left-aligned setup
 surface, a small step indicator, selectable folder
 rows and a destination preview. Copy is limited to labels, outcomes and guidance.
 
+## Phone albums replace On this phone — 2026-12-04 (local)
+
+Device backup is Auto Backup only; the On this phone tab is retired. Its parts moved:
+
+- Phone folders are phone albums on Albums (Android app only): an On this phone
+  row with item and backed-up counts, and a page per album at
+  `/albums/phone?folder=<native key>` with Back up album, Saved to, Keep backing up
+  new photos (Auto Backup `sourceFolders`) and the photo grid held to that folder.
+- Back up album uploads the album's photos and videos once. Its confirmation asks
+  each time whether to also add them to a matching openBacky album; files already
+  backed up are not added. Whole document folders are no longer a one-time upload;
+  Auto Backup still covers document folders and Files Add picks single files.
+- Not uploaded and browsing everything are Photos' Show filters. Pick photos and
+  videos is Photos Add (system photo picker); Pick files is Files Add.
+- The one-time upload setup starts at Where to save, because an album always
+  uploads its photos and videos.
+- `/device-backup?tab=phone` (with any `task`) and `/library?storage=device`
+  open `/albums`.
+
+The sections below describe the retired tab as it was.
+
 ## On this phone landing — 2026-11-14 (local)
 
 On this phone no longer opens with a three-way chooser. The tab is one landing:

@@ -137,7 +137,7 @@ Do not claim comprehensive assistive-technology or physical-device coverage
 from a desktop browser review.
 
 Marketing offer decision (16 October 2026): managed storage includes 10GB free
-forever, including after beta. Hosted signup remains the primary action.
+forever, including after early access. Hosted signup remains the primary action.
 Marketing demonstrations are labeled samples and do not create real shares.
 Connecting hosted Backblaze B2 is additive: the free 10GB managed allowance
 remains available alongside the connected provider capacity. Do not imply

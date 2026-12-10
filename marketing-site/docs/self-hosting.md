@@ -2,7 +2,7 @@
 
 Run your own openBacky for your household on a home server, a NAS or a small cloud server. Free and open source under the MIT licence.
 
-Release 0.3.0-rc.1 (beta). Web version: https://openbacky.com/docs/. Source: https://github.com/ashansurkar/openbacky.
+Release 0.3.0-rc.1 (early access). Web version: https://openbacky.com/docs/. Source: https://github.com/ashansurkar/openbacky.
 
 ## Set up with a coding agent
 
@@ -71,7 +71,7 @@ privately to [privacy@openbacky.com](mailto:privacy@openbacky.com).
 
 Start openBacky on your server in a few minutes, create the administrator account and invite your household.
 
-These steps install openBacky **0.3.0-rc.1**, a release candidate of the first beta. Every command runs
+These steps install openBacky **0.3.0-rc.1**, an early access release candidate. Every command runs
 on the server.
 
 ### 1. Create a folder and download the Compose file

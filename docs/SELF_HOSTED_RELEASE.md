@@ -1,4 +1,4 @@
-# Self-hosted beta release
+# Self-hosted early access release
 
 This is the distribution checklist for the Bun/SQLite edition. Hosted Cloudflare
 deployment, Android store publishing and remote migrations have separate gates.
@@ -33,7 +33,7 @@ Use one exact reviewed commit and preserve its evidence privately under
 - [ ] Supported browsers/platforms, known issues, changelog, HTTPS/proxy guidance,
   backup/upgrade instructions and private security contact are published.
 - [ ] Third-party source materials and notices below are complete and reviewed.
-- [ ] Registry namespace, public source destination and beta support scope are
+- [ ] Registry namespace, public source destination and early access support scope are
   selected by the operator. Test anonymous image pulls before announcement.
 
 ## Build and distribute
@@ -232,7 +232,7 @@ Rebuild with `--pull --no-cache` on release day and rescan before publishing.
 Keep a versioned image reference; do not silently change a published version tag.
 Stop the application, take and verify a complete recovery point, then change the
 image and start it. Never run two APIs against the same volume. Current self-hosted
-schema is **43**, enforced by `server/core.ts`. Migrations run forward at startup.
+schema is **47**, enforced by `server/core.ts`. Migrations run forward at startup.
 Rollback requires both the old image and a pre-upgrade data snapshot. Never boot
 an older image against a database already migrated by a newer release.
 
@@ -242,8 +242,8 @@ material and encryption keys; keep them private and encrypted at rest. Remote
 provider bytes need their own backup/retention policy. Do not use `down -v` as an
 update command: it deletes the persistent volume.
 
-After the beta period, repeat candidate acceptance on the final fixes and promote
-the tested digest to the stable version. A beta test is not V1 acceptance.
+After the early access period, repeat candidate acceptance on the final fixes and promote
+the tested digest to the stable version. An early access test is not V1 acceptance.
 
 ## Known browser limitations
 

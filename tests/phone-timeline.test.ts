@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {checkReceipts,entryCandidates,isPhoneSlot,mergeTimeline,timelineStamp,phonePresence,phoneScope,readPhoneShow,receiptTargets,showSlots,timelineHorizon,type TimelineSlot} from '../src/lib/phone-timeline';
-import type {DeviceMedia,DeviceMediaBackup,SyncStatus} from '../src/lib/native-sync-contract';
+import type {DeviceMedia,DeviceMediaBackup,DeviceMediaQuery,SyncStatus} from '../src/lib/native-sync-contract';
 import {MISSING_MAX_AGE} from '../src/lib/device-library';
 
 const day=86400000,now=Date.now();
@@ -42,10 +42,10 @@ test('limited access leaves openBacky-only tiles unmarked',()=>{
 });
 
 test('render only down to the horizon both sources have covered',()=>{
-  expect(timelineHorizon({more:true,oldest:10},{more:true,oldestAdded:20})).toBe(20);
-  expect(timelineHorizon({more:false,oldest:10},{more:true,oldestAdded:20})).toBe(20);
-  expect(timelineHorizon({more:true,oldest:10},{more:false,oldestAdded:20})).toBe(10);
-  expect(timelineHorizon({more:false,oldest:10},{more:false,oldestAdded:20})).toBe(-Infinity);
+  expect(timelineHorizon({more:true,oldest:10},{more:true,oldest:20})).toBe(20);
+  expect(timelineHorizon({more:false,oldest:10},{more:true,oldest:20})).toBe(20);
+  expect(timelineHorizon({more:true,oldest:10},{more:false,oldest:20})).toBe(10);
+  expect(timelineHorizon({more:false,oldest:10},{more:false,oldest:20})).toBe(-Infinity);
   const slots=merge([server('s2',now-2*day),server('s5',now-5*day)],[phone('p1',now-day),phone('p4',now-4*day)],{horizon:now-3*day});
   expect(slots.map(slot=>slot.id)).toEqual(['phone:p1','s2']);
 });
@@ -95,19 +95,29 @@ test('phone photos sort in the server wall-clock convention; videos keep their i
 
 import {createPhoneTimeline} from '../src/lib/phone-timeline-source';
 import {get} from 'svelte/store';
-function fakePhone(count:number,options:{permission?:'none'|'full';owned?:boolean;enrolled?:boolean;matching?:boolean}={}){
+function fakePhone(count:number,options:{permission?:'none'|'full';owned?:boolean;enrolled?:boolean;matching?:boolean;content?:boolean}={}){
   const items=Array.from({length:count},(_,i)=>phone('m'+i,now-i*day));
-  const calls:{cursor:string|null|undefined;ids?:string[]}[]=[],matches:string[]=[],listeners:((status:SyncStatus)=>void)[]=[];
+  const calls:DeviceMediaQuery[]=[],matches:string[]=[],listeners:((status:SyncStatus)=>void)[]=[];
+  let snapshot=0;
   const native={
-    getCapabilities:async()=>({deviceLibrary:true,backgroundMatching:!!options.matching}) as any,getStatus:async()=>({enrolled:options.enrolled??true,deviceSessionId:'s',matching:{state:'complete',accountId:'u',deviceSessionId:'s',completedAt:1}}) as any,
+    getCapabilities:async()=>({deviceLibrary:true,deviceContentDates:!!options.content,backgroundMatching:!!options.matching}) as any,getStatus:async()=>({enrolled:options.enrolled??true,deviceSessionId:'s',matching:{state:'complete',accountId:'u',deviceSessionId:'s',completedAt:1}}) as any,
     checkDeviceBackups:async(input:{deviceSessionId:string})=>{matches.push(input.deviceSessionId);return {status:'accepted',accepted:1} as any;},
     getPermissionState:async()=>({images:options.permission??'full',videos:options.permission??'full',notifications:'granted',limitedAccess:false}) as any,
-    listDeviceMedia:async(query:any)=>{calls.push({cursor:query.cursor,ids:query.ids});if(query.ids)return{items:items.filter(item=>query.ids.includes(item.id)),total:count,nextCursor:null,limitedAccess:false,deviceSessionId:'s',origin:'o'};const offset=Number(query.cursor)||0,page=items.slice(offset,offset+query.limit);return{items:page,total:count,nextCursor:offset+query.limit<count?String(offset+query.limit):null,limitedAccess:false,deviceSessionId:'s',origin:'o'};},
+    listDeviceMedia:async(query:DeviceMediaQuery)=>{
+      calls.push(query);
+      const base={total:items.length,limitedAccess:false,deviceSessionId:'s',origin:'o'};
+      if(query.ids)return {...base,items:items.filter(item=>query.ids!.includes(item.id)),nextCursor:null};
+      if(!query.cursor)snapshot++;
+      const [token,offset]=query.cursor?query.cursor.split(':').map(Number):[snapshot,0];
+      if(token!==snapshot)throw Error('This device page expired. Refresh before continuing.');
+      const end=offset+(query.limit??100);
+      return {...base,items:items.slice(offset,end),nextCursor:end<items.length?snapshot+':'+end:null};
+    },
     requestMediaAccess:async()=>({}) as any,openMediaAccessSettings:async()=>({}) as any,
   };
   const emit=(matching:Partial<NonNullable<SyncStatus['matching']>>)=>{for(const listener of listeners)listener({matching:{state:'complete',accountId:'u',deviceSessionId:'s',completedAt:1,...matching}} as SyncStatus);};
   const watch=(listener:(status:SyncStatus)=>void)=>{listeners.push(listener);return()=>{listeners.splice(listeners.indexOf(listener),1);};};
-  return {items,calls,matches,listeners,emit,timeline:createPhoneTimeline({native,available:()=>true,owns:async()=>options.owned??true,head:async(id)=>({status:id==='gone'?404:200,size:'100'}),watch})};
+  return {items,calls,matches,listeners,emit,expire:()=>{snapshot++;},native,timeline:createPhoneTimeline({native,available:()=>true,owns:async()=>options.owned??true,head:async(id)=>({status:id==='gone'?404:200,size:'100'}),watch})};
 }
 const settle=()=>new Promise(done=>setTimeout(done,10));
 
@@ -116,7 +126,7 @@ test('the phone source pages newest first, up to a bound, a few pages per step, 
   timeline.activate('u:1','u');await settle();
   expect(get(timeline).status).toBe('ready');expect(get(timeline).items).toHaveLength(100);
   await timeline.extend(now-150*day);
-  expect(get(timeline).items).toHaveLength(200);expect(get(timeline).oldestAdded).toBeLessThan(now-150*day);
+  expect(get(timeline).items).toHaveLength(200);expect(get(timeline).oldest).toBeLessThan(now-150*day);
   await timeline.extend(-Infinity);
   expect(get(timeline).items).toHaveLength(500);expect(calls).toHaveLength(5);
   timeline.activate('u:1','u');expect(get(timeline).items).toHaveLength(500);
@@ -127,6 +137,54 @@ test('the phone source pages newest first, up to a bound, a few pages per step, 
 test('the phone source stays off for another account, an unenrolled phone, and asks when access is off',async()=>{
   for(const options of [{owned:false},{enrolled:false}]){const {timeline}=fakePhone(5,options);timeline.activate('k','u');await settle();expect(get(timeline).status).toBe('off');expect(get(timeline).items).toHaveLength(0);}
   const {timeline}=fakePhone(5,{permission:'none'});timeline.activate('k','u');await settle();expect(get(timeline).status).toBe('access');
+});
+
+test('an expired phone page resumes past the loaded window using the current catalog and original filters',async()=>{
+  const {timeline,items,calls,expire}=fakePhone(650,{content:true});
+  timeline.activate('u:1','u','2020-02-01','2030-04-30');await settle();
+  await timeline.extend(-Infinity,2);
+  expect(get(timeline).items).toHaveLength(300);
+  items.splice(10,1);items.unshift(phone('new',now+day));
+  expire();await timeline.extend(-Infinity,1);
+  expect(get(timeline).items.map(item=>item.id)).toEqual(items.slice(0,400).map(item=>item.id));
+  expect(calls.every(call=>call.sort==='content'&&call.cacheAccountId==='u'&&call.takenFromMs===calls[0].takenFromMs&&call.takenUntilMs===calls[0].takenUntilMs)).toBe(true);
+  await timeline.extend(-Infinity,3);
+  expect(get(timeline).items.map(item=>item.id)).toEqual(items.map(item=>item.id));
+});
+
+test('an expired listing that no longer belongs to the account clears phone items and releases paging',async()=>{
+  const options={owned:true}, {timeline,expire,calls}=fakePhone(300,options);
+  timeline.activate('u:1','u');await settle();
+  options.owned=false;expire();await timeline.extend(-Infinity);
+  expect(get(timeline).status).toBe('unavailable');expect(get(timeline).items).toEqual([]);
+  const attempts=calls.length;await timeline.extend(-Infinity);expect(calls).toHaveLength(attempts);
+});
+
+test('a limited-access catalog change refreshes previously loaded items even when Android accepts the cursor',async()=>{
+  const {timeline,native,items}=fakePhone(320,{content:true});
+  let snapshot='original';
+  native.listDeviceMedia=async query=>{
+    const offset=Number(query.cursor??0),end=offset+(query.limit??100);
+    return {items:items.slice(offset,end),total:items.length,nextCursor:end<items.length?String(end):null,
+      snapshot,limitedAccess:true,deviceSessionId:'s',origin:'o'};
+  };
+  timeline.activate('u:1','u');await settle();
+  await timeline.confirm([{id:'receipt',size:100}]);
+  expect(get(timeline).receipts.size).toBe(1);
+  items.splice(10,1);snapshot='selection-changed';
+  await timeline.extend(-Infinity,1);
+  expect(get(timeline).items.map(item=>item.id)).toEqual(items.slice(0,200).map(item=>item.id));
+  expect(get(timeline).nextCursor).toBe('200');expect(get(timeline).receipts.size).toBe(0);
+});
+
+test('a recovery for an old listing cannot publish phone items after navigation',async()=>{
+  const {timeline,expire,native}=fakePhone(300);
+  timeline.activate('u:1','u');await settle();
+  const read=native.listDeviceMedia,firstPage=Promise.withResolvers<void>(),resume=Promise.withResolvers<void>();
+  native.listDeviceMedia=async query=>{if(!query.cursor){firstPage.resolve();await resume.promise;}return read(query);};
+  expire();const pending=timeline.extend(-Infinity);
+  await firstPage.promise;timeline.activate('','');resume.resolve();await pending;
+  expect(get(timeline).status).toBe('off');expect(get(timeline).items).toEqual([]);
 });
 
 test('receipt checks after a restart are dropped',async()=>{

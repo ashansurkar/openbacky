@@ -71,7 +71,7 @@
 <article class:square-card={square} class:selected-card={selected} class:selection-mode={selectionMode} class:menu-open={menuOpen} class:pressing class:owner-labelled={!!owner} class:has-more={!!onMore} class="media-card" data-entry-id={entry.id} style={`--media-ratio:${ratio(entry)}`}>
   <div class="media-frame" bind:this={frame}>
     <button bind:this={preview} class="media-preview" aria-label={(selectionMode&&selectable?(selected?'Deselect ':'Select '):'Preview ')+entry.name+(placeLabel?', '+placeLabel:'')+(uploaderCue&&!uploader&&!selectionMode?' - Uploaded by '+uploaderCue.name:'')} aria-describedby={description?describedId:undefined} title={!selectionMode?uploaderDescription:undefined} aria-pressed={selectionMode&&selectable?selected:undefined} onclick={open} onpointerdown={event=>press.down(at(event))} onpointermove={event=>press.move(at(event))} onpointerup={event=>press.up(at(event))} onpointercancel={()=>press.cancel()} oncontextmenu={contextMenu}>
-      {#if thumbnail}{@render thumbnail()}{:else}{#key `${entry.focal_x}-${entry.focal_y}-${entry.focal_manual}`}<Thumbnail path={thumbnailPath} {spaceId} kind={entry.preview_kind||undefined} focalX={entry.focal_x} focalY={entry.focal_y} highQuality={!!entry.focal_manual&&entry.preview_kind==='image'} awaitUncropped={!!entry.focal_refresh_pending||!!entry.focal_manual&&!entry.thumbnail_uncropped}/>{/key}{/if}
+      {#if thumbnail}{@render thumbnail()}{:else}{#key `${entry.focal_x}-${entry.focal_y}-${entry.focal_manual}-${entry.edited??''}`}<Thumbnail path={thumbnailPath} {spaceId} kind={entry.preview_kind||undefined} focalX={entry.focal_x} focalY={entry.focal_y} highQuality={!!entry.focal_manual&&entry.preview_kind==='image'} awaitUncropped={!!entry.focal_refresh_pending||!!entry.focal_manual&&!entry.thumbnail_uncropped}/>{/key}{/if}
     </button>
     {#if description}<span id={describedId} hidden>{description}</span>{/if}
     {#if presence&&presence!=='checking'}<span class="tile-place" class:beside-selector={selectionMode&&selectable}><PresenceMark {presence} tile/></span>{/if}
@@ -118,7 +118,7 @@
   /* Apricot is 1.6:1 on light surfaces, so the star carries an on-signal outline (3:1 and more). */
   .tile-star :global(svg){fill:var(--signal);stroke:var(--on-signal);paint-order:stroke}
   /* Text marks (a video's length, initials) need 4.5:1 even over a white photo. */
-  .media-kind.timed,.uploader-badge{background:rgb(14 32 34 / .72)}
+  .media-kind.timed,.uploader-badge,.card-reactions{background:rgb(14 32 34 / .72)}
   .media-kind{right:6px;bottom:6px}.media-kind.timed{width:auto;gap:3px;padding:0 8px 0 7px;border-radius:13px;grid-auto-flow:column;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
   .media-status-hint{position:absolute;right:0;top:0;z-index:5;pointer-events:none}.selection-mode .media-status-hint{display:none}
   .tile-who{position:absolute;left:6px;bottom:6px;right:44px;z-index:3;display:flex;align-items:center;gap:4px;min-width:0;pointer-events:none}
@@ -134,7 +134,7 @@
   .media-frame .item-selector{position:absolute;top:0;left:0;right:auto;bottom:auto;z-index:7;display:grid;place-items:start;width:44px;height:44px;min-height:44px;padding:6px;border:0!important;border-radius:0;background:transparent!important;box-shadow:none;color:#fff!important;opacity:0;pointer-events:none;transition:opacity var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}
   .selector-face{width:26px;height:26px;border-radius:50%;background:rgb(14 32 34 / .35);box-shadow:inset 0 0 0 2px #fff,0 1px 4px rgb(0 0 0 / .3)}
   .selector-face svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;clip-path:inset(0 100% 0 0);transition:clip-path var(--spring-fade-duration,.25s) var(--spring-fade,ease)}
-  .item-selector[aria-pressed=true] .selector-face{background:var(--accent)}.item-selector[aria-pressed=true] .selector-face svg{clip-path:inset(0 0 0 0)}
+  .item-selector[aria-pressed=true] .selector-face{background:var(--accent);color:var(--on-accent)}.item-selector[aria-pressed=true] .selector-face svg{clip-path:inset(0 0 0 0)}
   .selection-mode .media-frame .item-selector,.selected-card .media-frame .item-selector{opacity:1;pointer-events:auto}
   .selection-mode .tile-star{opacity:.9}
   /* Desktop: hover reveals the favourite toggle and More actions; keyboard focus does too. */

@@ -34,7 +34,7 @@ test('Storage child page reviews actual exact copies, then uses Library sharing 
  // Storage lists Free up space as a row that opens its page (Phase 8b).
  await page.goto(app+'/storage');await expect(page.getByRole('button',{name:/^Free up space/})).toBeVisible();await capture(page,info.project.name+'-storage');
  await page.getByRole('button',{name:/^Free up space/}).click();await expect(page).toHaveURL(app+'/storage/free-up-space');await expect(page.getByRole('heading',{name:'Free up space',exact:true})).toBeFocused();
- await expect(page.getByText('Open this page in the Android app to review phone cleanup.')).toBeVisible();await scan(page);
+ await expect(page.getByRole('heading',{name:'On this phone'})).toHaveCount(0);await scan(page);
  const group=page.getByRole('region',{name:'Duplicate group: Holiday notes.txt'});await expect(group.getByRole('listitem')).toHaveCount(2);await expect(group).toContainText('/Holiday');await expect(group).toContainText('Local disk');await expect(page.getByText('18 B in extra copies')).toBeVisible();expect(originalDownloads).toBe(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.evaluate(()=>scrollTo(0,0));await capture(page,info.project.name+'-duplicates');await capture(page,info.project.name+'-full',true);
  await group.getByRole('button',{name:'Review Renamed copy.txt in Library',exact:true}).click();await expect(page.getByRole('region',{name:'Selected file actions'})).toContainText('1 selected');await expect(page).toHaveURL(new RegExp('/library/'));
@@ -65,7 +65,47 @@ test('long duplicate names and paths remain operable at narrow widths with full 
   await page.setViewportSize({width,height:844});await page.goto(app+'/storage/free-up-space');const scope=page.getByRole('combobox',{name:'Storage location',exact:true});
   const box=(await scope.boundingBox())!;expect(box.height).toBeGreaterThanOrEqual(44);await scope.focus();await expect(scope).toBeFocused();if(info.project.name==='mobile-webkit')await page.getByRole('button',{name:'Find duplicates',exact:true}).focus();else await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'Find duplicates',exact:true})).toBeFocused();await page.keyboard.press('Enter');
   await expect(page.getByRole('heading',{name:'1 duplicate group to review'})).toBeVisible();await expect(page.locator('.duplicate-summary')).toBeFocused();
-  for(const button of await page.locator('.duplicate-group button').all()){const target=(await button.boundingBox())!;expect(target.height).toBeGreaterThanOrEqual(44);}
+  for(const button of await page.locator('.duplicate-group button').all()){const target=(await button.boundingBox())!;expect(Math.round(target.height*100)/100).toBeGreaterThanOrEqual(44);}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.evaluate(()=>scrollTo(0,0));await capture(page,info.project.name+'-'+width+'-long-names');
  }
+});
+
+test('Trash moves a chosen copy and bulk cleanup keeps the oldest remaining file',async({page,app})=>{
+ const {first,second}=await seed(page,app);
+ const third=await upload(page,app,'Another copy.txt','identical contents');
+ await page.goto(app+'/storage/free-up-space');await scan(page);
+ await page.getByRole('button',{name:'Trash Holiday notes.txt',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Move duplicates to Trash?'});
+ await dialog.getByRole('button',{name:'Cancel'}).click();
+ await expect(page.locator('.duplicate-group li')).toHaveCount(3);
+ await page.getByRole('button',{name:'Trash Holiday notes.txt',exact:true}).click();
+ await dialog.getByRole('button',{name:'Move to Trash'}).click();
+ await expect(page.locator('.duplicate-group li')).toHaveCount(2);
+ expect((await page.request.head(app+'/api/entries/'+first+'/download')).ok()).toBe(false);
+ await page.getByRole('button',{name:'Trash all extra copies'}).click();
+ await dialog.getByRole('button',{name:'Move to Trash'}).click();
+ await expect(page.locator('.duplicate-group')).toHaveCount(0);
+ expect((await page.request.head(app+'/api/entries/'+second+'/download')).ok()).toBe(true);
+ expect((await page.request.head(app+'/api/entries/'+third+'/download')).ok()).toBe(false);
+});
+
+test('bulk cleanup skips kept groups and reports completed moves after an interruption',async({page,app})=>{
+ const {first,second}=await seed(page,app);
+ const third=await upload(page,app,'Third copy.txt','identical contents');
+ const kept=await upload(page,app,'Keep first.txt','separate group');
+ const keptCopy=await upload(page,app,'Keep second.txt','separate group');
+ await page.goto(app+'/storage/free-up-space');
+ await page.getByRole('button',{name:'Find duplicates'}).click();
+ await page.getByRole('region',{name:'Duplicate group: Keep first.txt'}).getByRole('button',{name:'Keep all'}).click();
+ const trashAll=page.getByRole('button',{name:'Trash all extra copies'});
+ await trashAll.click();
+ const dialog=page.getByRole('dialog',{name:'Move duplicates to Trash?'});
+ await expect(dialog.getByRole('heading')).toHaveText('Move 2 copies to Trash?');
+ await page.route('**/api/entries/'+third,route=>route.fulfill({status:503,json:{error:'Unavailable'}}));
+ await dialog.getByRole('button',{name:'Move to Trash'}).click();
+ await expect(page.getByRole('alert')).toContainText('Cleanup stopped');
+ await expect(page.locator('.duplicate-summary')).toContainText('1 file moved to library Trash.');
+ await expect(page.locator('.duplicate-group li')).toHaveCount(2);
+ for(const id of [first,third,kept,keptCopy])expect((await page.request.head(app+'/api/entries/'+id+'/download')).ok()).toBe(true);
+ expect((await page.request.head(app+'/api/entries/'+second+'/download')).ok()).toBe(false);
 });

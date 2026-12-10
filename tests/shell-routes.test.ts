@@ -10,7 +10,7 @@ describe('shell route table',()=>{
       ['/','',' photos'],['/library','','photos'],['/library','?mode=media','photos'],['/library/','?storage=managed','photos'],
       ['/library','?mode=documents','files'],['/library','?mode=files','files'],['/library/'+folder,'','files'],['/library/'+folder,'?mode=documents','files'],
       ['/recent','','photos'],
-      ['/albums','','albums'],['/albums/'+folder,'','albums'],
+      ['/albums','','albums'],['/albums/'+folder,'','albums'],['/albums/phone','?folder=camera','albums'],
       ['/shared','','shared'],['/shared','?show=links','shared'],['/received','','shared'],['/received/'+folder,'','shared'],['/shares','?sort=name','shared'],
       ['/you','',null],['/storage','',null],['/storage/free-up-space','',null],['/trash','',null],['/users','',null],['/billing','',null],['/activity','',null],['/operations','',null],['/account','',null],['/config','',null],['/inbox','',null],['/search','',null],
       ['/device-backup','',null],['/device-cleanup','',null],
@@ -109,7 +109,6 @@ describe('Backup back arrow',()=>{
     expect(backupBack('device-backup','tab')).toBeNull();
     expect(backupBack('device-backup','you')).toEqual({label:'Back to You',to:'you'});
     expect(backupBack('device-backup','storage')).toEqual({label:'Back to Storage',to:'storage'});
-    for(const from of ['tab','you','storage'] as const)expect(backupBack('device-backup',from,true)).toEqual({label:'Back to On this phone',to:'phone'});
   });
   test('phone cleanup returns to where it was opened',()=>{
     expect(backupBack('device-cleanup','free-up-space')).toEqual({label:'Back to Free up space',to:'free-up-space'});

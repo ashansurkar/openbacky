@@ -2,6 +2,168 @@
 
 Current worktree checkpoint: 2026-09-24. These V1 changes are implemented locally and are **not a released or deployed V1**. Older sections retain their original verification dates.
 
+## Photographer camera-card handoff pilot — local implementation
+
+Hosted album owners can open **Event collection → Photographer handoffs**, create a seven-day link for one photographer and card, and review its source inventory. The photographer chooses a folder and can reselect it after an interrupted transfer. The managed upload path checks each 8 MiB part against its source hash. Originals count toward the owner's quota and stay outside the event gallery.
+
+The studio downloads the original folder tree, rereads its extracted copy, and can replace individual missing or changed files. Both views show the first successful studio verification time. Pilot limits are 2,000 files and an 800,000-byte inventory per card folder, plus the hosted plan's per-file limit. D1 migration 0071 adds card records. Field testing with a working studio is pending.
+
+## Hosted event collection pilot — 2026-12-10 (local implementation)
+
+Any hosted album owner can name an event, print its guest upload QR sign, collect photos and videos until a deadline, and issue a separate private link to a curated offline album. Recipients can verify the saved originals and confirm delivery. New links use the event URL format; previously printed wedding QR codes and previously issued download links still work. The pilot uses the hosted upload path and D1 migration 0070. Physical-phone and live-provider rehearsal are pending. See [Event collections](MEDIA_AND_USERS.md#event-collections-on-hosted-openbacky).
+
+## Photo editor: Light, Colour and Detail tabs, Sharpness, Clarity and zoom — 2026-12-09
+
+The editor's **Adjust** tab becomes **Light** (Auto, Restore, a brightness
+histogram, Exposure, Contrast, Highlights, Shadows, Whites, Blacks), **Colour**
+(Warmth, Tint, Vibrance, Saturation) and **Detail** (Sharpness, Clarity,
+Vignette, Grain). The editor zooms (double tap, pinch, Ctrl-scroll, **Zoom to
+100%**) and draws the visible part sharp; in Detail the zoom follows the chosen
+control (100% on the subject, the whole photo for Vignette). Undo, compare, zoom
+and the other photo tools float over the photo in slim translucent pills, so the
+photo is larger on phones. The preview and the saved render share one banded
+implementation, pixel-identical without straightening. Recipes using the new
+settings are version 5; the media container image ships the new
+`photo-edit/detail.ts` and `pixels.ts`. No schema change. RAW files stay
+read-only in the editor. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Restore balances midtones — 2026-12-07
+
+**Restore** no longer turns a magenta-faded print green. It now takes the
+average colour of the photo's darkest 1%, middle half and brightest 1% (by
+brightness) and makes all three neutral, using a per-channel midtone curve
+alongside the black and white points. Edits made this way are version 4
+recipes; a media container that predates them refuses them with a retryable
+error instead of saving without the curve. Restore edits saved earlier keep
+their version 2 levels and render unchanged.
+
+## Card frames — 2026-12-07
+
+**Make a card** gets frames in the Design tab: Hand-drawn, Film strip,
+Scrapbook, Ribbons & bows, Confetti edge, Botanical line art, Art Deco gold,
+Marigold toran and Mandala corners, picked from 2026 trend research. One at a
+time, drawn to fit every card size, with colour choices; the words keep clear of
+the frame. Ships together with stickers. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Card stickers — 2026-12-07
+
+**Make a card** gets a **Stickers** tab: 48 bundled Fluent Emoji stickers in six
+groups. Templates suggest a few, which can be replaced in place, moved, resized,
+tilted or removed like words, and more can be added. Keys pressed in the card
+designer no longer reach the photo viewer behind it (Delete had been its Trash
+shortcut and arrows changed photo). See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## More card templates — 2026-12-07
+
+Six more card templates, each with its own layout: Congratulations, Anniversary
+(instant-photo frame), Welcome baby, Festival (Happy Diwali by default, works
+with Hindi and Marathi), Get well soon (side by side) and Graduation. Eleven in
+all. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Card follow-ups: tilt, centre guides, Save the date, view-only albums — 2026-12-07
+
+Card words can be tilted up to 20° and snap to the card's centre lines while
+dragged. A **Save the date** template adds a round portrait. Cards made from an
+album shared with you for viewing (when download is allowed) now save to your own
+Photos' Uploads folder. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Straighten a print — 2026-12-07
+
+**Crop → Straighten a print** flattens a print, album page or document
+photographed at an angle: drag four handles onto its corners and it becomes a
+rectangular picture with its real proportions, which the other edits then apply
+to. Together with **Restore** this digitises old family photos. Version 3 recipes;
+the container image ships the new `photo-edit/perspective.ts`. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Edit in place with Revert to original — 2026-12-07
+
+**Save** in the photo editor now edits the photo itself; **Save as a copy**
+remains. The original file is never changed (phone backup matching reads it); the
+recipe and one full-size edited version are stored beside it. Everyone who sees
+the photo sees the edit, downloads offer Edited and Original, copies carry the
+edit, and **Revert to original** restores the photo. The edited version counts
+towards storage. Schema: self-hosted 47, hosted D1 0069 (edit columns, an
+`edit_cleanup` table and triggers). Hosted photos in a connected bucket stay
+copy-only for now. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Make a card — 2026-12-06
+
+**More → Make a card** turns a photo into a greeting card or invitation without
+another app: Photo and words, Birthday, Invitation and Thank you templates; Square,
+Portrait and Story sizes; words in five self-hosted typefaces (three with
+Devanagari), with colour, size, alignment and a shadow or box; framing of the
+photo; and a pen. The card is drawn in the browser and uploaded as a new 2160 px
+wide JPEG through the normal upload path: into the album it was made in when you
+can add to it, otherwise where Photos uploads go. It is offered only where the
+photo may be downloaded and there is a place to save it (albums shared for viewing
+only do not offer it). No server or schema change. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Photo editor: Restore, copy and paste edits, subject-aware crops — 2026-12-06
+
+**Restore** fixes faded or tinted photos such as old prints and scans with one
+tap, by stretching each colour channel to the full range. **Copy edits** and
+**Paste edits** carry a look and light and colour settings to another photo
+(Restore is measured again for each photo). In the Library, new crop ratio
+frames start on the photo's subject using the focus point openBacky already
+keeps. Edits with Restore are version 2 recipes, so a media container that
+predates Restore refuses them (a retryable error) instead of saving a copy
+without it. Pasting onto many photos at once waits for in-place editing. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Photo editor opens full screen in the viewer's style — 2026-12-06
+
+**Edit photo** now fills the screen on the app background, like the viewer it
+opens from, instead of a boxed dialog with a dark letterbox. The top bar holds
+close, the file name with its output size, and **Save edited copy**. Undo,
+redo, Compare and Rotate sit under the photo. One floating panel holds the
+active tool above labelled Crop, Filters and Adjust tabs on phones; from 900px
+it sits beside the photo with all six sliders shown. On phones, Adjust shows one
+slider at a time, picked from chips that carry each value. Every colour follows
+the chosen theme, including Dark ink. Recipes, rendering and saving are
+unchanged. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Highlights become photo stories — 2026-12-05
+
+Automatic Favourites highlights are no longer rendered as videos. They play in
+the app as timed photo stories (four seconds a photo, progress segments, tap to
+step, hold to pause, swipe down to close) built from the album's previews, so
+they cost no encoding or storage and always match the album. The album header
+crossfades the highlight's photos; Photos tiles and album cards open the story.
+Sharing with members and leaving photos out are unchanged. **Create video**
+remains for on-demand MP4 exports. Highlight videos rendered before stories are
+released by background cleanup. See [Media and user management](MEDIA_AND_USERS.md).
+
+## Album highlights for members, vertical films and highlight placement — 2026-12-05
+
+Automatic Favourites highlights are vertical (720 × 1280) when most photos in a
+chapter are portrait, with each photo over a blurred copy of itself. Photos shows
+highlights as a row of 9:16 tiles under a date-style heading; an album with a
+ready highlight gets a taller header with **Play with sound**. Everyone an album
+is shared with in openBacky (household grants and account shares at any level)
+can watch its automatic highlight while the owner keeps **Share with album
+members** on (the default); access is checked on every play and saving the MP4
+follows each person's download setting. Email guests, public links and hidden
+collections are excluded, and custom cuts stay owner-only. Owners can leave a
+starred photo out of the highlight. A full 256 MiB video cache drops the
+least recently played videos and remakes them on demand. Schema: self-hosted
+46, hosted D1 0068. Notifications for highlight updates are deferred. See
+[Media and user management](MEDIA_AND_USERS.md).
+
+## Phone albums on Albums; On this phone retired — 2026-12-04 (local, unpublished)
+
+On the Android app, Albums lists the phone's media folders as phone albums with
+backed-up counts. Each opens a page to back the album up once (optionally into a
+matching openBacky album), keep it in Auto Backup, and browse its photos with
+backup marks. Device backup is now Auto Backup only; old On this phone links open
+Albums. Photos Add opens the system photo picker. The Albums toolbar matches
+Photos: a Favourites chip and the All, Yours and Shared chips, with Select and
+View options as round icon buttons on phones. See
+[DEVICE_BACKUP_UX.md](DEVICE_BACKUP_UX.md).
+
 ## Android Photos viewer — 2026-12-03 (local, unpublished)
 
 Phone-only photos and backed-up photos share the full-screen viewer and follow
@@ -611,6 +773,14 @@ validation is blocked by an unresponsive Docker daemon; Worker-only dry run pass
 
 Hosted visitors can request a one-use, 15-minute email verification link. Redeeming it creates an independent household and its administrator account, then starts a magic session and profile onboarding. `ALLOWD_USER` is an optional comma-separated list of permitted sign-up email addresses; when unset, any valid new email can register. Requests for ineligible and existing emails have the same response. New households receive 10 GiB managed storage, a 512 MiB upload limit, one member initially, two connectors, and 100 private shares. Hosted administrators cannot raise allowances through the API. D1 migrations `0036_public_signup.sql` and `0038_hosted_storage_quota_10_gib.sql` are authored locally; they have not been applied remotely. See `docs/HOSTED_SIGNUP.md`.
 
+### Hosted single entry, always an email — 2026-12-09 (local, not deployed)
+
+Hosted sign-in and sign-up share one Continue with email entry. The server picks the email from the account state: a sign-in code, a new-account code that creates the household straight away when verified, or a no-code notice for disabled accounts. Every valid address therefore gets an email, so first-time visitors no longer wait on a code that never comes, and the screen still never reveals whether an account exists. Adds a one-time domain-typo suggestion, a "Nothing yet?" note with Google after the resend cooldown, and a new-space confirmation with a sign-out escape on onboarding. See `docs/HOSTED_SIGNUP.md` and `docs/AUTHENTICATION.md`.
+
+### Hidden Turnstile on hosted email codes — 2026-12-09 (local, not deployed)
+
+One invisible Turnstile widget from the Cloudflare dashboard covers production and staging. Production's site key is in source and its secret is set by hand; staging reads both from Gitea. The browser runs the check only when a code is sent and resent. Failed tokens get 403; requests with no token, or that Cloudflare can't check, share a limit of 20 an hour. Both happen before the account lookup. Self-hosted and local runs are unchanged. A secret Cloudflare rejects is logged and treated as unchecked rather than refusing visitors. The privacy policy links Cloudflare's Turnstile Privacy Addendum, which invisible mode requires.
+
 ### Guided Device Backup — 2026-09-25 (local, not deployed)
 
 Device Backup now has a four-step local-folder setup (what, where, organize, review)
@@ -833,13 +1003,13 @@ Photos' Jump to a date no longer limits its year chips to the loaded pages.
 the active date sort, reusing the feed's own visibility rules (owners, shares,
 expiry, deleted ancestors, kept-out folders, household tenancy) and filters in
 both runtimes. The sheet then lists only years that hold items plus the current
-year and highlights their months; without counts it falls back to the loaded
-pages. Counts never grey out a month the pages have not reached, because they can
-lag behind an upload, and the client sends one time-zone offset, so an item
-within an hour of a month edge can count toward the neighbouring month when
-daylight saving differs. Counts are reused for two minutes per account and
-listing because each request scans the whole feed, and are fetched again when
-an upload lands.
+year. The Photos picker follows the active sort for its scroll label, available
+months and day or month destination. Date taken uses camera wall time for photos
+and local capture time for videos, with the upload time as a fallback. Date added
+uses the local upload time. The server uses the viewer's time zone at the month
+boundary. The sheet disables empty indexed months and can still search unloaded
+device items. Counts are reused for two minutes per account and listing and
+refreshed when an upload lands.
 
 Date jumps load 200-item pages, and a jump farther than two screens moves to one
 screen short of the target before springing. A tile's first thumbnail load is

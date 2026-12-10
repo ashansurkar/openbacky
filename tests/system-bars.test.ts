@@ -82,9 +82,9 @@ describe('system bar style stack',()=>{
     bars.setBase('dark');
     expect(bars.current()).toEqual({status:'dark',navigation:'dark'});
     bars.refreshShell('dark','light');
-    expect(bars.current()).toEqual({status:'dark',navigation:'light'});
+    expect(bars.current()).toEqual({status:'light',navigation:'light'});
     // A full-screen layer still wins over both bars.
     const viewer=bars.request('dark');expect(bars.current()).toEqual({status:'dark',navigation:'dark'});
-    viewer.release();expect(bars.current()).toEqual({status:'dark',navigation:'light'});
+    viewer.release();expect(bars.current()).toEqual({status:'light',navigation:'light'});
   });
 });

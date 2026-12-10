@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/highlights_play" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center_vertical" android:padding="16dp" android:orientation="horizontal"
+    android:background="@drawable/highlights_widget_cover" android:contentDescription="@string/highlights_widget_play">
+    <ImageView android:layout_width="44dp" android:layout_height="44dp"
+        android:src="@drawable/ic_launcher_foreground" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/highlights_widget_title" android:textSize="18sp" android:textStyle="bold" android:textColor="#FFFFFF"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/highlights_widget_action" android:textSize="14sp" android:textColor="#FAD1AF"/>
+    </LinearLayout>
+    <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@android:drawable/ic_media_play" android:importantForAccessibility="no"/>
+</LinearLayout>

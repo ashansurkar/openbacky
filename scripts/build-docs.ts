@@ -150,7 +150,7 @@ ${lead}${body}</section>`;
             <header class="docs-head">
               <h1 id="top">${escape(intro.title)}</h1>
               <p class="docs-lead">${escape(description)}</p>
-              <p class="docs-meta"><span>Release ${RELEASE} (beta)</span><span>Updated ${escape(updated)}</span><a href="${REPOSITORY}" target="_blank" rel="noreferrer">Source on GitHub</a><a href="${MARKDOWN_PATH}">This guide as Markdown</a></p>
+              <p class="docs-meta"><span>Release ${RELEASE} (early access)</span><span>Updated ${escape(updated)}</span><a href="${REPOSITORY}" target="_blank" rel="noreferrer">Source on GitHub</a><a href="${MARKDOWN_PATH}">This guide as Markdown</a></p>
             </header>
             <details class="docs-toc-mobile"><summary>On this page<span class="toc-current" data-toc-current></span></summary><nav aria-label="On this page">${list('toc-list')}</nav></details>
             <section class="doc-section agent" id="ai-agent" aria-labelledby="ai-agent-title">
@@ -182,7 +182,7 @@ export function renderMarkdownGuide(pages:Page[]){
  // Headings move down a level outside code fences; links to other guides point at their section.
  const demote=(body:string)=>body.split(/(^```[\s\S]*?^```$)/m).map((part,index)=>index%2?part:part
   .replace(/^(#{2,5}) /gm,'#$1 ').replace(/\]\(([a-z0-9-]+)\.md(#[^)]*)?\)/g,(_,slug,hash)=>`](${hash||sectionLink(slug)})`)).join('');
- const parts=[`# ${intro.title}`,'',intro.description,'',`Release ${RELEASE} (beta). Web version: ${DOCS_URL}. Source: ${REPOSITORY}.`,'','## Set up with a coding agent','','Copy this prompt into an AI coding agent that can run commands on your server.','','```text',agentPrompt(),'```',''];
+ const parts=[`# ${intro.title}`,'',intro.description,'',`Release ${RELEASE} (early access). Web version: ${DOCS_URL}. Source: ${REPOSITORY}.`,'','## Set up with a coding agent','','Copy this prompt into an AI coding agent that can run commands on your server.','','```text',agentPrompt(),'```',''];
  for(const page of pages){
   parts.push(`## ${sectionTitle(page)}`,'');
   if(page.slug!=='index')parts.push(page.description,'');

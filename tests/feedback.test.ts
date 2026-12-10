@@ -44,13 +44,13 @@ describe('feedback links',()=>{
     expect(sources).not.toContain('jotlens');
   });
 
-  test('shows help, the Beta tag and the sign-in help line only for the hosted service',()=>{
+  test('shows help, the Early access tag and the sign-in help line only for the hosted service',()=>{
     const you=readFileSync(join(import.meta.dir,'..','src','lib','shell','YouPage.svelte'),'utf8');
     expect(you).toContain("const hosted=$derived(context.authProvider==='magic')");
     expect(you).toMatch(/\{#if hosted\}\s*<section class="you-group" aria-labelledby="you-group-help">/);
-    expect(you).toContain('{#if hosted}<p class="you-about">');
+    expect(you).toContain('{#if hosted}<p class="you-about"><strong>openBacky</strong> <small class="beta-tag">Early access</small>');
     const page=readFileSync(join(import.meta.dir,'..','src','routes','+page.svelte'),'utf8');
-    expect(page).toContain(`open<span>Backy</span>{#if authProvider==='magic'} <small class="beta-tag">Beta</small>{/if}`);
+    expect(page).toContain(`open<span>Backy</span>{#if authProvider==='magic'} <small class="beta-tag">Early access</small>{/if}`);
     expect(page).toContain(`{#if authProvider==='magic'}<p class="auth-help">Need help signing in? <a href={signInHelpHref}>Email {supportEmail}</a></p>{/if}`);
   });
 });

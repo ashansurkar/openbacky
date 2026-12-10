@@ -1,14 +1,49 @@
-import { processJob, type Job } from './processor';
+import {filmLayout,filmStyle,legacyFilmStyle} from './album-film-contract';
+import {renderAlbumFilm} from './album-film';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {renderPhoto} from './render-photo';
+import {maxEditorBytes} from './photo-edit/library-copy';
+import {validRecipe} from './photo-edit/validate';
+import { processJob, internalUrl, boundedSource, type Job } from './processor';
 import {processVideo} from './video';
 const encoder=new TextEncoder();
-export function mediaServerOptions(run:typeof processJob=processJob){
+export function mediaServerOptions(run:typeof processJob=processJob,readSource:typeof fetch=fetch){
 let tail=Promise.resolve(),queueDepth=0;
 const enqueue=async<T>(task:()=>Promise<T>)=>{let release!:()=>void;const previous=tail;tail=new Promise<void>(resolve=>release=resolve);queueDepth++;await previous;try{return await task();}finally{queueDepth--;release();}};
 return {
   port: 8080,
-  maxRequestBodySize: 16_384,
+  maxRequestBodySize: 131_072,
   routes: {
     '/health': () => Response.json({ ok: true, queueDepth, decoders: ['bun-image', 'ffmpeg', 'pdftoppm'] }),
+    '/album-film': {POST:async(request,server)=>{
+      let job;try{job=await request.json();}catch{return new Response(null,{status:400});}
+      const style=job&&filmStyle(job,legacyFilmStyle);
+      if(!style||!Array.isArray(job?.frames)||job.frames.length>15||!job.frames.every(frame=>internalUrl(frame?.url,'source.openbacky.internal')))return new Response(null,{status:400});
+      if(queueDepth>=2)return new Response(null,{status:429});
+      server.timeout(request,0);
+      return enqueue(async()=>{try{
+        const bytes=await renderAlbumFilm(job.frames,job.seconds,i=>readSource(job.frames[i].url,{redirect:'error',signal:AbortSignal.timeout(15000)}),style);
+        return new Response(bytes,{headers:{'Content-Type':'video/mp4','Content-Length':String(bytes.length),'X-Film-Layout':String(filmLayout)}});
+      }catch{return new Response(null,{status:422});}});
+    }},
+    '/photo-edit': {POST:async (request,server)=>{
+      if(queueDepth>=4)return new Response(null,{status:429});
+      let job;try{job=await request.json();}catch{return new Response(null,{status:400});}
+      if(!internalUrl(job?.sourceUrl,'source.openbacky.internal')||!validRecipe(job.recipe)||!Number.isSafeInteger(job.size)||job.size<1||job.size>maxEditorBytes)return new Response(null,{status:400});
+      server.timeout(request,0);
+      return enqueue(async()=>{
+        const dir=await mkdtemp(join(tmpdir(),'openbacky-photo-')),input=join(dir,'source');
+        try{
+          const bytes=await boundedSource(await readSource(job.sourceUrl,{redirect:'error',signal:AbortSignal.timeout(90000)}),input,job.size);
+          if(bytes!==job.size)return new Response(null,{status:409});
+          const photo=await renderPhoto(input,job.recipe);
+          return new Response(photo,{headers:{'Content-Type':photo[0]===137?'image/png':'image/jpeg','Content-Length':String(photo.byteLength)}});
+        }catch{return new Response(null,{status:422});}
+        finally{await rm(dir,{recursive:true,force:true});}
+      });
+    }},
     '/video': { POST: async (request,server)=>{server.timeout(request,0);let job;try{job=await request.json();}catch{return Response.json({error:'Invalid video job.'},{status:400});}return enqueue(()=>processVideo(job));} },
     '/process': { POST: async request => {
       let job:Job;try{job=await request.json() as Job;}catch{return Response.json({error:'Invalid media job.'},{status:400});}

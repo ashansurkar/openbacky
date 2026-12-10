@@ -244,7 +244,9 @@ async function phoneGallery(page:Page,items:FixtureDeviceMedia[],thumbnail:strin
    if(method==='prepareDeviceVideo'){
     (phone.videoRequests??=[]).push(input);
     const item=items.find(i=>i.video&&(input.path===('/api/entries/'+i.copy+'/viewer-local-original')||input.items?.[0]?.id===i.id&&input.items[0].revision==='rev-1'));
-    return {ticket:deviceVideoPlayback&&item?crypto.randomUUID():null};
+    const result={ticket:deviceVideoPlayback&&item?crypto.randomUUID():null};
+    if(phone.holdVideoPrepare)return new Promise(done=>phone.finishVideoPrepare=()=>{(phone.lateTickets??=[]).push(result.ticket);done(result);});
+    return result;
    }
    if(method==='releaseDeviceVideo'){(phone.releasedVideos??=[]).push(input.ticket);return;}
    if(method==='openDeviceMedia'){(phone.externalMedia??=[]).push(input.items[0].id);return {};}
@@ -318,6 +320,54 @@ test('a refused local video falls back to cloud once and a phone-only clip stays
  await page.getByRole('button',{name:/^Preview Backup clip/}).click();
  await expect.poll(()=>viewer.locator('video').evaluate((v:HTMLVideoElement)=>v.duration)).toBe(6);
  expect(playback).toBe(1);
+});
+
+// A phone stream raises no media error when it hangs or decodes without a picture; the openBacky copy still plays.
+for(const [fault,label] of [['silent','never answers'],['no-picture','has no picture'],['slow-check','is slow to check']] as const)test('a backed-up phone video that '+label+' plays the openBacky copy',async({page,app},info)=>{
+ test.skip(info.project.name!=='chromium');test.setTimeout(60000);
+ const {entries,viewer}=await photos(page,app,{openViewer:false}),copy=entries[0].id,clip=videoFixture();
+ if(fault==='slow-check')await page.addInitScript(()=>{(window as any).holdVideoPrepare=true;});
+ await phoneGallery(page,[{id:'backed',name:'Backup clip.webm',time:entries[0].created,size:clip.length,video:true,copy}],'');
+ const file={...entries[0],name:'Backup clip.webm',preview_kind:'video',mime:'video/webm',size:clip.length};
+ for(const path of ['entries','library-feed'])await page.route('**/api/'+path+'?*',route=>route.fulfill({json:{entries:[file],nextCursor:null,breadcrumbs:[]}}));
+ let sound:Buffer|undefined;
+ if(fault==='no-picture'){
+  const directory=mkdtempSync(join(tmpdir(),'openbacky-sound-')),path=join(directory,'sound.webm');
+  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','sine=frequency=220:duration=6','-c:a','libopus','-y',path]);
+  sound=readFileSync(path);rmSync(directory,{recursive:true,force:true});
+ }
+ const held:Route[]=[];let onPhone=0,playback=0;
+ await page.route('https://device-videos.openbacky.invalid/*',route=>{onPhone++;if(sound)return serveVideo(route,sound);held.push(route);});
+ await page.route('**/api/entries/'+copy+'/playback*',route=>{playback++;return route.fulfill({json:{type:'original',url:'/api/fixture-stream'}});});
+ await page.route('**/api/fixture-stream',route=>serveVideo(route,clip));
+ await page.goto(app+'/library');await page.getByRole('button',{name:/^Preview Backup clip/}).click();
+ const media=viewer.locator('.custom-video video');
+ await expect.poll(()=>media.evaluate((v:HTMLVideoElement)=>v.currentSrc),{timeout:25000}).toMatch(/fixture-stream$/);
+ await expect.poll(()=>media.evaluate((v:HTMLVideoElement)=>v.videoWidth)).toBe(96);
+ await media.evaluate(async(v:HTMLVideoElement)=>{v.muted=true;await v.play();});
+ await expect.poll(()=>media.evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(.2);
+ expect(playback).toBe(1);await expect(viewer.getByRole('alert')).toHaveCount(0);
+ if(fault==='slow-check'){
+  expect(onPhone).toBe(0);await page.evaluate(()=>(window as any).finishVideoPrepare());
+  await expect.poll(()=>page.evaluate(()=>(window as any).releasedVideos)).toEqual(await page.evaluate(()=>(window as any).lateTickets));
+ }else{expect(onPhone).toBeGreaterThan(0);await expect.poll(()=>page.evaluate(()=>(window as any).releasedVideos?.length)).toBe(1);}
+ for(const route of held)await route.abort().catch(()=>{});
+});
+
+test('a phone-only video without a picture stays on the phone with nothing to fall back to',async({page,app},info)=>{
+ test.skip(info.project.name!=='chromium');
+ const {entries,viewer}=await photos(page,app,{openViewer:false}),directory=mkdtempSync(join(tmpdir(),'openbacky-sound-')),path=join(directory,'sound.webm');
+ execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','sine=frequency=220:duration=6','-c:a','libopus','-y',path]);
+ const sound=readFileSync(path);rmSync(directory,{recursive:true,force:true});
+ await phoneGallery(page,[{id:'voice',name:'Voice clip.webm',time:entries[0].created+60000,size:sound.length,video:true}],'');
+ await page.route('https://device-videos.openbacky.invalid/*',route=>serveVideo(route,sound));
+ await page.goto(app+'/library');await page.getByRole('button',{name:/^Preview Voice clip/}).click();
+ const media=viewer.locator('.custom-video video');
+ await expect.poll(()=>media.evaluate((v:HTMLVideoElement)=>v.readyState)).toBeGreaterThanOrEqual(2);
+ await media.evaluate(async(v:HTMLVideoElement)=>{v.muted=true;await v.play();});
+ await expect.poll(()=>media.evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(.2);
+ expect(await media.evaluate((v:HTMLVideoElement)=>v.currentSrc)).toMatch(/^https:\/\/device-videos\.openbacky\.invalid\//);
+ await expect(viewer.getByRole('alert')).toHaveCount(0);
 });
 
 for(const native of [false,true])for(const playing of [true,false])test(`local video failure preserves ${playing?'playing':'paused'} state in the ${native?'native':'custom'} player`,async({page,app},info)=>{
@@ -654,7 +704,7 @@ test('favourite from the viewer turns the star apricot with a dark outline and a
  await add.click();const remove=viewer.getByRole('button',{name:'Remove from favourites'});await expect(remove).toHaveAttribute('aria-pressed','true');
  const note=page.locator('.viewer-note');await expect(note).toHaveText('Added to favourites');await expect(note).toHaveAttribute('role','status');
  // Apricot fill (1.6:1 on white) with the on-signal outline that keeps the star at 3:1 or better.
- const star=remove.locator('svg');await expect(star).toHaveCSS('fill','rgb(255, 177, 100)');await expect(star).toHaveCSS('color','rgb(42, 21, 0)');
+ const star=remove.locator('svg');await expect(star).toHaveCSS('fill','rgb(255, 138, 106)');await expect(star).toHaveCSS('color','rgb(42, 13, 5)');
  await expect(page.getByRole('group',{name:'Photo actions'})).not.toContainText('Added');
  await expect(note).toBeHidden({timeout:4000});
  await remove.click();await expect(viewer.getByRole('button',{name:'Add to favourites'})).toHaveAttribute('aria-pressed','false');await expect(note).toHaveText('Removed from favourites');

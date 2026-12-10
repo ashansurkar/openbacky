@@ -16,6 +16,32 @@ data class DeviceUploadResult(val jobs: List<UploadJob>, val skipped: Int)
 
 fun DiscoveredMedia.signature() = SourceSignature(volume, mediaId, generation, size, dateModified, mime)
 
+internal suspend fun matchesCopyDigests(size: Long, digests: List<String>, open: () -> java.io.InputStream): Boolean {
+    val work = currentCoroutineContext()
+    val chunkSize = 8 * 1024 * 1024
+    require(digests.size <= 4096 && digests.size.toLong() == (size + chunkSize - 1) / chunkSize &&
+        digests.all { it.matches(Regex("^[a-f0-9]{64}$")) }) { "Invalid copy checksums." }
+    var remaining = size
+    open().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        for (expected in digests) {
+            var partRemaining = minOf(remaining, chunkSize.toLong())
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            while (partRemaining > 0) {
+                work.ensureActive()
+                val count = input.read(buffer, 0, minOf(buffer.size.toLong(), partRemaining).toInt())
+                require(count > 0) { "Device file changed during comparison." }
+                digest.update(buffer, 0, count)
+                partRemaining -= count
+                remaining -= count
+            }
+            if (app.openbacky.sync.upload.ContentPartReader.hex(digest.digest()) != expected) return false
+        }
+        require(input.read() == -1) { "Device file changed during comparison." }
+    }
+    return true
+}
+
 class DeviceLibrary(
     private val repository: SyncRepository,
     private val catalog: MediaCatalog,
@@ -134,28 +160,9 @@ class DeviceLibrary(
     suspend fun verifyCopy(selection: DeviceMediaSelection, entryId: String, destination: SyncDestination,
         deviceSessionId: String, digests: List<String>, open: (String) -> java.io.InputStream): Boolean {
         val media = resolve(listOf(selection)).single()
-        val work = currentCoroutineContext()
-        val chunkSize = 8 * 1024 * 1024
-        require(digests.size <= 4096 && digests.size.toLong() == (media.size + chunkSize - 1) / chunkSize &&
-            digests.all { it.matches(Regex("^[a-f0-9]{64}$")) }) { "Invalid copy checksums." }
-        var remaining = media.size
-        open(media.uri).use { input ->
-            val buffer = ByteArray(64 * 1024)
-            for (expected in digests) {
-                var partRemaining = minOf(remaining, chunkSize.toLong())
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                while (partRemaining > 0) {
-                    work.ensureActive()
-                    val count = input.read(buffer, 0, minOf(buffer.size.toLong(), partRemaining).toInt())
-                    require(count > 0) { "Device file changed during comparison." }
-                    digest.update(buffer, 0, count); partRemaining -= count; remaining -= count
-                }
-                if (app.openbacky.sync.upload.ContentPartReader.hex(digest.digest()) != expected) return false
-            }
-            require(input.read() == -1) { "Device file changed during comparison." }
-        }
+        if (!matchesCopyDigests(media.size, digests) { open(media.uri) }) return false
         resolve(listOf(selection)) // Reject an edit during the comparison, even if metadata stayed the same size.
-        work.ensureActive()
+        currentCoroutineContext().ensureActive()
         repository.recordVerifiedCopy(media.signature(), entryId, destination, deviceSessionId)
         return true
     }

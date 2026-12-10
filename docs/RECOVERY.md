@@ -1,6 +1,6 @@
 # Self-hosted recovery and upgrade
 
-The self-hosted runtime expects SQLite schema 43 and the hosted Worker expects D1 schema 65. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
+The self-hosted runtime expects SQLite schema 47 and the hosted Worker expects D1 schema 69. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
 
 Run only one self-hosted API process per data directory. Startup checks the process lock, schema version, writable data path, free capacity (16 MiB minimum by default, configurable with `MIN_FREE_BYTES`), and decryptability of saved connector credentials. `/api/health` reports API liveness; `/api/ready` checks database integrity and reports decoder availability and known provider degradation. Provider status reflects recent operations, not a live probe of every bucket.
 
@@ -30,6 +30,8 @@ Thumbnail caches and preview temporary files are excluded and regenerated. Provi
 Earlier backup implementations omitted `avatars/`. Those snapshots remain restorable, but omitted avatar bytes require a separate copy or profile reupload; the database alone cannot recover them.
 
 When the encryption key is in an environment variable, retain it in your independent secret manager. It is deliberately not exported to the backup directory. Startup and restore use the configured key to verify every saved share address and connector credential.
+
+Self-hosted backups include the album video files and their saved jobs. Restore checks each published MP4 against the size recorded in SQLite.
 
 ## Restore and rollback
 
@@ -96,46 +98,11 @@ Preview jobs that are repeatedly interrupted reach the three-attempt cap on rest
 
 Run `bun run test:browser` after installing the test engines with `bunx playwright install chromium firefox webkit`. Each test creates and removes an isolated temporary API/data directory. The suite covers setup, interrupted upload plus server restart and browser reload, wrong-file rejection, password folder links, revocation through trash, restoration without link revival, activity, cleanup retry, administrator preview retry, and horizontal layout bounds in Chromium, Firefox, WebKit, mobile WebKit emulation, and Chromium with reduced motion. Status feedback remains available without animation. This is not physical Android/iOS or live-cloud qualification.
 
-## Local recovery/upload audit — October 14, 2026
+## Verify a self-hosted restore
 
-The local audit reproduces and fixes two backup defects: the D1 preparation helper omitted data outside its historical table list, and self-hosted snapshots omitted private avatar files. Regression fixtures use the complete current D1 migration chain, including a future-table fixture, sequence high-water marks, binary/text values, indexes/views/triggers and unfinished upload metadata. Invalid parent references and hierarchy cycles are rejected without publishing output.
-
-Self-hosted tests cover fresh login/avatar download after backup/restore, resumed verified parts, invisible incomplete files, and one completed entry after failed local publication and restart. The synthetic S3 HTTP fixture exercises provider-finalized bytes surviving failed metadata publication, followed by restart, idempotent completion and byte verification. Existing paired hosted tests cover grant/session revocation at completion, replay and finalized-storage recovery.
-
-Validation commands (isolated temporary data and loopback fixtures):
+Run the recovery and upload tests against disposable local data. They exercise avatar restoration, resumed uploads, interrupted publication and database migrations.
 
 ```sh
-bun test tests/hosted-recovery.test.ts tests/recovery-integrity.test.ts tests/upload-finish.test.ts tests/upload-retry.test.ts tests/direct-upload.test.ts
-bun test tests/core-recovery.test.ts tests/connectors.test.ts tests/hosted-tenancy.test.ts tests/hosted-connector-stream.test.ts tests/migrations.test.ts
-bun run check
-bun run build
-bunx playwright test tests/browser/core.spec.ts --grep 'browser and server interruption resume verified bytes'
+bun test tests/recovery-integrity.test.ts tests/upload-finish.test.ts tests/upload-retry.test.ts tests/direct-upload.test.ts
+bun test tests/core-recovery.test.ts tests/connectors.test.ts tests/migrations.test.ts
 ```
-
-The focused suites passed 30 unit/recovery checks and 189 integration/migration checks. The browser resume case passed Chromium, Firefox, WebKit, mobile WebKit emulation and reduced-motion Chromium. These results establish local software acceptance; a live current-schema hosted restore, real provider/Queue/Container interruption drills and physical Android/iOS checks remain pending. No deployment, remote migration or real-provider operation was performed in this audit.
-
-## Hosted recovery
-
-Export production D1 into the ignored `backups/` directory. Cloudflare's export can interleave rows before tables they reference, so prepare a dependency-safe restore file before importing it into a new database:
-
-```sh
-wrangler d1 export openbacky-production --remote --output backups/hosted-recovery.sql --skip-confirmation
-bun scripts/prepare-d1-restore.ts backups/hosted-recovery.sql backups/hosted-recovery.restore.sql
-wrangler d1 execute <recovery-database> --remote --file backups/hosted-recovery.restore.sql
-```
-
-The preparation step validates the export in an isolated in-memory database, discovers every table and its dependencies, and orders entry parents before children. It preserves all table data and sequence high-water values, then recreates indexes, views and triggers without replaying notification/index side effects. Missing references and cyclic hierarchies/dependencies are rejected before an output file is written. Preservation follows the exported schema rather than a historical table list, including newer sharing, entitlement, notification/push, device and configuration records. It does not redact the export. Both files contain private account data, password/session material, shares, and operational metadata; retain them only in encrypted backup storage and never commit them.
-
-Inventory the configured managed backend, including managed B2 and any R2 fallback objects when `MANAGED_STORAGE_BACKEND=b2`. Copy `managed/<owner-id>/<entry-id>` originals and `openbacky/avatars/<user-id>` profile files into isolated private recovery storage using streaming reads/writes; compare restored SHA-256 digests and sizes. Treat `openbacky/previews/` as disposable and regenerate it from restored originals. Classify keys against the active managed-storage allowlist and investigate unrecognized shapes. BYO originals and previews remain the customer's provider-backup responsibility; restored upload metadata cannot recreate multipart parts that have expired at a provider.
-
-Cloudflare can list Worker secret names but cannot export their values. Independently escrow the configuration needed by the restored deployment, including `CONNECTOR_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY`, `RESEND_API_KEY`, and `SETUP_TOKEN`, with rotation dates and recovery ownership. Restoring the matching connector encryption key also lets owners copy their saved link addresses again. Retaining encrypted push subscriptions/registrations requires matching `PUSH_ENCRYPTION_KEY` and browser-push signing configuration; configured native push needs its FCM service account. Managed B2 needs credentials scoped to recovery storage. See `docs/STAGING.md` and `docs/PRODUCTION.md` for deployment configuration. `PLAY_REVIEW_PASSWORD_SHA256` is optional and can be omitted after Play review. A metadata/storage snapshot is insufficient without matching keys and provider access. Verify readiness, magic-link delivery/redemption, tenant ownership, original/avatar downloads, share revocation, unfinished-upload resume, queue processing and preview regeneration through an isolated recovered Worker. Do not attach a writable recovery application to production storage.
-
-### Production drill — September 10, 2026 — durable D1/R2 recovery passed
-
-- Production remained read-only. D1 schema 5 exported successfully. Direct import failed atomically because referenced tables appeared later in Cloudflare's export; the dependency-safe preparation step then restored 125 statements into a temporary Oceania D1 database.
-- Production and recovery matched: 2 households, 1 user, 2 entries, 1 file, 16,676,789 file bytes, 1 share, 1 media job, and 5 migrations. Both reported zero orphan users, invalid entry ownership rows, or invalid media-job scopes. The source export passed local SQLite integrity and foreign-key checks. D1's remote API rejected `PRAGMA integrity_check` and `PRAGMA foreign_key_check` with `SQLITE_AUTH`, so remote relationship checks used explicit anti-joins.
-- A temporary authenticated Worker streamed 1 managed original (16,676,789 bytes) from production R2 to a private recovery bucket. Source and destination SHA-256 digests matched. No preview objects existed at snapshot time. The recovery Worker initially existed without R2 bindings, received its one-time secret, and only then received production-read/recovery-write bindings.
-- All five expected production secret names were present. Secret values were not recoverable from Cloudflare, so restored-Worker authentication, download, and preview smoke tests were not part of this drill. Durable D1/R2 recovery passed; the remaining closeout test requires independent secret escrow and a recovered application deployment.
-- Temporary Worker, D1 database, R2 objects, bucket, and one-time drill token were removed after evidence collection. The ignored local SQL export remains the recovery artifact until it is moved to encrypted backup storage or deliberately deleted.
-
-The drill is complete and must not be listed as an unperformed D1/R2 recovery rehearsal. Its schema 5 snapshot is historical. Release closeout still requires a current-schema recovered-application drill using matching secrets and the configured storage backend, followed by readiness, magic-link redemption, original/avatar download, sharing, unfinished-upload resume, queue and preview-regeneration smoke tests through the recovered Worker.

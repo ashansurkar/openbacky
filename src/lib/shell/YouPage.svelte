@@ -17,7 +17,7 @@
   }=$props();
   const icons:Partial<Record<DestinationId,typeof UserRound>>={account:UserRound,devices:MonitorSmartphone,inbox:Bell,storage:HardDrive,'free-up-space':Copy,trash:Trash2,'device-backup':Smartphone,users:House,billing:CreditCard,activity:Activity,operations:ShieldCheck,config:Settings2};
   let groups=$derived(youDestinations(context));
-  // Help and the Beta line are for the hosted service; self-hosted people ask whoever runs their server.
+  // Help and the release status are for the hosted service; self-hosted people ask whoever runs their server.
   const hosted=$derived(context.authProvider==='magic');
   let appVersion=$state<string|null>(null);
   const feedback=$derived(feedbackHref({appVersion,userAgent:typeof navigator==='undefined'?'':navigator.userAgent}));
@@ -62,5 +62,5 @@
   {/if}
   <ThemePicker/>
   <button type="button" class="secondary you-sign-out" onclick={onSignOut}><LogOut size={18} aria-hidden="true"/>Sign out</button>
-  {#if hosted}<p class="you-about"><strong>openBacky</strong> <small class="beta-tag">Beta</small>{#if appVersion}<span>Android app {appVersion}</span>{/if}</p>{/if}
+  {#if hosted}<p class="you-about"><strong>openBacky</strong> <small class="beta-tag">Early access</small>{#if appVersion}<span>Android app {appVersion}</span>{/if}</p>{/if}
 </div>

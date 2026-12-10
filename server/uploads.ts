@@ -8,7 +8,7 @@ import {resolveMediaMime} from '../media-container/media-types';
 import {albumCopyVisibility,queueAlbumCopy,wantsAlbumCopy} from './album-upload-copies';
 import {notificationBatch} from './notification-groups.ts';
 const fail=(status,message)=>Object.assign(Error(message),{status});
-export function createUploads(db,data,{storage,media,maxFile,quota,reserved=()=>0,legacyBusy=()=>false,validateName,validateParent,connectorFor,authorizeRequest,scheduleBatch}){
+export function createUploads(db,data,{storage,media,maxFile,checkLocalQuota,legacyBusy=()=>false,validateName,validateParent,connectorFor,authorizeRequest,scheduleBatch}){
   const limit=value=>typeof value==='function'?value():value;
   const directory=join(data,'uploads');mkdirSync(directory,{recursive:true,mode:0o700});
   const busy=new Set();const partSize=8*1024*1024;
@@ -69,9 +69,7 @@ export function createUploads(db,data,{storage,media,maxFile,quota,reserved=()=>
       if(duplicate&&(!input.overwrite||duplicate.kind!=='file'))throw Object.assign(fail(409,'This name is already in use. Rename the file or replace the existing file.'),{details:{code:'FILE_EXISTS',canOverwrite:duplicate.kind==='file'}});
       if(duplicate&&(legacyBusy(duplicate.id)||db.prepare("SELECT 1 FROM upload_sessions WHERE replaces_id=? AND status!='complete' AND expires>?").get(duplicate.id,Date.now())))throw fail(409,'Another replacement is in progress. Finish or cancel it first.');
       if(db.prepare("SELECT COUNT(*) AS n FROM upload_sessions WHERE owner=? AND status!='complete'").get(owner).n>=100)throw fail(429,'Finish or cancel existing uploads first.');
-      const used=db.prepare('SELECT COALESCE(SUM(size),0) AS n FROM entries WHERE owner=? AND connector_id IS NULL').get(owner).n;
-      const durableReserved=db.prepare("SELECT COALESCE(SUM(size),0) AS n FROM upload_sessions WHERE owner=? AND connector_id IS NULL AND status!='complete' AND expires>?").get(owner,Date.now()).n;
-      if(!connectorId&&used+durableReserved+reserved(owner)+size>limit(quota))throw fail(413,'Storage quota exceeded.');
+      if(!connectorId)checkLocalQuota(owner,size);
       db.prepare('INSERT INTO upload_sessions(id,owner,parent,connector_id,name,size,mime,created,expires,replaces_id,replaces_modified,album_id,contributor,folder_share_id,contribution_root,album_share_id,uploader_user_id,notification_batch,personal_copy_batch) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(input.id,owner,parent,connectorId,name,size,resolveMediaMime(name,input.mime),Date.now(),Date.now()+7*86400000,duplicate?.id||null,duplicate?.modified??null,input.albumId||null,input.contributor||null,input.folderShareId||null,input.contributionRoot||null,input.albumShareId||null,actorId,batch,personalCopy?crypto.randomUUID():null);
       if(connectorId){const key=storage.objectKey(connectorId,input.id);db.prepare('UPDATE upload_sessions SET object_key=? WHERE id=?').run(key,input.id);}
       return safe(row(input.id,owner));

@@ -15,7 +15,7 @@ export async function checkLibraryFeed(db:Database,owner:{id:string;household_id
  expect(await months('&sort=uploaded')).toEqual([{month:'1970-01',count:3}]);
  expect(await months('&sort=uploaded&filterName=nested')).toEqual([{month:'1970-01',count:1}]);
  expect((await get('/library-feed/months?connector=all&view=documents&sort=uploaded')).value.months).toEqual([{month:'1970-01',count:1}]);
- for(const query of ['sort=name','sort=size','sort=created&offset=1.5','sort=created&offset=900','sort=created&offset=east','view=albums&sort=created'])expect((await get('/library-feed/months?connector=all&'+query)).status).toBe(400);
+ for(const query of ['sort=name','sort=size','sort=created&offset=1.5','sort=created&offset=900','sort=created&offset=east','sort=uploaded&timeZone=Invalid%2FZone','view=albums&sort=created'])expect((await get('/library-feed/months?connector=all&'+query)).status).toBe(400);
  db.query('UPDATE entries SET size=? WHERE id=?').run(900,deep);
  db.query('UPDATE entries SET size=? WHERE id=?').run(7,own);
  db.query("UPDATE entries SET size=?,mime='image/png' WHERE id=?").run(2000,shared);
@@ -30,14 +30,80 @@ export async function checkLibraryFeed(db:Database,owner:{id:string;household_id
  expect(JSON.stringify(response.value)).not.toContain('private-object-key');expect(JSON.stringify(response.value)).not.toContain('private-prefix');expect(JSON.stringify(response.value)).not.toContain('credentials');
  const first=(await get(path+'&limit=1')).value,second=(await get(path+'&limit=1&cursor='+first.nextCursor)).value,third=(await get(path+'&limit=1&cursor='+second.nextCursor)).value;expect([...first.entries,...second.entries,...third.entries].map((item:any)=>item.id)).toEqual([deep,shared,own]);expect(third.nextCursor).toBeNull();
  const setCapture=db.query('UPDATE entries SET capture_time=? WHERE id=?');
+ // Captures are camera wall clocks; video and fallback timestamps are instants. Force a page boundary.
+ for(const [date,hour] of [['2025-07-09','04'],['2025-01-09','03']]){
+  const photo=Date.parse(date+'T16:10:00Z'),video=Date.parse(date+'T'+hour+':15:00Z');
+  setCapture.run(photo,shared);setCapture.run(video,deep);setCapture.run(photo,own);
+  db.query("UPDATE entries SET name='nested.mp4',mime='video/mp4' WHERE id=?").run(deep);
+  const content='/library-feed?view=media&connector=all&sort=created&timeZone=Pacific%2FAuckland&limit=1';
+  const ids: string[]=[];let cursor:string|null=null;
+  for(let i=0;i<3;i++){const r=await get(content+(cursor?'&cursor='+cursor:''));expect(r.status).toBe(200);ids.push(r.value.entries[0].id);cursor=r.value.nextCursor;}
+  expect(ids).toEqual([deep,shared,own]);expect(cursor).toBeNull();
+  const first=(await get(content+'&direction=asc')).value;
+  expect(first.entries[0].id).toBe(own);
+  expect((await get(content.replace('Auckland','Fiji')+'&direction=asc&cursor='+first.nextCursor)).status).toBe(400);
+  expect((await get(content.replace('Pacific%2FAuckland','Invalid%2FZone'))).status).toBe(400);
+  const fallback=crypto.randomUUID();
+  add(fallback,recipient.id,null,null,'fallback.jpg',video); // Missing capture time uses the upload instant.
+  expect((await get(content.replace('/library-feed?','/entries?'))).value.entries[0].id).toBe(fallback);
+  db.query('DELETE FROM entries WHERE id=?').run(fallback);
+  db.query('UPDATE entries SET parent=? WHERE id=?').run(fixture.folder,deep);
+  const received=await get(content.replace('/library-feed?','/received/'+fixture.share+'?'));
+  expect(received.value.entries[0].id).toBe(deep);
+  db.query('UPDATE entries SET parent=? WHERE id=?').run(nested,deep);
+ }
+ db.query("UPDATE entries SET name='nested.jpg',mime='image/jpeg' WHERE id=?").run(deep);
+ if(!owner.household_id){
+  setCapture.run(Date.parse('2025-07-31T16:15:00Z'),shared);
+  for(const [name,mime] of [['legacy.jpg',null],['legacy.jpg','application/octet-stream'],['legacy.jpg','application/x-jpeg'],['legacy.NEF','binary/octet-stream; version=1']]){
+   db.query('UPDATE entries SET mime=?,name=? WHERE id=?').run(mime,name,shared);
+   const range='&takenFrom=2025-07-31&takenTo=2025-07-31&takenFromOffset=-720&takenUntilOffset=-720';
+   expect((await get(path+range)).value.entries.map((e:any)=>e.id)).toEqual([shared]);
+   expect((await get('/received/'+fixture.share+'?view=media&sort=created'+range)).value.entries.map((e:any)=>e.id)).toEqual([shared]);
+   expect(await months('&sort=created&filterName=legacy&offset=-720'+range)).toEqual([{month:'2025-07',count:1}]);
+  }
+  db.query("UPDATE entries SET name='shared.jpg',mime='image/png' WHERE id=?").run(shared);
+ }
+ // The same photo was taken in May and added in July. The video still falls in June
+ // in Auckland, even when the browser's current summer offset would put it in July.
+ const capture=crypto.randomUUID(),juneVideo=crypto.randomUUID();
+ const juneEnd=Date.parse('2025-06-30T11:30:00Z'),julyStart=Date.parse('2025-06-30T12:00:00Z');
+ add(capture,recipient.id,null,null,'picker-camera.jpg',julyStart);
+ add(juneVideo,recipient.id,null,null,'picker-recording.mp4',juneEnd,'video/mp4');
+ setCapture.run(Date.parse('2024-05-31T23:55:00Z'),capture);
+ setCapture.run(juneEnd,juneVideo);
+ const picker='&filterName=picker-&timeZone=Pacific%2FAuckland&offset=-780';
+ expect(await months('&sort=created'+picker)).toEqual([{month:'2025-06',count:1},{month:'2024-05',count:1}]);
+ expect(await months('&sort=uploaded'+picker)).toEqual([{month:'2025-07',count:1},{month:'2025-06',count:1}]);
+ // St John's rolled back across midnight a minute into November in 2009.
+ db.query('UPDATE entries SET created=? WHERE id=?').run(Date.parse('2009-11-01T02:30:30Z'),capture);
+ db.query('UPDATE entries SET created=? WHERE id=?').run(Date.parse('2009-11-01T02:31:00Z'),juneVideo);
+ expect(await months('&sort=uploaded&filterName=picker-&timeZone=America%2FSt_Johns')).toEqual([{month:'2009-11',count:1},{month:'2009-10',count:1}]);
+ db.query('DELETE FROM entries WHERE id IN (?,?)').run(capture,juneVideo);
  const morning=Date.parse('2026-09-21T09:00:00Z'),evening=Date.parse('2026-09-21T18:00:00Z');
  setCapture.run(morning,deep);setCapture.run(evening,own);setCapture.run(evening,shared);
  expect(await months('&sort=created')).toEqual([{month:'2026-09',count:3}]);
- // Half past ten on 30 September in UTC is already October three hours east.
+ // EXIF already holds camera wall time. A video at the same UTC instant falls in October three hours east.
+ db.query("UPDATE entries SET name='shared.mp4',mime='video/mp4' WHERE id=?").run(shared);
  setCapture.run(Date.parse('2026-09-30T22:30:00Z'),shared);
  expect(await months('&sort=created&offset=-180')).toEqual([{month:'2026-10',count:1},{month:'2026-09',count:2}]);
  expect(await months('&sort=created&offset=0')).toEqual([{month:'2026-09',count:3}]);
+ expect((await get('/library-feed?connector=all&view=media&takenFrom=2026-10-01&takenTo=2026-10-01&takenFromOffset=-180&takenUntilOffset=-180')).value.entries.map((item:any)=>item.id)).toEqual([shared]);
+ db.query("UPDATE entries SET name='shared.jpg',mime='image/png' WHERE id=?").run(shared);
+ expect(await months('&sort=created&offset=-180')).toEqual([{month:'2026-09',count:3}]);
  setCapture.run(evening,shared);
+ const byCapture='/library-feed?connector=all&view=media&sort=created&direction=desc&takenFrom=2026-09-21&takenTo=2026-09-21';
+ expect((await get(byCapture+'&limit=2')).value.entries.map((item:any)=>item.id)).toEqual([shared,own]);
+ expect((await get(byCapture+'&from=2026-09-21')).value.entries).toEqual([]);
+ expect((await get(byCapture+'&from=1970-01-01&to=1970-01-01')).value.entries).toHaveLength(3);
+ expect((await get(byCapture.replace('/library-feed?','/entries?'))).value.entries.map((item:any)=>item.id)).toEqual([own]);
+ expect((await get('/received/'+fixture.share+'?view=media&sort=created&takenFrom=2026-09-01')).value.entries.map((item:any)=>item.id)).toEqual([shared]);
+ expect((await get('/received/'+fixture.share+'?view=media&sort=created&takenTo=2025-12-31')).value.entries).toEqual([]);
+ const capturedPage=(await get(byCapture+'&limit=2')).value.nextCursor;
+ expect((await get(byCapture+'&cursor='+capturedPage)).value.entries.map((item:any)=>item.id)).toEqual([deep]);
+ expect((await get(byCapture+'&takenFromOffset=-60&cursor='+capturedPage)).status).toBe(400);
+ expect((await get(byCapture.replace('takenFrom=2026-09-21','takenFrom=2026-09-22'))).status).toBe(400);
+ expect(await months('&sort=created&takenFrom=2026-09-21&takenTo=2026-09-21')).toEqual([{month:'2026-09',count:3}]);
  for(const direction of ['asc','desc']){
   const content='/library-feed?connector=all&view=media&sort=created&limit=1&direction='+direction;
   const ids:string[]=[];let cursor:string|null=null;

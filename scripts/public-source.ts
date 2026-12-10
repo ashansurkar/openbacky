@@ -21,6 +21,7 @@ export const PRIVATE_PATHS=[
 export const HOSTED_PATHS=[
  'cloudflare/','wrangler.jsonc','wrangler.marketing.jsonc','worker-configuration.d.ts',
  'tests/hosted-*','tests/managed-storage.test.ts','tests/admin-analytics.test.ts','tests/preview-edge-cache.test.ts',
+ 'tests/fixtures/event-host.ts','tests/browser/event-collection.spec.ts','tests/browser/studio-handoff.spec.ts',
  'docs/HOSTED_*','docs/ANALYTICS.md','docs/ANALYTICS_DELETION.md','docs/ANDROID_FCM_SETUP.md','docs/GOOGLE_AUTH.md',
  'docs/MANAGED_B2_ROLLOUT.md','docs/MARKETING.md','docs/NATIVE_PUSH_DIAGNOSTICS.md','docs/PLAY_STORE_OPEN_TESTING.md',
  'docs/PRODUCTION.md','docs/STAGING.md','docs/TENANCY.md','docs/WORKOS.md',

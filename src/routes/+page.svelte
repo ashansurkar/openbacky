@@ -5,6 +5,7 @@
   import FileName from '$lib/FileName.svelte';
   import {clearGoogleCredentialState} from '$lib/google-sign-in';
   import GoogleSignIn from '$lib/GoogleSignIn.svelte';
+  import {rememberSignInReturn,takeSignInReturn} from '$lib/sign-in-return';
   import PasskeySignIn from '$lib/PasskeySignIn.svelte';
   import ServerChoiceLink from '$lib/ServerChoiceLink.svelte';
   import {sha256Hex} from '$lib/sha256';
@@ -20,6 +21,8 @@
   import '$lib/analytics.css';
   import { App } from '@capacitor/app';
   import EmailCodeEntry from '$lib/EmailCodeEntry.svelte';
+  import {emailSuggestion} from '$lib/email-typo';
+  import {turnstileToken} from '$lib/turnstile';
   import {Dialog} from 'bits-ui';
   import { Capacitor } from '@capacitor/core';
   import { ArrowLeft, Folder, FolderOpen, House, Upload, Plus, Search, ArrowUpRight, Clock3, Link2, Share2, HardDrive, LogOut, X, Download, File as FileIcon, FileImage, FileVideo, FileText, Music2, ChevronRight, LayoutGrid, List, MoreHorizontal, Pencil, Trash2, FolderInput, Check, SquareDashed, SquareCheck, RefreshCw, ShieldCheck, Settings2, Menu, Copy, Users as UsersIcon, Eye, Bell, Info, Images, ImagePlus, Smartphone, CalendarDays, Play, Save, ChevronDown, Star, CreditCard, Activity as ActivityIcon, UserRound, KeyRound, Recycle, Cloud, TriangleAlert, RotateCcw } from '@lucide/svelte';
@@ -34,7 +37,6 @@
   import '../memory-first.css';
   import '../shell.css';
   import '$lib/album-page.css';
-  import {restoreTheme} from '$lib/theme';
   import Transfers from '$lib/Transfers.svelte';
   import AppNavigation from '$lib/AppNavigation.svelte';
   import {collectionUploads} from '$lib/upload-activity.svelte';
@@ -48,12 +50,15 @@
   import LibrarySearch from '$lib/LibrarySearch.svelte';
   import ArchiveSearch from '$lib/ArchiveSearch.svelte';
   import {readSearchViewState,writeSearchViewState} from '$lib/search-view-state';
-  // app.html applies the stored colour theme before paint; this covers the static preview.
-  restoreTheme();
   let searchState=readSearchViewState(new URLSearchParams());
   let pageHeading:HTMLHeadingElement;
   import Tags from '$lib/Tags.svelte';
   import Recovery from '$lib/Recovery.svelte';
+  import StudioPhotographer from '$lib/StudioPhotographer.svelte';
+  let studioId='';
+  import EventPage from '$lib/EventPage.svelte';
+  import {eventRoute} from '$lib/event-links';
+  let eventEntry:ReturnType<typeof eventRoute>=null;
   import PublicShare from '$lib/PublicShare.svelte';
   import B2StorageCost from '$lib/B2StorageCost.svelte';
   import Connectors from '$lib/Connectors.svelte';
@@ -85,6 +90,8 @@
   import {carriesFiles,dragDepth,dropDecision,pageUploadDestination,refusalNotice} from '$lib/drop-upload';
   import WhaleLoader from '$lib/WhaleLoader.svelte';
   import Albums from '$lib/Albums.svelte';
+  import PhoneAlbum from '$lib/PhoneAlbum.svelte';
+  import {readPhoneAlbumFolder} from '$lib/phone-albums';
   import FavouriteButton from '$lib/FavouriteButton.svelte';
   import MediaCard from '$lib/MediaCard.svelte';
   import OwnerAvatar from '$lib/OwnerAvatar.svelte';
@@ -101,9 +108,11 @@
   import {readLibraryMode,readLibraryViewState,writeLibraryViewState,type LibraryMode} from '$lib/library-view-state';
   import {isDocumentFile} from '$lib/document-files';
   import MediaMetadata from '$lib/MediaMetadata.svelte';
-  import {groupEntries,mediaDate,relativeTime,sortEntries,isDateSort,openDatePicker,type DateGrouping,type MediaSort,type SortDirection} from '$lib/media-presentation';
+  import {groupEntries,mediaDate,photoCalendarTime,relativeTime,sortEntries,isDateSort,openDatePicker,type DateGroup,type DateGrouping,type MediaSort,type SortDirection} from '$lib/media-presentation';
   import GroupSelectionCheckbox from '$lib/GroupSelectionCheckbox.svelte';
   import MobileTimeline from '$lib/MobileTimeline.svelte';
+  import {virtualGridThreshold,type GridNavigation} from '$lib/photo-grid-layout';
+  import VirtualPhotoGrid from '$lib/VirtualPhotoGrid.svelte';
   import {seekMediaDate} from '$lib/media-date-navigation';
   import {knownMonths} from '$lib/date-grid';
   import {dragSelection,toggleSectionSelection} from '$lib/section-selection';
@@ -140,7 +149,10 @@
   import MoveSheet from '$lib/MoveSheet.svelte';
   import {canPin,keepOutCopy,listPinnedFolders,moveDestinations,pinFolder,pinnedForLocation,unpinFolder,withPinned,withShareOwners,withoutPinned,type FolderSubject,type KeepOutState,type PinnedFolder} from '$lib/folder-preferences';
   import {sharedTransition} from '$lib/animation';
-  import {albumHeroExtentCss,type AlbumHeroCover} from '$lib/album-hero';
+  import HighlightStrip from '$lib/HighlightStrip.svelte';
+  import AlbumFilmCover from '$lib/AlbumFilmCover.svelte';
+  import {highlightAddress,type FilmCover} from '$lib/album-film-covers';
+  import {albumHeroExtentCss,albumFilmHeroExtentCss,type AlbumHeroCover} from '$lib/album-hero';
   import {sharePerson,type SharePerson} from '$lib/received';
   import GuestAlbum from '$lib/GuestAlbum.svelte';
   import GuestFolder from '$lib/GuestFolder.svelte';
@@ -156,23 +168,27 @@
   import {fetchUploadChunk} from '$lib/upload-retry';
   import {uploadPart} from '$lib/direct-upload';
   import {finishUpload} from '$lib/upload-finish';
-  import DeviceBackupHub,{type PhoneTask} from '$lib/DeviceBackupHub.svelte';
+  import DeviceBackupSettings from '$lib/DeviceBackupSettings.svelte';
   import DeviceSessions from '$lib/DeviceSessions.svelte';
   import {phoneFolderName} from '$lib/device-backup-setup';
   import {allowanceLabel} from '$lib/hosted-plans';
   import AdminPage from '$lib/AdminPage.svelte';
   import {applyNativeSystemBars,setNativeSystemBars,ensureNativeConnection,listenNativeDeepLinks,listenNativeSyncStatus,isNativeSyncAvailable,nativeCaughtMessage,nativePickedUploadReady,NativeSync,pickedUploadMessage,signOutNativeDevice} from '$lib/native-sync';
   import {androidAppMagicUrl,listenMagicHandoff,magicSurface,parseMagicHandoff,shouldHandoffMagic,type MagicHandoff} from '$lib/magic-handoff';
-  import {backTarget,hasBackLayer,isTabEntry,navigationHistoryState,navigationPhoneFolder,hasNavigationBack,restoreNavigationHistory} from '$lib/native-back-navigation';
+  import {backTarget,hasBackLayer,isTabEntry,navigationHistoryState,restoreNavigationHistory} from '$lib/native-back-navigation';
   import {dismissPreviewBack} from '$lib/preview-back';
   type Transfer = {id:string;file:File;parent:string|null;connectorId:string;spaceId:string;progress:number;status:'queued'|'uploading'|'done'|'error'|'cancelled';stage?:'preparing'|'direct'|'relay'|'saving';error:string;previewUrl?:string;overwrite?:boolean;retried?:boolean;canOverwrite?:boolean;replaced?:boolean;xhr?:XMLHttpRequest;controller?:AbortController};
   type BatchOperation = {id:string;albumUploadName?:string;kind:'move'|'copy';status:'pending'|'running'|'completed'|'completed_with_errors'|'cancelled';total:number;completed:number;failed:number;cancelRequested?:boolean;items?:{entryId:string;status:string;error?:string}[]};
   const playReviewEmail='playreview@openbacky.com';
   let billingTransaction='';
-  let authProvider:'native'|'magic'='native',guestId='',folderGuestId='',signupEnabled=false,signupMode=false;
+  let authProvider:'native'|'magic'='native',guestId='',folderGuestId='',signupEnabled=false,signupMode=false,newSpace=false,turnstileSiteKey='';
   let codeChallenge='',codeResendAt=0,codeExpiresAt=0;
   let ready=false, user:User|null=null, setup=false, email='', password='', setupToken='', setupKeyHelp='', authError='', busy=false, magicSent=false, magicHandoff:MagicHandoff|null=null;
   $: reviewMode=authProvider==='magic'&&email.trim().toLowerCase()===playReviewEmail;
+  // A likely domain typo is offered once, on the first Continue (click or Enter), never mid-typing.
+  let emailChecked='';
+  $: emailHint=authProvider==='magic'&&!reviewMode&&emailChecked===email?emailSuggestion(email):'';
+  function submitEmail(event:SubmitEvent){if(authProvider==='magic'&&emailChecked!==email&&emailSuggestion(email)){event.preventDefault();emailChecked=email;return;}void requestCode(event);}
   $: if(!reviewMode&&authProvider==='magic')password='';
   type View='you'|'inbox'|'search'|'files'|'albums'|'shares'|'received'|'storage'|'connectors'|'users'|'account'|'billing'|'trash'|'activity'|'operations'|'device-backup'|'device-cleanup'|'free-up-space'|'config';
   const pageRefresh=setPageRefresh(writable<(()=>Promise<void>)|null>(null));
@@ -198,6 +214,8 @@
   let cleanupFrom:CleanupOrigin='device-backup',backupFrom:BackupOrigin='tab';
   // The header's DeviceCleanupHint keeps scanning (Backup reads it too); You shows what it found.
   $: cleanupReady=$cleanupState.loading||$cleanupState.error?0:$cleanupState.items.reduce((sum,item)=>sum+item.size,0);
+  // phoneAlbum: the phone media folder open on /albums/phone (Android app only).
+  let phoneAlbum='';
   let view:View='files', albumId:string|null=null, libraryMode:LibraryMode='media', parent:string|null=null, entries:Entry[]=[], breadcrumbs:{id:string;name:string}[]=[];
   let connections:Connector[]=[], locationId='root',locationPickerOpen=false,spaceId='',spaceEmail='';
   let lastLibraryLocation:{userId:string;spaceId:string;id:string}|null=null;
@@ -214,7 +232,7 @@
   $: bulkAccess=selectionAccess(bulkItems,folderAccess);
   $: access=modal&&selected?.libraryShare?grantAccess(selected.libraryShare):modal&&!selected&&bulkItems.length?bulkAccess:folderAccess;
   $: sharedRoleLabel=libraryGrant?.permission==='MANAGE'?'Manage':libraryGrant?.permission==='CONTRIBUTE'?'Contribute':'View';
-  function sharedListingParams(){const listingView=libraryMode==='documents'?'documents':libraryMode==='media'&&!q?'media':'files';return addCollectionFilters(new URLSearchParams({sort:librarySort,direction:libraryDirection,view:listingView}),{name:libraryName,tag:'',favourite:libraryFavourite,from:libraryFrom,to:libraryTo,fileType:libraryFileType});}
+  function sharedListingParams(){const listingView=libraryMode==='documents'?'documents':libraryMode==='media'&&!q?'media':'files';return addCollectionFilters(new URLSearchParams({sort:librarySort,direction:libraryDirection,view:listingView}),{name:libraryName,tag:'',favourite:libraryFavourite,from:libraryFrom,to:libraryTo,...(libraryMode==='media'?{takenFrom,takenTo}:{}),fileType:libraryFileType});}
   function itemAccess(entry:Entry){return entry.libraryShare?grantAccess(entry.libraryShare):folderAccess;}
   function itemPaths(entry:{id:string;libraryShare?:Entry['libraryShare']}){return entryPaths(entry,entry.libraryShare?grantAccess(entry.libraryShare):folderAccess,entry.libraryShare?.downloadId||(receivedShare?'':libraryDownloadShare));}
   $: libraryFeedView=view==='files'&&(libraryMode==='media'||libraryMode==='documents')&&!parent&&!q&&!spaceId&&!receivedShare;
@@ -237,12 +255,12 @@
   $: librarySelection=selecting||bulkSelected.size>0;
   $: photosView=view==='files'&&libraryMode==='media'&&!q;
   // Loaded items, '+' while more can load: in the toolbar, or the View options summary on phones.
-  $: photosCount=timelineFiles.length.toLocaleString()+(nextCursor||phoneMore?'+':'')+(timelineFiles.length===1?' item':' items');
+  $: photosCount=timelineFiles.length.toLocaleString()+(moreMedia?'+':'')+(timelineFiles.length===1?' item':' items');
   // Recently added is Photos sorted by date added, newest first, so View options and the chip agree.
   $: recentlyAdded=librarySort==='uploaded'&&libraryDirection==='desc';
   function toggleRecentlyAdded(){librarySort=recentlyAdded?'created':'uploaded';libraryDirection='desc';if(libraryGrouping==='none')libraryGrouping='month';void changeLibraryControls('sort');}
   let librarySort:MediaSort='created',libraryDirection:SortDirection='desc',libraryGrouping:DateGrouping='month';
-  let libraryFavourite=false,libraryTag='',libraryFrom='',libraryTo='',libraryName='',libraryFileType:FileTypeFilter='';
+  let libraryFavourite=false,libraryTag='',libraryFrom='',libraryTo='',takenFrom='',takenTo='',libraryName='',libraryFileType:FileTypeFilter='';
   let loadAction:'refresh'|'more'='refresh';
   let shareState=readSharedLinksViewState(new URLSearchParams());
   let modal:''|'folder'|'rename'|'delete'|'move'|'copy'|'share'|'details'|'bulk-move'|'bulk-copy'|'album'|'bulk-album'|'bulk-download'|'bulk-share'='', selected:any=null, inputName='', modalError='', menu:string|null=null;
@@ -259,7 +277,8 @@
   function forgetBrowserUpload(id:string){if(!isNativeSyncAvailable())return;browserUploadIds=browserUploadIds.filter(value=>value!==id);saveBrowserUploadIds();}
   let receivedShare:string|null=null,receivedDetail:ReceivedDetail|null=null;
   let albumListState=readAlbumViewState(new URLSearchParams()),albumMediaState=readAlbumViewState(new URLSearchParams(),true),albumCanAdd=false;
-  let albumHeading:{id:string;title:string;cover:AlbumHeroCover|null;detail:string;people:Snippet|null}|null=null;
+  let albumHeading:{id:string;title:string;cover:AlbumHeroCover|null;film?:FilmCover;detail:string;people:Snippet|null}|null=null;
+  $: heroFilm=view==='albums'&&albumId&&albumHeading?.id===albumId?albumHeading.film:undefined;
   $: albumHero=view==='albums'&&albumId&&albumHeading?.id===albumId?albumHeading.cover:null;
   /** Closing an album reverses its card's morph: the hero shrinks back into the card once the list draws it (or fades). */
   function closeAlbum(){
@@ -274,18 +293,6 @@
   const sheetModals=['share','album','bulk-album','bulk-share'];
   function shareAlbumNext(id:string,way:'household'|'external'|'link'='household'){albumShareFor=id;albumShareWay=way;openAlbum(id);}
   let unread=0,snapshotAt=0,albumCreateRequest=0,albumAddRequest=0;
-  let backupTab:'backup'|'phone'='backup',phoneTask:PhoneTask|null=null,phoneFolder='';
-  function selectBackupTab(tab:'backup'|'phone'){
-    backupTab=tab;phoneTask=null;phoneFolder='';writeRoute();
-  }
-  function openPhoneTask(task:PhoneTask,folder=''){
-    if(backupTab!=='phone')selectBackupTab('phone');
-    const replace=phoneTask!==null&&!folder;phoneTask=task;phoneFolder=folder;writeRoute(replace);
-  }
-  function closePhoneTask(){
-    if(hasNavigationBack(history.state,navigationScope()))history.back();
-    else{backupTab='phone';phoneTask=null;phoneFolder='';writeRoute(true);}
-  }
   let publicToken='', sharedFile:{name:string;size:number;expires:number;kind?:string|null}|null=null, publicError='';
   let toastTimer:ReturnType<typeof setTimeout>;
   $: active=transfers.filter(t=>t.status==='uploading'||t.status==='queued').length;
@@ -309,7 +316,7 @@
   $: personalPercentage=storage.quota ? Math.min(100,managedUsed/storage.quota*100) : 0;
   $: householdOthers=storage.householdManagedUsed===undefined?0:Math.max(0,storage.householdManagedUsed-managedUsed);
   $: title=q.trim()&&view!=='search'?'Search results':view==='inbox'?'Inbox':view==='search'?'Search':view==='albums'?'Albums':view==='you'?'You':view==='shares'||view==='received'?'Shared':view==='free-up-space'?'Free up space':view==='storage'?'Storage':view==='users'?'Household':view==='account'?'Profile and sign-in':view==='billing'?'Plans & billing':view==='trash'?'Trash':view==='activity'?'Activity':view==='operations'?'System status':view==='config'?'Admin':view==='device-backup'?'Device backup':view==='device-cleanup'?'Free up space':breadcrumbs.at(-1)?.name||(libraryMode==='media'?'Photos':'Files');
-  $: libraryFilterActive=!!(libraryFavourite||libraryTag||libraryFrom||libraryTo||libraryName||libraryFileType)||phoneReady&&phoneShow!=='all';
+  $: libraryFilterActive=!!(libraryFavourite||libraryTag||libraryFrom||libraryTo||photosView&&(takenFrom||takenTo)||libraryName||libraryFileType)||phoneRules.marks&&phoneShow!=='all';
   $: visibleEntries=entries.filter(entry=>(view!=='files'||libraryMode!=='documents'||isDocumentFile(entry))&&matchesFileType(entry,libraryFileType));
   $: sortedEntries=online?visibleEntries:sortEntries(visibleEntries,librarySort,libraryDirection,view==='files'&&libraryMode==='files');
   let wakeActivity=()=>{};
@@ -317,7 +324,7 @@
   $: activityOwner=view==='files'&&!user?.mustChangePassword&&user?.onboardingComplete!==false&&online&&!spaceId&&!sharedLibrary&&!libraryShareId&&!receivedShare&&!q?user?.id||'':'';
   $: pendingUploads=activityOwner&&pendingActivity?.owner===activityOwner&&!libraryFavourite&&!libraryTag?pendingActivity.pending:[];
   $: displayedEntries=librarySlots(sortedEntries,pendingUploads,
-    {mode:libraryMode,parent,location:locationId,feed:libraryFeedView,name:libraryName,fileType:libraryFileType,from:libraryFrom,to:libraryTo,sort:librarySort,direction:libraryDirection,more:!!nextCursor});
+    {mode:libraryMode,parent,location:locationId,feed:libraryFeedView,name:libraryName,fileType:libraryFileType,from:libraryFrom,to:libraryTo,takenFrom,takenTo,sort:librarySort,direction:libraryDirection,more:!!nextCursor});
   let pausedDevice='',pausedQuery='',pausedRequest=0,pausedUploadIds=new Set<string>();
   $: void matchPausedUploads(activityOwner,pausedDevice,pendingUploads);
   async function matchPausedUploads(owner:string,device:string,pending:PendingUpload[]){
@@ -349,33 +356,52 @@
   // A phone preview cache never outlives the account that loaded it.
   $: if((user?.id||'')!==phoneThumbnailUser){if(phoneThumbnailUser&&preview?.phone)preview=null;phoneThumbnailUser=user?.id||'';phoneThumbnails.dispose();phoneThumbnails=createDeviceThumbnailLoader(input=>NativeSync.deviceThumbnail(input));phoneAccessDismissed=readPhoneAccessDismissed();}
   $: phoneRules=phoneScope({available:isNativeSyncAvailable(),photosFeed:photosView&&libraryFeedView&&online&&!sharedLibrary&&!libraryShareId,sort:librarySort,direction:libraryDirection,location:locationId,favourite:libraryFavourite,tag:libraryTag,name:libraryName,from:libraryFrom,to:libraryTo,fileType:libraryFileType});
-  $: phoneTimeline.activate(user&&phoneRules.marks?user.id+':'+listRequest:'',user?.id||'');
+  $: phoneTimeline.activate(user&&phoneRules.marks?user.id+':'+listRequest:'',user?.id||'',takenFrom,takenTo);
   $: phoneReady=phoneRules.marks&&$phoneTimeline.status==='ready';
-  $: photoSlots=(libraryMode==='media'&&!q?displayedEntries.filter(entry=>entry.kind==='file'&&(entry.preview_kind==='image'||entry.preview_kind==='video')):[]) as TimelineSlot[];
-  $: serverOldest=photoSlots.reduce((oldest,entry)=>entry.pendingUpload?oldest:Math.min(oldest,mediaDate(entry)),Infinity);
+  $: phoneUnavailable=phoneRules.marks&&$phoneTimeline.status==='unavailable';
+  $: phoneFilterUnavailable=phoneRules.marks&&!phoneReady&&phoneShow!=='all';
+  $: includePhoneTiles=phoneRules.phoneTiles&&(!(takenFrom||takenTo)||$phoneTimeline.contentPaging);
+  $: mediaSlots=(libraryMode==='media'&&!q?displayedEntries.filter(entry=>entry.kind==='file'&&(entry.preview_kind==='image'||entry.preview_kind==='video')):[]) as TimelineSlot[];
+  $: photoSlots=librarySort==='created'?[...mediaSlots].sort((a,b)=>(photoCalendarTime(a)-photoCalendarTime(b))*(libraryDirection==='desc'?-1:1)):mediaSlots;
+  $: serverOldest=photoSlots.reduce((oldest,entry)=>entry.pendingUpload?oldest:Math.min(oldest,photoCalendarTime(entry)),Infinity);
   // The phone keeps pace with each server page, a few pages at a time; Load more reads the rest.
   // Keyed per listing too: a refresh restarts the phone at page 1 even when the server page is the same.
   $: if(phoneReady&&nextCursor&&listRequest+':'+serverOldest!==phoneExtendedFor){phoneExtendedFor=listRequest+':'+serverOldest;void phoneTimeline.extend(serverOldest);}
-  $: phoneHorizon=phoneReady?timelineHorizon({more:!!nextCursor,oldest:serverOldest},{more:$phoneTimeline.more,oldestAdded:$phoneTimeline.oldestAdded}):-Infinity;
-  $: timelineSlots=phoneReady?showSlots(mergeTimeline(photoSlots,$phoneTimeline.items,{receipts:$phoneTimeline.receipts,horizon:phoneHorizon,covered:$phoneTimeline.more?$phoneTimeline.oldestAdded:-Infinity,phoneTiles:phoneRules.phoneTiles,kind:phoneRules.kind,limited:$phoneTimeline.limited,pendingJobs:new Set(pendingUploads.map(upload=>upload.id))}),phoneShow):photoSlots;
-  $: if(phoneReady&&phoneRules.phoneTiles)void phoneTimeline.confirm(receiptTargets($phoneTimeline.items,new Set(photoSlots.map(entry=>entry.id)),$phoneTimeline.receipts,nextCursor?serverOldest:-Infinity));
-  $: phoneMore=phoneReady&&$phoneTimeline.more;
+  $: phoneHorizon=phoneReady?timelineHorizon({more:!!nextCursor,oldest:serverOldest},{more:!!$phoneTimeline.nextCursor,oldest:$phoneTimeline.oldest}):-Infinity;
+  $: timelineSlots=phoneReady?showSlots(mergeTimeline(photoSlots,$phoneTimeline.items,{receipts:$phoneTimeline.receipts,horizon:phoneHorizon,covered:$phoneTimeline.nextCursor?$phoneTimeline.oldest:-Infinity,phoneTiles:includePhoneTiles,kind:phoneRules.kind,limited:$phoneTimeline.limited,pendingJobs:new Set(pendingUploads.map(upload=>upload.id))}),phoneShow):phoneFilterUnavailable?[]:photoSlots;
+  $: if(phoneReady&&includePhoneTiles)void phoneTimeline.confirm(receiptTargets($phoneTimeline.items,new Set(photoSlots.map(entry=>entry.id)),$phoneTimeline.receipts,nextCursor?serverOldest:-Infinity));
+  $: phoneMore=phoneReady&&!!$phoneTimeline.nextCursor&&(includePhoneTiles||phoneShow!=='all');
   $: notBackedUp=phoneReady&&phoneShow==='not-backed-up'?timelineSlots.filter(slot=>slot.presence==='phone').length:0;
-  $: timelineFiles=phoneReady?timelineSlots.filter(slot=>!slot.pendingUpload):selectableFiles;
-  $: mediaGroups=libraryMode==='media'&&!q?groupEntries(timelineSlots,libraryGrouping,libraryDirection,librarySort):[];
+  const uploadTime=(entry:Entry)=>entry.created;
+  $: timelineDate=librarySort==='created'?(photosView?photoCalendarTime:mediaDate):uploadTime;
+  $: timelineFiles=photosView?timelineSlots.filter(slot=>!slot.pendingUpload):selectableFiles;
+  $: mediaGroups=libraryMode==='media'&&!q?groupEntries(timelineSlots,libraryGrouping,libraryDirection,librarySort,photoCalendarTime):[];
   const phoneAccessKey=()=>'openbacky.phone-timeline.access-card.'+(user?.id||'');
   function readPhoneAccessDismissed(){try{return localStorage.getItem(phoneAccessKey())==='1';}catch{return false;}}
   function dismissPhoneAccess(){phoneAccessDismissed=true;try{localStorage.setItem(phoneAccessKey(),'1');}catch{/* The card stays closed for this visit. */}}
   async function allowPhoneAccess(settings=false){try{await phoneTimeline.requestAccess(settings);}catch(error){toast(nativeCaughtMessage(error));}}
   /** Load more: the phone first while it lags the loaded server window, then the server. */
-  async function loadMoreMedia(size?:number){if(phoneMore&&(!nextCursor||$phoneTimeline.oldestAdded>=serverOldest)){await phoneTimeline.extend(-Infinity,2);return;}await loadMore(size);}
+  function mediaPagePosition(){return moreMedia?JSON.stringify([nextCursor,phoneMore?$phoneTimeline.nextCursor:null]):null;}
+  async function loadMoreMedia(size?:number){
+    const request=listRequest;
+    if(phoneMore&&(!nextCursor||$phoneTimeline.oldest>=serverOldest)){
+      const before=timelineFiles.length;
+      await phoneTimeline.extend(-Infinity,2);await tick();
+      // A phone page can consist entirely of already-visible backups. Let the
+      // same tap advance the cloud feed when the merge exposed no new tile.
+      if(request!==listRequest||!nextCursor||phoneFilterUnavailable||timelineFiles.length>before)return;
+    }
+    await loadMore(size);
+  }
+  function setLibraryFavourite(item:Entry,value:boolean){
+    entries=entries.map(entry=>entry.id===item.id?{...entry,favourite:value}:entry);
+  }
   function openPhoneSlot(slot:TimelineSlot){
     if(librarySelection){toggleSelection(slot);return;}
     if(!slot.phone)return;
     if(slot.phone.kind==='video'&&!$phoneTimeline.deviceVideoPlayback){void NativeSync.openDeviceMedia({items:[{id:slot.phone.id,revision:slot.phone.revision}]}).catch(error=>toast(nativeCaughtMessage(error)));return;}
     preview=slot;
   }
-  function openPhoneBackup(){navigate('device-backup');backupTab='phone';writeRoute(true);}
   // Step 2 actions (src/lib/phone-actions.ts has the rules). PhoneActions owns every phone trash and
   // upload; openBacky deletes come back here, to the Photos delete below.
   let phoneActions:PhoneActions|undefined,phoneActionsBusy=false,phoneDelete:OpenBackyDelete|null=null,trashRetentionDays:number|null=null,retentionAsked=false;
@@ -393,7 +419,7 @@
   $: slideshowEntries=viewerEntries.filter(slot=>slot.preview_kind==='image'||slot.preview_kind==='video');
   $: viewerIndex=preview?previewIndex(viewerEntries,preview):-1;
   $: slideIndex=preview?previewIndex(slideshowEntries,preview):-1;
-  $: moreViewerEntries=!!nextCursor||phoneMore;
+  $: moreMedia=!phoneFilterUnavailable&&(!!nextCursor||phoneMore);
   /** After a phone action: re-read the feed and the phone so the marks move. */
   async function phoneChanged(forget:string[]){clearSelection();wakeActivity();await refresh();await phoneTimeline.refresh(forget);}
   async function freeUpSelected(){if(phonePlan&&await phoneActions?.freeUp(phonePlan.freeUp))clearSelection();}
@@ -440,7 +466,7 @@
   $: fileGroups=libraryGrouping==='none'||!isDateSort(librarySort)?[{key:'all',label:'All items',stamp:0,entries:displayedEntries}]:[...(displayedEntries.some(entry=>entry.kind==='folder')?[{key:'folders',label:'Folders',stamp:0,entries:displayedEntries.filter(entry=>entry.kind==='folder')}]:[]),...groupEntries(displayedEntries.filter(entry=>entry.kind==='file'),libraryGrouping,libraryDirection,librarySort)];
   // A folder lists from its own storage, so an address without ?storage= (a reload or a shared link) still opens it.
   function listingConnector(){return locationId==='root'?(parent?'':'all'):locationId;}
-  function libraryFilterParams(params:URLSearchParams){return addCollectionFilters(params,{name:libraryName,tag:libraryTag,favourite:libraryFavourite,from:libraryFrom,to:libraryTo,fileType:libraryFileType});}
+  function libraryFilterParams(params:URLSearchParams){return addCollectionFilters(params,{name:libraryName,tag:libraryTag,favourite:libraryFavourite,from:libraryFrom,to:libraryTo,...(libraryMode==='media'?{takenFrom,takenTo}:{}),fileType:libraryFileType});}
   $: selectableFiles=sortedEntries.filter(entry=>entry.kind==='file'&&(!(view==='files'&&libraryMode==='media'&&!q)||entry.preview_kind==='image'||entry.preview_kind==='video'));
   // What selection walks: openBacky files, plus phone tiles in timeline order on the Android app.
   $: selectionOrder=phoneReady?(timelineFiles as TimelineSlot[]).filter(slot=>!!slot.phone||selectableIds.has(slot.id)).map(slot=>slot.id):selectableFiles.map(entry=>entry.id);
@@ -476,14 +502,15 @@
   let libraryMonths:Set<number>|null=null,monthsKey='',monthsAt=0;
   function loadLibraryMonths(params:URLSearchParams){
     if(!user||!libraryFeedView||!isDateSort(librarySort)){libraryMonths=null;monthsKey='';return;}
-    const query=new URLSearchParams(params);for(const name of ['direction','cursor'])query.delete(name);query.set('offset',String(new Date().getTimezoneOffset()));
+    const query=new URLSearchParams(params);for(const name of ['direction','cursor'])query.delete(name);query.set('timeZone',Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC');
     // The account is part of the key, so another sign-in never reuses or receives these counts.
     const key=user.id+'?'+query;if(key===monthsKey&&Date.now()-monthsAt<120000)return;
     if(key!==monthsKey)libraryMonths=null;monthsKey=key;monthsAt=Date.now();
     void api('/library-feed/months?'+query).then(result=>{if(monthsKey===key)libraryMonths=knownMonths(result.months);}).catch(()=>{if(monthsKey===key)monthsAt=0;/* The sheet falls back to loaded months. */});
   }
-  async function jumpToLibraryDate(value:string,signal?:AbortSignal,month=false){if(!value||loading)return false;const request=listRequest;return seekMediaDate({value,items:()=>timelineFiles,cursor:()=>nextCursor||phoneMore?(nextCursor||'')+'|'+$phoneTimeline.items.length:null,loadMore:()=>loadMoreMedia(jumpPage),sort:librarySort,direction:libraryDirection,target:'#library-view-panel',current:()=>request===listRequest,signal,month});}
-  let timeline:MobileTimeline|undefined;
+  async function jumpToLibraryDate(value:string,signal?:AbortSignal,month=false){if(!value||loading)return false;const request=listRequest;return seekMediaDate({value,date:timelineDate,items:()=>timelineFiles,cursor:mediaPagePosition,scrollTarget:id=>photoGrid?.scrollTarget(id),loadMore:()=>loadMoreMedia(jumpPage),sort:librarySort,direction:libraryDirection,target:'#library-view-panel',current:()=>request===listRequest,signal,month});}
+  let timeline:MobileTimeline|undefined,photoGrid:GridNavigation<TimelineSlot>|undefined;
+  $: windowPhotos=timelineSlots.length>virtualGridThreshold;
   function icon(entry:Entry) { return entry.kind==='folder'?Folder:entry.mime?.startsWith('image/')?FileImage:entry.mime?.startsWith('video/')?FileVideo:entry.mime?.startsWith('audio/')?Music2:/pdf|text|document/.test(entry.mime||'')?FileText:FileIcon; }
   // The serial lets a repeated message show again as its own toast.
   let toastSerial=0;
@@ -538,13 +565,14 @@
     if(result.limited)selectionLimitToast(`You can select up to ${selectionLimit} files. Deselect a file to choose another.`);
   }
   function readRoute(){
-    albumId=null;sharedLibrary=false;libraryShareId='';receivedShare=null;receivedDetail=null;
+    albumId=null;phoneAlbum='';sharedLibrary=false;libraryShareId='';receivedShare=null;receivedDetail=null;
     if(/^\/recent\/?$/.test(location.pathname))history.replaceState(history.state,'',recentAddress(new URLSearchParams(location.search)));
     const params=new URLSearchParams(location.search), storageLocation=params.get('storage');
     const folder=/^\/library\/([0-9a-f-]{36})\/?$/.exec(location.pathname), album=/^\/albums\/([0-9a-f-]{36})\/?$/.exec(location.pathname), received=/^\/received\/([0-9a-f-]{36})\/?$/.exec(location.pathname), page=/^\/([a-z-]+)\/?$/.exec(location.pathname);
     if(location.pathname==='/billing'||location.pathname==='/billing/'){view='billing';parent=null;billingTransaction=/^txn_[a-z0-9]{26}$/.test(params.get('_ptxn')||'')?params.get('_ptxn')!:'';}
     else if(/^\/storage\/free-up-space\/?$/.test(location.pathname)){view='free-up-space';parent=null;}
     else if(album){view='albums';albumId=album[1];parent=null;receivedShare=null;}
+    else if(/^\/albums\/phone\/?$/.test(location.pathname)){view='albums';parent=null;receivedShare=null;phoneAlbum=readPhoneAlbumFolder(params.get('folder'));}
     else if(received){view='received';parent=null;receivedShare=received[1];}
     else if(folder){view='files';parent=folder[1];receivedShare=null;locationId=storageLocation==='managed'?'':storageLocation||'root';libraryMode=readLibraryMode(params);if(libraryMode==='media'){libraryMode='files';params.set('mode','files');}}
     else if(/^\/shared\/?$/.test(location.pathname)){view=sharedSideOf(params)==='links'?'shares':'received';parent=null;receivedShare=null;}
@@ -552,23 +580,20 @@
     else if(page&&pageViews.has(page[1] as View)){view=page[1]==='connectors'?'storage':page[1] as View;albumId=null;parent=null;receivedShare=null;}
     else{view='files';parent=null;}
     if((view==='files'||view==='albums')&&/^[0-9a-f-]{36}$/.test(params.get('share')||''))receivedShare=params.get('share');
-    backupTab=view==='device-backup'&&params.get('tab')==='phone'?'phone':'backup';
-    const task=params.get('task');phoneTask=backupTab==='phone'&&(task==='gallery'||task==='album')?task:null;
-    restorePhoneFolder();
-    if(view==='files'&&storageLocation==='device'&&!params.get('share')){view='device-backup';backupTab='phone';locationId='root';parent=null;history.replaceState(history.state,'','/device-backup?tab=phone');}
+    // Device backup's On this phone tab was retired: its phone folders are phone albums on Albums now.
+    if(view==='device-backup'&&params.get('tab')==='phone'||view==='files'&&storageLocation==='device'&&!params.get('share')){view='albums';albumId=null;parent=null;locationId='root';history.replaceState(history.state,'','/albums');}
     if(view==='files'){sharedLibrary=!!receivedShare||params.get('household')==='1';libraryShareId=receivedShare||params.get('folderShare')||'';}
-    if(view==='albums'){if(!receivedShare)albumListState=readAlbumViewState(params,false,albumId?'list.':'');albumMediaState=readAlbumViewState(params,true);}
+    if(view==='albums'){if(!receivedShare)albumListState=readAlbumViewState(params,false,albumId||phoneAlbum?'list.':'');albumMediaState=readAlbumViewState(params,true);}
     if(view==='shares')shareState=readSharedLinksViewState(params);
     ({backup:backupFrom,cleanup:cleanupFrom}=readBackupOrigins(view,params));
     q=params.get('q')||'';if(view==='search')searchState=readSearchViewState(params);
-    if(view==='files'){const state=readLibraryViewState(params);librarySort=state.sort;libraryDirection=state.direction;libraryGrouping=state.grouping;libraryFavourite=state.favourite;libraryTag=state.tag;libraryFrom=state.from;libraryTo=state.to;libraryName=state.name;phoneShow=readPhoneShow(params.get('show'));libraryFileType=supportsFileType(state.fileType,libraryMode==='files'?'all':libraryMode)?state.fileType:'';grid=state.grid;if(libraryMode==='files')fileGrid=grid;else if(libraryMode==='documents')documentGrid=grid;}
+    if(view==='files'){const state=readLibraryViewState(params);librarySort=state.sort;libraryDirection=state.direction;libraryGrouping=state.grouping;libraryFavourite=state.favourite;libraryTag=state.tag;libraryFrom=state.from;libraryTo=state.to;takenFrom=state.takenFrom||'';takenTo=state.takenTo||'';libraryName=state.name;phoneShow=readPhoneShow(params.get('show'));libraryFileType=supportsFileType(state.fileType,libraryMode==='files'?'all':libraryMode)?state.fileType:'';grid=state.grid;if(libraryMode==='files')fileGrid=grid;else if(libraryMode==='documents')documentGrid=grid;}
   }
-  function route(){const path=view==='free-up-space'?'/storage/free-up-space':view==='albums'&&albumId?`/albums/${albumId}`:view==='received'&&receivedShare?`/received/${receivedShare}`:view==='files'?(parent?`/library/${parent}`:'/library'):`/${view}`;const params=new URLSearchParams();writeBackupOrigins(view,{backup:backupFrom,cleanup:cleanupFrom},params);if(view==='free-up-space'){const scope=new URLSearchParams(location.search).get('location');if(scope==='managed'||/^[a-f0-9-]{36}$/.test(scope||''))params.set('location',scope!);}if(receivedShare&&(view==='files'||view==='albums'))params.set('share',receivedShare);if(view==='files'&&!receivedShare&&locationId!=='root')params.set('storage',locationId==='all'?'all':locationId||'managed');if(view==='files'&&sharedLibrary&&!receivedShare){params.set('household','1');if(libraryShareId)params.set('folderShare',libraryShareId);}if(view==='device-backup'&&backupTab==='phone'){params.set('tab','phone');if(phoneTask)params.set('task',phoneTask);}if(q.trim())params.set('q',q.trim());else if(view==='files'&&libraryMode!=='media')params.set('mode',libraryMode);if(view==='files'){writeLibraryViewState(params,{sort:librarySort,direction:libraryDirection,grouping:libraryGrouping,favourite:libraryFavourite,tag:libraryTag,from:libraryFrom,to:libraryTo,name:libraryName,fileType:libraryFileType,grid});if(libraryMode==='media'&&phoneShow!=='all')params.set('show',phoneShow);}if(view==='albums'){if(!receivedShare)writeAlbumViewState(params,albumListState,false,albumId?'list.':'');if(albumId)writeAlbumViewState(params,albumMediaState,true);}if(view==='shares')writeSharedLinksViewState(params,shareState);if(view==='search')writeSearchViewState(params,searchState);if(view==='shares'||(view==='received'&&!receivedShare))return sharedAddress(view==='shares'?'links':'received',params);return path+(params.size?'?'+params:'');}
+  function route(){const path=view==='free-up-space'?'/storage/free-up-space':view==='albums'&&albumId?`/albums/${albumId}`:view==='albums'&&phoneAlbum?'/albums/phone':view==='received'&&receivedShare?`/received/${receivedShare}`:view==='files'?(parent?`/library/${parent}`:'/library'):`/${view}`;const params=new URLSearchParams();writeBackupOrigins(view,{backup:backupFrom,cleanup:cleanupFrom},params);if(view==='free-up-space'){const scope=new URLSearchParams(location.search).get('location');if(scope==='managed'||/^[a-f0-9-]{36}$/.test(scope||''))params.set('location',scope!);}if(receivedShare&&(view==='files'||view==='albums'))params.set('share',receivedShare);if(view==='files'&&!receivedShare&&locationId!=='root')params.set('storage',locationId==='all'?'all':locationId||'managed');if(view==='files'&&sharedLibrary&&!receivedShare){params.set('household','1');if(libraryShareId)params.set('folderShare',libraryShareId);}if(q.trim())params.set('q',q.trim());else if(view==='files'&&libraryMode!=='media')params.set('mode',libraryMode);if(view==='files'){writeLibraryViewState(params,{sort:librarySort,direction:libraryDirection,grouping:libraryGrouping,favourite:libraryFavourite,tag:libraryTag,from:libraryFrom,to:libraryTo,...(libraryMode==='media'?{takenFrom,takenTo}:{}),name:libraryName,fileType:libraryFileType,grid});if(libraryMode==='media'&&phoneShow!=='all')params.set('show',phoneShow);}if(view==='albums'){if(phoneAlbum&&!albumId)params.set('folder',phoneAlbum);if(!receivedShare)writeAlbumViewState(params,albumListState,false,albumId||phoneAlbum?'list.':'');if(albumId)writeAlbumViewState(params,albumMediaState,true);}if(view==='shares')writeSharedLinksViewState(params,shareState);if(view==='search')writeSearchViewState(params,searchState);if(view==='shares'||(view==='received'&&!receivedShare))return sharedAddress(view==='shares'?'links':'received',params);return path+(params.size?'?'+params:'');}
   function navigationScope(){return JSON.stringify([user?.id||'',spaceId]);}
-  function restorePhoneFolder(){phoneFolder=phoneTask==='gallery'?navigationPhoneFolder(history.state,navigationScope()):'';}
-  function writeRoute(replace=false,tabEntry=false){const next=route(),changed=location.pathname+location.search!==next,push=changed&&!replace;history[push?'pushState':'replaceState'](navigationHistoryState(history.state,navigationScope(),push,view==='device-backup'&&phoneTask==='gallery'?phoneFolder:'',push&&tabEntry),'',next);analyticsNavigation();}
+  function writeRoute(replace=false,tabEntry=false){const next=route(),changed=location.pathname+location.search!==next,push=changed&&!replace;history[push?'pushState':'replaceState'](navigationHistoryState(history.state,navigationScope(),push,push&&tabEntry),'',next);analyticsNavigation();}
   async function changeLibraryControls(kind:'sort'|'group'|'filter'){await tick();clearSelection();writeRoute(true);if(kind!=='group')await refresh();}
-  function clearLibraryFilters(){phoneShow='all';libraryFavourite=false;libraryTag='';libraryFrom='';libraryTo='';libraryName='';libraryFileType='';void changeLibraryControls('filter');}
+  function clearLibraryFilters(){phoneShow='all';libraryFavourite=false;libraryTag='';libraryFrom='';libraryTo='';takenFrom='';takenTo='';libraryName='';libraryFileType='';void changeLibraryControls('filter');}
   async function refresh() {
     const request=++listRequest;loading=true;loadAction='refresh';loadError='';snapshotAt=0;
     if(view==='config'&&!user?.isSuperadmin){view='files';writeRoute(true);}
@@ -584,7 +609,7 @@
       void Promise.all([api('/uploads'),api('/notifications?limit=1')]).then(([uploads,notifications])=>{if(request===listRequest){loadBrowserUploadIds();recoverable=uploads.uploads;unread=notifications.unread;}}).catch(()=>{});
       return;
     }
-    const snapshotKey=JSON.stringify([view,view==='files'?libraryMode:null,locationId,parent,q,spaceId,librarySort,libraryDirection,libraryFavourite,libraryTag,libraryFrom,libraryTo,libraryName,...(libraryFileType?[libraryFileType]:[])]);
+    const snapshotKey=JSON.stringify([view,view==='files'?libraryMode:null,locationId,parent,q,spaceId,librarySort,libraryDirection,libraryFavourite,libraryTag,libraryFrom,libraryTo,libraryName,...(libraryMode==='media'&&(takenFrom||takenTo)?[takenFrom,takenTo]:[]),...(libraryFileType?[libraryFileType]:[])]);
     if(!online){const cached=user?readSnapshot(user.id,snapshotKey):null;entries=cached?.entries||[];breadcrumbs=cached?.breadcrumbs||[];snapshotAt=cached?.saved||0;nextCursor=null;loading=false;return;}
 
     try {
@@ -625,13 +650,20 @@
   }
   async function loadMore(size?:number){if(!nextCursor||loading)return;loading=true;loadAction='more';loadError='';const request=listRequest;try{if(sharedLibrary&&libraryShareId&&parent){const params=sharedListingParams();params.set('entry',parent);params.set('cursor',nextCursor);const result=await api('/received/'+libraryShareId+'?'+params);if(request===listRequest){entries=[...entries,...result.entries.map(fromReceivedEntry)];nextCursor=result.nextCursor;}return;}const listingView=view==='files'&&libraryMode==='documents'?'documents':view==='files'&&libraryMode==='media'&&!q?'media':view;const params=libraryFilterParams(new URLSearchParams({sort:librarySort,direction:libraryDirection,view:listingView,connector:listingConnector(),cursor:nextCursor,...(parent?{parent}:{}),...(q.trim()?{q:q.trim()}:{})}));if(size)params.set('limit',String(size));const result=await api((libraryFeedView?'/library-feed?':'/entries?')+params);if(request===listRequest){entries=[...entries,...result.entries];nextCursor=result.nextCursor;}}catch(e){if(request===listRequest)loadError=(e as Error).message;}finally{if(request===listRequest)loading=false;}}
   /** The Android home is Photos at the top level with no filters (see shell-routes). */
-  function openNativeHome(){clearSelection();view='files';albumId=null;parent=null;locationId='root';libraryMode='media';receivedShare=null;sharedLibrary=false;libraryShareId='';q='';libraryFavourite=false;libraryTag='';libraryFrom='';libraryTo='';libraryName='';libraryFileType='';librarySort='created';libraryDirection='desc';libraryGrouping='month';grid=true;sidebar=false;sidebarExpanded=false;menu=null;}
-  async function reconnect(){const data=await api('/auth/status');online=true;user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';signupEnabled=!!data.signupEnabled;if(user){readRoute();if(Capacitor.isNativePlatform()&&(location.pathname==='/'||location.pathname==='/login'))openNativeHome();writeRoute(true);await refresh();}else clearSnapshots();}
+  // A signed-out visit to a deep link (a notification opens /inbox) is remembered and restored after sign-in.
+  function bounceToLogin(){rememberSignInReturn(location.pathname);history.replaceState(null,'','/login');}
+  function landAfterSignIn(native=false){const home=location.pathname==='/'||location.pathname==='/login',back=takeSignInReturn();if(back&&home){history.replaceState(null,'',back);readRoute();return;}if(Capacitor.isNativePlatform()&&(native||home))openNativeHome();}
+  function openNativeHome(){clearSelection();view='files';albumId=null;parent=null;locationId='root';libraryMode='media';receivedShare=null;sharedLibrary=false;libraryShareId='';q='';libraryFavourite=false;libraryTag='';libraryFrom='';libraryTo='';takenFrom='';takenTo='';libraryName='';libraryFileType='';librarySort='created';libraryDirection='desc';libraryGrouping='month';grid=true;sidebar=false;sidebarExpanded=false;menu=null;}
+  async function reconnect(){const data=await api('/auth/status');online=true;user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';signupEnabled=!!data.signupEnabled;turnstileSiteKey=data.turnstileSiteKey||'';if(user){readRoute();landAfterSignIn();writeRoute(true);await refresh();}else clearSnapshots();}
   $: if(ready)setAnalyticsUser(user?.id||null);
   // Light status-bar icons over the teal shell (public and guest pages have its arched header too);
   // dark icons on the light sign-in pages.
   $: if(ready)setNativeSystemBars(publicToken||guestId||folderGuestId||!!user&&!user.mustChangePassword&&user.onboardingComplete!==false?'shell':'light');
   onMount(()=>{
+    const card=new URLSearchParams(location.search).get('studio');
+    if(card&&/^[0-9a-f-]{36}$/.test(card)){studioId=card;ready=true;return;}
+    eventEntry=eventRoute(location.search);
+    if(eventEntry){ready=true;return;}
     restoreNavigationHistory();
     const stopAnalytics=initAnalytics('app',Capacitor.isNativePlatform()?'android':'web'),stopAnalyticsChoice=mountAnalyticsConsent();
     let backupSummary=backupAnalyticsSummary(),backupAnalyticsUser='',lastQueue='',queueRefresh:ReturnType<typeof setTimeout>|undefined;
@@ -686,7 +718,7 @@
     const prevent=(event:BeforeUnloadEvent)=>{if(collectionUploads.count||transfers.some(t=>['queued','uploading'].includes(t.status))){event.preventDefault();event.returnValue='';}};
     window.addEventListener('beforeunload',prevent);
     const match=/^\/s\/([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname),guest=/^\/guest\/([0-9a-f-]{36})\/?$/.exec(location.pathname),folderGuest=/^\/folder-guest\/([0-9a-f-]{36})\/?$/.exec(location.pathname);
-    const pop=()=>{if(publicToken)return;clearSelection();readRoute();if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){writeRoute(true);void refresh();}else if(!user&&!receivedShare)history.replaceState(null,'','/login');};
+    const pop=()=>{if(publicToken)return;clearSelection();readRoute();if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){writeRoute(true);void refresh();}else if(!user&&!receivedShare)bounceToLogin();};
     window.addEventListener('popstate',pop);
     // Closes the topmost thing over the page; the order matches what sits on top of what.
     const closeLayer=()=>{
@@ -717,27 +749,26 @@
     const stopDeepLinks=listenNativeDeepLinks(path=>{history.replaceState(null,'',path);readRoute();if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){writeRoute(true);void refresh();}});
     const applyMagic=async(handoff:MagicHandoff)=>{history.replaceState(null,'',location.pathname+location.search);magicHandoff=null;magicSent=false;authError='';const verified=await api('/auth/magic/verify','POST',{token:handoff.token});user=verified.user;};
     const takeMagic=(raw:string)=>{const handoff=parseMagicHandoff(raw);if(!handoff)return null;if(shouldHandoffMagic(handoff)){magicHandoff=handoff;return 'handoff';}return handoff;};
-    const stopMagic=listenMagicHandoff(handoff=>{void applyMagic(handoff).then(async()=>{const data=await api('/auth/status');user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){if(Capacitor.isNativePlatform()&&(location.pathname==='/'||location.pathname==='/login'))openNativeHome();writeRoute(true);await refresh();}}).catch(e=>{authError=(e as Error).message;});});
+    const stopMagic=listenMagicHandoff(handoff=>{void applyMagic(handoff).then(async()=>{const data=await api('/auth/status');user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){landAfterSignIn();writeRoute(true);await refresh();}}).catch(e=>{authError=(e as Error).message;});});
     if(match){publicToken=match[1];ready=true;}else if(guest){guestId=guest[1];ready=true;}else if(folderGuest){folderGuestId=folderGuest[1];ready=true;}
-    else (async()=>{signupMode=location.pathname==='/signup';readRoute();const signupToken=new URLSearchParams(location.hash.slice(1)).get('signup');if(signupToken){history.replaceState(null,'',location.pathname+location.search);try{user=(await api('/auth/signup/verify','POST',{token:signupToken})).user;}catch(e){authError=(e as Error).message;}}else{const pending=takeMagic(location.hash);if(pending&&pending!=='handoff'){try{await applyMagic(pending);}catch(e){authError=(e as Error).message;}}else if(pending==='handoff')history.replaceState(null,'',location.pathname+location.search);}const data=await api('/auth/status');user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';signupEnabled=!!data.signupEnabled;if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){restorePhoneFolder();if(Capacitor.isNativePlatform()&&(location.pathname==='/'||location.pathname==='/login'))openNativeHome();writeRoute(true);if(view==='files')ready=true;await refresh();}else if(!user&&!receivedShare&&!(signupMode&&signupEnabled))history.replaceState(null,'','/login');if(!user)restoreCode();else resetCode();})().catch(e=>{authError=e.message;if(!receivedShare&&location.pathname!=='/signup')history.replaceState(null,'','/login');}).finally(()=>ready=true);
+    else (async()=>{signupMode=location.pathname==='/signup';readRoute();const signupToken=new URLSearchParams(location.hash.slice(1)).get('signup');if(signupToken){history.replaceState(null,'',location.pathname+location.search);try{user=(await api('/auth/signup/verify','POST',{token:signupToken})).user;}catch(e){authError=(e as Error).message;}}else{const pending=takeMagic(location.hash);if(pending&&pending!=='handoff'){try{await applyMagic(pending);}catch(e){authError=(e as Error).message;}}else if(pending==='handoff')history.replaceState(null,'',location.pathname+location.search);}const data=await api('/auth/status');user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';signupEnabled=!!data.signupEnabled;turnstileSiteKey=data.turnstileSiteKey||'';if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){landAfterSignIn();writeRoute(true);if(view==='files')ready=true;await refresh();}else if(!user&&!receivedShare&&!(signupMode&&signupEnabled))bounceToLogin();if(!user)restoreCode();else resetCode();})().catch(e=>{authError=e.message;if(!receivedShare&&location.pathname!=='/signup')bounceToLogin();}).finally(()=>ready=true);
     return ()=>{clearTimeout(activityTimer);clearTimeout(queueRefresh);document.removeEventListener('visibilitychange',wakeActivity);pausedRequest++;stopBackupAnalytics();stopAnalytics();stopAnalyticsChoice();disposed=true;removeNativeBack?.();window.removeEventListener('online',update);window.removeEventListener('offline',update);window.removeEventListener('pointerdown',closeMenu);window.removeEventListener('beforeunload',prevent);window.removeEventListener('popstate',pop);stopDeepLinks();stopMagic();clearTimeout(toastTimer);clearTimeout(batchTimer);for(const transfer of transfers)if(transfer.previewUrl)URL.revokeObjectURL(transfer.previewUrl);};
   });
-  async function login(event:SubmitEvent){event.preventDefault();busy=true;authError='';try{const data=await api('/auth/'+(setup?'setup':'login'),'POST',{email,password,setupToken});user=data.user;setup=false;password='';setupToken='';if(!user!.mustChangePassword){if(Capacitor.isNativePlatform())openNativeHome();writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
-  async function passkeySignedIn(){const data=await api('/auth/status');user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';resetCode();setAnalyticsUser(user?.id||null);if(user)trackAnalytics('signed_in');if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){if(Capacitor.isNativePlatform())openNativeHome();writeRoute(true);await refresh();}}
-  async function requestCode(event?:SubmitEvent){event?.preventDefault();busy=true;authError='';try{const requestedEmail=email.trim().toLowerCase();const result=await api('/auth/code','POST',{email:requestedEmail,purpose:signupMode?'signup':'signin',returnTo:receivedShare?`/received/${receivedShare}`:billingTransaction?`/billing?_ptxn=${billingTransaction}`:view==='billing'?'/billing':'/'});email=requestedEmail;codeChallenge=result.challenge;codeResendAt=Date.now()+result.resendAfter*1000;codeExpiresAt=Date.now()+result.expiresIn*1000;magicSent=true;saveCode();}catch(e){authError=(e as Error).message;}finally{busy=false;}}
-  async function verifyCode(code:string){busy=true;authError='';try{const result=await api('/auth/code/verify','POST',{challenge:codeChallenge,code});user=result.user;resetCode();setup=false;if(result.returnTo&&result.returnTo!=='/'){history.replaceState(null,'',result.returnTo);readRoute();}if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){if(Capacitor.isNativePlatform()&&(location.pathname==='/'||location.pathname==='/login'))openNativeHome();writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
+  async function login(event:SubmitEvent){event.preventDefault();busy=true;authError='';try{const data=await api('/auth/'+(setup?'setup':'login'),'POST',{email,password,setupToken});user=data.user;setup=false;password='';setupToken='';if(!user!.mustChangePassword){landAfterSignIn(true);writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
+  async function passkeySignedIn(){newSpace=false;const data=await api('/auth/status');user=data.user;setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';resetCode();setAnalyticsUser(user?.id||null);if(user)trackAnalytics('signed_in');if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){landAfterSignIn(true);writeRoute(true);await refresh();}}
+  async function requestCode(event?:SubmitEvent){event?.preventDefault();busy=true;authError='';newSpace=false;try{const requestedEmail=email.trim().toLowerCase();const turnstile=authProvider==='magic'&&turnstileSiteKey?await turnstileToken(turnstileSiteKey):'';const result=await api('/auth/code','POST',{email:requestedEmail,purpose:signupMode?'signup':'signin',...(turnstile?{turnstile}:{}),returnTo:receivedShare?`/received/${receivedShare}`:billingTransaction?`/billing?_ptxn=${billingTransaction}`:view==='billing'?'/billing':'/'});email=requestedEmail;codeChallenge=result.challenge;codeResendAt=Date.now()+result.resendAfter*1000;codeExpiresAt=Date.now()+result.expiresIn*1000;magicSent=true;saveCode();}catch(e){authError=(e as Error).message;}finally{busy=false;}}
+  async function verifyCode(code:string){busy=true;authError='';try{const result=await api('/auth/code/verify','POST',{challenge:codeChallenge,code});user=result.user;newSpace=result.created===true;resetCode();setup=false;if(result.returnTo&&result.returnTo!=='/'){history.replaceState(null,'',result.returnTo);readRoute();}if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){landAfterSignIn();writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
   function saveCode(){try{sessionStorage.setItem('openbacky_email_code',JSON.stringify({challenge:codeChallenge,email,signup:signupMode,path:location.pathname+location.search,expires:codeExpiresAt,resendAt:codeResendAt}));}catch{/* Code entry still works when session storage is unavailable. */}}
   function restoreCode(){try{const saved=JSON.parse(sessionStorage.getItem('openbacky_email_code')||'null');if(!saved||saved.path!==location.pathname+location.search||saved.signup!==signupMode||typeof saved.challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(saved.challenge)||typeof saved.email!=='string'||saved.email.length>254||!Number.isFinite(saved.expires)||saved.expires<=Date.now()||saved.expires>Date.now()+600_000||!Number.isFinite(saved.resendAt))return;email=saved.email;codeChallenge=saved.challenge;codeExpiresAt=saved.expires;codeResendAt=Math.min(saved.resendAt,Date.now()+60_000);magicSent=true;}catch{/* Ignore unavailable or malformed tab state. */}}
   function resetCode(){codeChallenge='';magicSent=false;authError='';try{sessionStorage.removeItem('openbacky_email_code');}catch{/* Nothing to clear. */}}
-  function switchAuth(next:boolean){signupMode=next;resetCode();password='';history.replaceState(null,'',next?'/signup':'/login');}
-  async function reviewLogin(event:SubmitEvent){event.preventDefault();busy=true;authError='';try{const data=await api('/auth/review','POST',{email,password});user=data.user;password='';if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){if(Capacitor.isNativePlatform())openNativeHome();writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
-  async function consumeMagicHere(){if(!magicHandoff)return;busy=true;authError='';try{history.replaceState(null,'',location.pathname+location.search);const verified=await api('/auth/magic/verify','POST',{token:magicHandoff.token});magicHandoff=null;user=verified.user;const data=await api('/auth/status');setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){if(Capacitor.isNativePlatform())openNativeHome();writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
-async function logout(){if(active||collectionUploads.count){toast('Finish or cancel your uploads before signing out.');return;}try{await signOutNativeDevice();const result=await api('/auth/logout','POST');await clearGoogleCredentialState();await clearSnapshots();if(result.redirectUrl){location.assign(result.redirectUrl);return;}resetCode();sidebar=false;sidebarExpanded=false;user=null;unread=0;entries=[];clearTransfers();parent=null;q='';view='files';albumListState=readAlbumViewState(new URLSearchParams());albumMediaState=readAlbumViewState(new URLSearchParams(),true);albumCanAdd=false;locationId='root';connections=[];libraryShares=[];sharedLibrary=false;libraryShareId='';spaceId='';spaceEmail='';setSpace('');preview=null;history.replaceState(null,'','/login');}catch(e){toast((e as Error).message);}}
+  async function reviewLogin(event:SubmitEvent){event.preventDefault();busy=true;authError='';try{const data=await api('/auth/review','POST',{email,password});user=data.user;password='';if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){landAfterSignIn(true);writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
+  async function consumeMagicHere(){if(!magicHandoff)return;busy=true;authError='';try{history.replaceState(null,'',location.pathname+location.search);const verified=await api('/auth/magic/verify','POST',{token:magicHandoff.token});magicHandoff=null;user=verified.user;const data=await api('/auth/status');setup=data.setupRequired;setupKeyHelp=data.setupKeyHelp||'';authProvider=data.authProvider||'native';if(user&&!user.mustChangePassword&&user.onboardingComplete!==false){landAfterSignIn(true);writeRoute(true);await refresh();}}catch(e){authError=(e as Error).message;}finally{busy=false;}}
+async function logout(){if(active||collectionUploads.count){toast('Finish or cancel your uploads before signing out.');return;}try{await signOutNativeDevice();const result=await api('/auth/logout','POST');await clearGoogleCredentialState();await clearSnapshots();if(result.redirectUrl){location.assign(result.redirectUrl);return;}resetCode();sidebar=false;sidebarExpanded=false;user=null;unread=0;entries=[];clearTransfers();parent=null;q='';view='files';albumListState=readAlbumViewState(new URLSearchParams());albumMediaState=readAlbumViewState(new URLSearchParams(),true);albumCanAdd=false;locationId='root';connections=[];libraryShares=[];sharedLibrary=false;libraryShareId='';spaceId='';spaceEmail='';setSpace('');preview=null;takeSignInReturn();history.replaceState(null,'','/login');}catch(e){toast((e as Error).message);}}
   async function passwordChanged(next:User){user=next;toast('Password updated.');await refresh();}
   function profileChanged(next:User){user=next;toast('Profile updated.');}
-  async function onboardingChanged(next:User){user=next;if(next.onboardingComplete===false)return;trackAnalytics('onboarding_completed');if(Capacitor.isNativePlatform())openNativeHome();writeRoute(true);await refresh();toast('Your space is ready.');}
+  async function onboardingChanged(next:User){user=next;if(next.onboardingComplete===false)return;trackAnalytics('onboarding_completed');landAfterSignIn(true);writeRoute(true);await refresh();toast('Your space is ready.');}
   function browseSpace(id:string,email:string){if(active||collectionUploads.count){toast('Finish or cancel uploads before switching spaces.');return;}spaceId=id===user?.id?'':id;spaceEmail=spaceId?email:'';setSpace(spaceId);lastLibraryLocation=null;locationId='root';navigate('files');}
-  async function reviewDuplicate(entry:Entry){spaceId='';spaceEmail='';setSpace('');receivedShare=null;receivedDetail=null;sharedLibrary=false;libraryShareId='';clearSelection();q='';libraryFavourite=false;libraryTag='';libraryFrom='';libraryTo='';libraryName='';libraryFileType='';view='files';parent=entry.parent;locationId=entry.connector_id||'';libraryMode='files';writeRoute();await refresh();const seen=new Set<string>();while(view==='files'&&parent===entry.parent&&locationId===(entry.connector_id||'')&&!entries.some(item=>item.id===entry.id)&&nextCursor&&!loadError&&!seen.has(nextCursor)){seen.add(nextCursor);await loadMore();}if(view==='files'&&parent===entry.parent&&locationId===(entry.connector_id||'')){const current=entries.find(item=>item.id===entry.id);if(current){selecting=true;bulkSelected=new Set([current.id]);toast('Review the selected copy before moving it to Trash.');}else toast('This file moved or is no longer in this folder. Scan again to review it.');}}
+  async function reviewDuplicate(entry:Entry){spaceId='';spaceEmail='';setSpace('');receivedShare=null;receivedDetail=null;sharedLibrary=false;libraryShareId='';clearSelection();q='';libraryFavourite=false;libraryTag='';libraryFrom='';libraryTo='';takenFrom='';takenTo='';libraryName='';libraryFileType='';view='files';parent=entry.parent;locationId=entry.connector_id||'';libraryMode='files';writeRoute();await refresh();const seen=new Set<string>();while(view==='files'&&parent===entry.parent&&locationId===(entry.connector_id||'')&&!entries.some(item=>item.id===entry.id)&&nextCursor&&!loadError&&!seen.has(nextCursor)){seen.add(nextCursor);await loadMore();}if(view==='files'&&parent===entry.parent&&locationId===(entry.connector_id||'')){const current=entries.find(item=>item.id===entry.id);if(current){selecting=true;bulkSelected=new Set([current.id]);toast('Review the selected copy before moving it to Trash.');}else toast('This file moved or is no longer in this folder. Scan again to review it.');}}
   function openEntry(entry:Entry,origin?:HTMLElement|null){if((entry as LibraryFolder).householdShared){morphIntoFolder(origin,entry.name,()=>openHouseholdFolder(entry.id,entry.connector_id||''));return;}if(entry.kind==='folder'){if(sharedLibrary&&(libraryShareId||receivedShare)){morphIntoFolder(origin,entry.name,()=>openSharedChild(entry.id));return;}morphIntoFolder(origin,entry.name,()=>{locationId=entry.connector_id||'';navigate('files',entry.id);});}else if(entry.preview_kind)preview=entry;else if(itemAccess(entry).download)location.assign(resource(itemPaths(entry).download));}
   function previewIndex(items:TimelineSlot[],current:TimelineSlot){
     const exact=items.findIndex(item=>item.id===current.id);if(exact>=0)return exact;
@@ -748,10 +779,9 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
   async function adjacentPreview(direction:-1|1,slideshow=false){
     const current=preview;if(!current)return;
     const neighbour=()=>{const list=slideshow?slideshowEntries:viewerEntries,index=previewIndex(list,current);return index<0?undefined:list[index+direction];};
-    const position=()=>[nextCursor,$phoneTimeline.oldestAdded,$phoneTimeline.items.length,phoneMore].join('|');
     let next=neighbour();
-    while(!next&&direction===1&&moreViewerEntries&&preview===current){
-      const before=position();await loadMoreMedia();await tick();next=neighbour();if(before===position())break;
+    while(!next&&direction===1&&moreMedia&&preview===current){
+      const before=mediaPagePosition();await loadMoreMedia();await tick();next=neighbour();if(before===mediaPagePosition())break;
     }
     if(next&&preview===current)preview=next;
   }
@@ -761,7 +791,7 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
     void refresh();
   }
   async function deletePreview(){const access=previewAccess;if(!preview||(!access.shareId&&spaceId&&spaceId!==user?.id)||(access.shareId&&!access.remove(preview as SharedEntry)))throw Error('This file cannot be removed from here.');if(access.shareId)await api('/received/'+access.shareId+'/items/'+preview.id,'DELETE');else await trashEntry(preview.id);const shared=!!access.shareId;preview=null;toast(shared?'Removed from the shared folder.':'Moved to trash. Share links have been revoked.');await refresh();}
-  function navigate(next:View,folder:string|null=null,mode:LibraryMode='media',origin?:BackupOrigin,entry:'push'|'replace'|'tab'='push'){if(next==='device-backup'){backupTab='backup';phoneTask=null;phoneFolder='';}if(next==='device-backup'&&(origin||view!=='device-cleanup'))backupFrom=origin??backupOrigin(view);if(next==='device-cleanup'){cleanupFrom=cleanupOrigin(view);if(view!=='device-backup')backupFrom='tab';}if(next==='received'||next==='free-up-space'){spaceId='';spaceEmail='';setSpace('');}receivedShare=null;receivedDetail=null;sharedLibrary=false;libraryShareId='';clearSelection();view=next;parent=folder;if(next==='files'&&!folder){locationId=lastLibraryLocation?.userId===user?.id&&lastLibraryLocation?.spaceId===spaceId?(lastLibraryLocation.id==='device'?'root':lastLibraryLocation.id):'root';libraryMode=mode;if(mode!=='media'){grid=mode==='documents'?documentGrid:fileGrid;if(!supportsFileType(libraryFileType,mode==='files'?'all':mode))libraryFileType='';}}else if(next==='files'&&libraryMode==='media')libraryMode='files';albumId=null;if(next!=='received')receivedShare=null;q='';sidebar=false;menu=null;writeRoute(entry==='replace',entry==='tab');void refresh();if(next==='free-up-space')void tick().then(()=>{if(view===next)pageHeading?.focus();});}
+  function navigate(next:View,folder:string|null=null,mode:LibraryMode='media',origin?:BackupOrigin,entry:'push'|'replace'|'tab'='push'){if(next==='device-backup'&&(origin||view!=='device-cleanup'))backupFrom=origin??backupOrigin(view);if(next==='device-cleanup'){cleanupFrom=cleanupOrigin(view);if(view!=='device-backup')backupFrom='tab';}if(next==='received'||next==='free-up-space'){spaceId='';spaceEmail='';setSpace('');}receivedShare=null;receivedDetail=null;sharedLibrary=false;libraryShareId='';clearSelection();view=next;parent=folder;if(next==='files'&&!folder){locationId=lastLibraryLocation?.userId===user?.id&&lastLibraryLocation?.spaceId===spaceId?(lastLibraryLocation.id==='device'?'root':lastLibraryLocation.id):'root';libraryMode=mode;if(mode!=='media'){grid=mode==='documents'?documentGrid:fileGrid;if(!supportsFileType(libraryFileType,mode==='files'?'all':mode))libraryFileType='';}}else if(next==='files'&&libraryMode==='media')libraryMode='files';albumId=null;phoneAlbum='';if(next!=='received')receivedShare=null;q='';sidebar=false;menu=null;writeRoute(entry==='replace',entry==='tab');void refresh();if(next==='free-up-space')void tick().then(()=>{if(view===next)pageHeading?.focus();});}
   /**
    * Bottom-bar tabs. A tab change slides by bar order; tapping the open tab returns to its top.
    * Like Android's bottom navigation, tabs don't pile up history: leaving Photos adds one entry,
@@ -770,11 +800,11 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
    */
   function tabEntry():'tab'|'replace'|'push'{
     if(tab==='photos')return 'tab';
-    const tabRoot=view==='you'||(!!tab&&!parent&&!albumId&&!receivedShare&&view!=='device-cleanup'&&!(view==='device-backup'&&(backupTab==='phone'||backupFrom!=='tab')));
+    const tabRoot=view==='you'||(!!tab&&!parent&&!albumId&&!phoneAlbum&&!receivedShare&&view!=='device-cleanup'&&!(view==='device-backup'&&backupFrom!=='tab'));
     return tabRoot?'replace':'push';
   }
   function openTab(next:ShellTab){
-    if(next===tab&&!parent&&!receivedShare&&!albumId&&!(next==='backup'&&phoneTask)){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});return;}
+    if(next===tab&&!parent&&!receivedShare&&!albumId&&!phoneAlbum){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});return;}
     const direction=tabDirection(tab,next);
     if(next==='photos'&&isTabEntry(history.state,navigationScope())){clearSelection();history.back();void slidePage(direction);return;}
     const entry=tabEntry();
@@ -802,8 +832,10 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
   function openHouseholdFolder(id:string,storageId=locationId){clearSelection();view='files';parent=id;locationId=storageId;sharedLibrary=true;const mount=libraryShares.find(share=>share.path.some(item=>item.id===id)),path=mount?mount.path.slice(0,mount.path.findIndex(item=>item.id===id)+1).map(item=>item.id):[id];libraryShareId=libraryFolderAccess(libraryShares,path)?.id||'';libraryTag='';receivedShare=null;q='';writeRoute();void refresh();}
   function openSharedChild(id:string){if(receivedShare){parent=id;writeRoute();void refresh();return;}libraryShareId=libraryFolderAccess(libraryShares,[...breadcrumbs.map(crumb=>crumb.id),id])?.id||libraryShareId;parent=id;writeRoute();void refresh();}
   function openLibraryCrumb(id:string){if(receivedShare){parent=id;writeRoute();void refresh();return;}if(sharedLibrary){const index=breadcrumbs.findIndex(crumb=>crumb.id===id);libraryShareId=libraryFolderAccess(libraryShares,breadcrumbs.slice(0,index+1).map(crumb=>crumb.id))?.id||'';parent=id;writeRoute();void refresh();}else navigate('files',id);}
-  function openAlbum(id:string|null){if(receivedShare&&!id){closeReceived();return;}receivedShare=null;receivedDetail=null;sharedLibrary=false;libraryShareId='';view='albums';if(id!==albumId)albumMediaState=readAlbumViewState(new URLSearchParams(),true);albumCanAdd=false;albumId=id;parent=null;q='';writeRoute();}
-  function openReceived(id:string){spaceId='';spaceEmail='';setSpace('');clearSelection();receivedDetail=null;sharedLibrary=false;libraryShareId='';view='received';receivedShare=id;parent=null;albumId=null;q='';writeRoute();void refresh();}
+  function openAlbum(id:string|null){if(receivedShare&&!id){closeReceived();return;}receivedShare=null;receivedDetail=null;sharedLibrary=false;libraryShareId='';view='albums';if(id!==albumId)albumMediaState=readAlbumViewState(new URLSearchParams(),true);albumCanAdd=false;albumId=id;phoneAlbum='';parent=null;q='';writeRoute();}
+  function openPhoneAlbum(folder:string){const value=readPhoneAlbumFolder(folder);if(!value)return;receivedShare=null;receivedDetail=null;view='albums';albumId=null;phoneAlbum=value;parent=null;q='';writeRoute();void slidePage('forward');}
+  function closePhoneAlbum(){phoneAlbum='';writeRoute();void slidePage('back');}
+  function openReceived(id:string){spaceId='';spaceEmail='';setSpace('');clearSelection();receivedDetail=null;sharedLibrary=false;libraryShareId='';view='received';receivedShare=id;parent=null;albumId=null;phoneAlbum='';q='';writeRoute();void refresh();}
   function closeReceived(){navigate('received');}
   function browseLocation(id:string){sharedLibrary=false;libraryShareId='';clearSelection();locationId=id;locationPickerOpen=false;parent=null;q='';sidebar=false;menu=null;if(view!=='files')view='files';writeRoute();void refresh();}
   function setLibraryMode(mode:LibraryMode){if(mode===libraryMode)return;if(libraryMode==='files')fileGrid=grid;else if(libraryMode==='documents')documentGrid=grid;clearSelection();libraryMode=mode;if(!supportsFileType(libraryFileType,mode==='files'?'all':mode))libraryFileType='';if(mode!=='media')grid=mode==='documents'?documentGrid:fileGrid;q='';menu=null;entries=[];nextCursor=null;writeRoute();void refresh();}
@@ -913,23 +945,38 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
     void nativePickedUploadReady().then(ready=>nativeUpload=ready);
     void loadDestinationFolders().then(()=>{if(photosAdd&&photosDestination===initial)photosDestination=defaultUploadDestination();}).catch(e=>{photosFoldersError=(e as Error).message;});
   }
-  async function choosePhotos(destination=photosDestination){
+  /** On Android, Photos opens the phone's photo picker and Files its file picker. */
+  async function choosePhotos(destination=photosDestination,picker:'photos'|'files'='photos'){
     if(!destination||uploadUnavailable)return;photosAdd=false;addSheet=false;
-    if(nativeUpload){const resolved=await resolveUploadDestination(destination);if(!resolved)return;const {target,connector}=uploadTarget(resolved);rememberUpload(target,connector);void pickNativeUploads(target,connector);return;}
+    if(nativeUpload){const resolved=await resolveUploadDestination(destination);if(!resolved)return;const {target,connector}=uploadTarget(resolved);rememberUpload(target,connector);void pickNativeUploads(target,connector,picker);return;}
     uploadDestination=destination;input.click();
   }
   let nativeUpload=false,stopPickedWatch:(()=>void)|undefined;
   onDestroy(()=>{stopPickedWatch?.();phoneTimeline.stop();phoneThumbnails.dispose();});
   function selectFiles(){if(uploadUnavailable)return;if(photosView)openPhotosAdd();else openFilesAdd();}
-  async function pickNativeUploads(target:string|null,connector:string){
-    try{const result=await NativeSync.pickUploads({destination:{connectorId:connector||null,parentId:target}});
+  async function pickNativeUploads(target:string|null,connector:string,picker:'photos'|'files'='files'){
+    try{const result=await NativeSync.pickUploads({destination:{connectorId:connector||null,parentId:target},picker,...(picker==='photos'?{mimeTypes:['image/*','video/*']}:{})});
       if(result.code==='DEVICE_AUTH_REQUIRED'){nativeUpload=false;input.click();return;}
       message=pickedUploadMessage(result);if(result.accepted)watchPickedUploads();
     }catch(e){message=nativeCaughtMessage(e,'Those files could not be queued.');}
   }
   function watchPickedUploads(){stopPickedWatch?.();let completed=-1;stopPickedWatch=listenNativeSyncStatus(status=>{const {complete,queued,active,waiting}=status.counts;if(completed>=0&&complete>completed)void refresh();completed=complete;if(!queued&&!active&&!waiting){stopPickedWatch?.();stopPickedWatch=undefined;}});}
   function uploadTarget(value=uploadDestination){const root=value.startsWith('root:'),target=root?null:value,connector=root?(value.slice(5)==='managed'?'':value.slice(5)):knownFolders.find(folder=>folder.id===value)?.connector_id||'';return{target,connector};}
-  async function selectedFiles(files:FileList|null,selectedDestination=''){if(!files?.length)return;const list=Array.from(files),resolved=await resolveUploadDestination(selectedDestination||defaultUploadDestination());if(!resolved)return;const {target,connector}=uploadTarget(resolved);rememberUpload(target,connector);enqueue(list,connector,target);}
+  // A card made from a Library photo uploads like any added photo: same destination, progress and retries.
+  async function libraryCard(file:File){
+    const place=destinationPath(defaultUploadDestination(),{managedName,locations:photosLocations,folders:knownFolders});
+    if(!await selectedFiles([file]))throw Error('The card could not be added to your uploads. Try again.');
+    return 'Saving your card to '+place+'.';
+  }
+  // Cards made in an album you cannot add to (including albums shared with you for viewing) go to
+  // your own Photos, in its Uploads folder, never into the album or another person's space.
+  async function ownPhotosCard(file:File){
+    // Storage limits load with the Library; an album opened directly may not have them yet.
+    if(storage.maxUpload<=0)storage=await ownApi('/storage');
+    if(!await selectedFiles([file],uploadsDestination))throw Error('The card could not be added to your uploads. Try again.');
+    return 'Saving your card to your Photos.';
+  }
+  async function selectedFiles(files:FileList|File[]|null,selectedDestination=''){if(!files?.length)return false;const list=Array.from(files),resolved=await resolveUploadDestination(selectedDestination||defaultUploadDestination());if(!resolved)return false;const {target,connector}=uploadTarget(resolved);rememberUpload(target,connector);enqueue(list,connector,target);return true;}
   function folderPath(folder:{id:string;parent:string|null;name:string}) {const names=[folder.name];let p=folder.parent;let depth=0;while(p&&depth++<folders.length){const f=folders.find(x=>x.id===p);if(!f)break;names.unshift(f.name);p=f.parent;}return names.join(' / ');}
   function detailDate(value:number){return new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});}
   function detailType(entry:Entry){return entry.kind==='folder'?'Folder':entry.mime||'File';}
@@ -1015,15 +1062,20 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
     else if(action.kind==='you')openYou();
     else if(action.kind==='add'&&view==='files'&&!sharedLibrary&&!receivedShare&&!uploadUnavailable)selectFiles();
   }
+  function photoSaved(item:Entry){monthsAt=0;toast('Saved '+item.name+' to Library.');void refresh();}
 </script>
 
 <svelte:window onkeydowncapture={event=>{if(event.key==='Escape')escapeInDialog=openDialogs();}} onkeydown={appKeydown} ondragenter={dragEnter} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}/>
 
-<svelte:head><title>{publicToken?'Shared file':user?title:'Your files'} · openBacky</title><meta name="description" content="A personal home for your files. Self-hosted, simple, and yours."/><meta property="og:image" content="/icons/brand/social-card-1200x630.png"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/></svelte:head>
+<svelte:head><title>{studioId?'Photographer handoff':eventEntry?'Event collection':publicToken?'Shared file':user?title:'Your files'} · openBacky</title><meta name="description" content="A personal home for your files. Self-hosted, simple, and yours."/><meta property="og:image" content="/icons/brand/social-card-1200x630.png"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/></svelte:head>
 
-{#snippet entryBrand()}<div class="brand auth-brand"><img class="brand-whale backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/>open<span>Backy</span>{#if authProvider==='magic'} <small class="beta-tag">Beta</small>{/if}</div>{/snippet}
+{#snippet entryBrand()}<div class="brand auth-brand"><img class="brand-whale backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/>open<span>Backy</span>{#if authProvider==='magic'} <small class="beta-tag">Early access</small>{/if}</div>{/snippet}
 {#if !ready}
   <WhaleLoader />
+{:else if studioId}
+  <StudioPhotographer base={'/studio/'+studioId}/>
+{:else if eventEntry}
+  <EventPage {...eventEntry}/>
 {:else if publicToken}
   <PublicShare token={publicToken}/>
 {:else if guestId}
@@ -1034,11 +1086,11 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
   <OfflineSnapshot onReconnect={reconnect}/>
 {:else if !user}
   <main class="auth-shell auth-entry"><div class="auth-pane">{@render entryBrand()}<section class="auth-card">
-    <h1>{magicHandoff?'Continue in openBacky':setup?'Create your account':magicSent?'Check your email':signupMode?'Create your space':reviewMode?'Google Play review':'Welcome back'}</h1>{#if !magicSent}<p class="auth-intro">{magicHandoff?magicSurface()==='android-browser'?'Tap below to sign in with the Android app.':'Open this email on your Android device to finish signing in.':setup?'Set up your server owner account.':signupMode?'Enter your email to create a private space.':reviewMode?'Sign in with the review details provided in Play Console.':authProvider==='magic'?'We’ll email you a sign-in code. No password needed.':'Sign in to your personal file space.'}</p>{/if}
+    <h1>{magicHandoff?'Continue in openBacky':setup?'Create your account':magicSent?'Check your email':reviewMode&&!signupMode?'Google Play review':authProvider==='magic'?'Welcome to openBacky':'Welcome back'}</h1>{#if !magicSent}<p class="auth-intro">{magicHandoff?magicSurface()==='android-browser'?'Tap below to sign in with the Android app.':'Open this email on your Android device to finish signing in.':setup?'Set up your server owner account.':reviewMode&&!signupMode?'Sign in with the review details provided in Play Console.':authProvider==='magic'?'Sign in, or create your private space. We’ll email you a code. No password needed.':'Sign in to your personal file space.'}</p>{/if}
     {#if authProvider==='magic'}
       {#if magicHandoff}{#if magicSurface()==='android-browser'}<a class="primary wide" href={androidAppMagicUrl(magicHandoff)}>Open in the Android app<ArrowUpRight size={18}/></a>{/if}<button class="secondary wide" disabled={busy} onclick={()=>void consumeMagicHere()}>{magicSurface()==='android-browser'?'Sign in in this browser':'Sign in on this computer instead'}</button>{#if authError}<div class="error" role="alert">{authError}</div>{/if}
-      {:else if magicSent}{#key codeChallenge}<EmailCodeEntry {email} signup={signupMode} {busy} error={authError} resendAt={codeResendAt} onVerify={verifyCode} onResend={()=>requestCode()} onEmail={resetCode}/>{/key}
-      {:else}<form aria-busy={busy} onsubmit={!signupMode&&reviewMode?reviewLogin:requestCode}><label>Email<input name="email" type="email" inputmode="email" autocapitalize="none" spellcheck={false} bind:value={email} required autocomplete={reviewMode&&!signupMode?'username':'email'} placeholder="you@example.com"/></label>{#if reviewMode&&!signupMode}<label>Google Play review password<input name="password" type="password" bind:value={password} required minlength={12} maxlength={100} autocomplete="current-password" placeholder="Password from Play Console"/></label>{/if}{#if authError}<div class="error" role="alert">{authError}</div>{/if}<button class="primary wide" disabled={busy||!online||(!signupMode&&reviewMode&&password.length<12)}>{#if busy}<WhaleLoader fullscreen={false} size={20}/>{/if}{busy?reviewMode&&!signupMode?'Signing in…':'Sending code…':signupMode?'Email me a verification code':reviewMode?'Sign in for review':'Email me a sign-in code'}<ArrowUpRight size={18}/></button></form><p class="field-help">{signupMode?'Your account is created after you verify your email code.':reviewMode?'Google Play reviewers can use the password provided in Play Console.':'The code expires in 10 minutes and works once.'}</p>{/if}
+      {:else if magicSent}{#key codeChallenge}<EmailCodeEntry {email} {busy} error={authError} resendAt={codeResendAt} onVerify={verifyCode} onResend={()=>requestCode()} onEmail={resetCode}><svelte:fragment slot="alternative"><GoogleSignIn bind:busy disabled={!online} onSignedIn={passkeySignedIn}/></svelte:fragment></EmailCodeEntry>{/key}
+      {:else}<form aria-busy={busy} onsubmit={!signupMode&&reviewMode?reviewLogin:submitEmail}><label>Email<input name="email" type="email" inputmode="email" autocapitalize="none" spellcheck={false} bind:value={email} required autocomplete={reviewMode&&!signupMode?'username':'email'} placeholder="you@example.com" aria-describedby={emailHint?'email-typo-hint':undefined}/></label>{#if emailHint}<p class="auth-note warn" id="email-typo-hint" role="status">Did you mean <strong translate="no">{emailHint}</strong>? <button type="button" class="link-button" onclick={()=>email=emailHint}>Use this address</button></p>{/if}{#if reviewMode&&!signupMode}<label>Google Play review password<input name="password" type="password" bind:value={password} required minlength={12} maxlength={100} autocomplete="current-password" placeholder="Password from Play Console"/></label>{/if}{#if authError}<div class="error" role="alert">{authError}</div>{/if}<button class="primary wide" disabled={busy||!online||(!signupMode&&reviewMode&&password.length<12)}>{#if busy}<WhaleLoader fullscreen={false} size={20}/>{/if}{busy?reviewMode&&!signupMode?'Signing in…':'Sending code…':reviewMode&&!signupMode?'Sign in for review':'Continue with email'}<ArrowUpRight size={18}/></button></form><p class="field-help">{reviewMode&&!signupMode?'Google Play reviewers can use the password provided in Play Console.':signupEnabled?'New here? The same code creates your space. Codes expire in 10 minutes.':'The code expires in 10 minutes and works once.'}</p>{/if}
     {:else}<form onsubmit={login}>
       {#if setup}<label>Setup key<input bind:value={setupToken} required autocomplete="off" placeholder="Paste your SETUP_TOKEN value"/></label>{#if setupKeyHelp}<p class="field-help" role="alert">{setupKeyHelp}</p>{:else}<p class="field-help">Use the SETUP_TOKEN value set on your server. You can remove it after this step.</p>{/if}{/if}
       <label>Email<input type="email" bind:value={email} required autocomplete="username" placeholder="you@example.com"/></label>
@@ -1047,15 +1099,14 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
       <button class="primary wide" disabled={busy||!online}>{#if busy}<WhaleLoader fullscreen={false} size={20}/>{/if}{setup?'Create your space':'Sign in'}<ArrowUpRight size={18}/></button>
     </form>{/if}
     {#if authProvider==='magic'&&!setup&&!reviewMode&&!magicSent&&!magicHandoff}<GoogleSignIn bind:busy disabled={!online} onSignedIn={passkeySignedIn}/>{/if}
-    {#if !setup&&!signupMode&&!reviewMode&&!magicSent&&!magicHandoff}<PasskeySignIn bind:busy disabled={!online} onSignedIn={passkeySignedIn}/>{/if}
-    {#if authProvider==='magic'&&signupEnabled&&!magicHandoff}<button class="auth-switch" disabled={busy} onclick={()=>switchAuth(!signupMode)}>{signupMode?'Sign in':'Create an account'}</button>{/if}
+    {#if !setup&&!reviewMode&&!magicSent&&!magicHandoff}<PasskeySignIn bind:busy disabled={!online} onSignedIn={passkeySignedIn}/>{/if}
     {#if authProvider==='magic'}<p class="auth-help">Need help signing in? <a href={signInHelpHref}>Email {supportEmail}</a></p>{/if}
     {#if !magicSent&&!magicHandoff}<ServerChoiceLink disabled={busy}/>{/if}
   </section></div><AuthArt/></main>
 {:else if user.mustChangePassword}
   <main class="auth-shell auth-entry password-shell"><div class="auth-pane">{@render entryBrand()}<PasswordForm required onChanged={passwordChanged}/><button class="secondary wide" onclick={logout}>Sign out</button></div><AuthArt/></main>
 {:else if user.onboardingComplete===false}
-  <main class="auth-shell auth-entry onboarding-shell"><div class="auth-pane">{@render entryBrand()}<section class="auth-card onboarding-card"><p class="eyebrow">Your openBacky profile</p><h1>Make this space yours</h1><p>Choose how your name appears to others. A photo is optional, and you can change it later.</p><ProfileForm {user} onboarding onChanged={onboardingChanged}/><button class="secondary wide" onclick={logout}>Sign out</button></section><p class="auth-foot">Your private files stay private until you choose to share them.</p></div><AuthArt/></main>
+  <main class="auth-shell auth-entry onboarding-shell"><div class="auth-pane">{@render entryBrand()}<section class="auth-card onboarding-card"><p class="eyebrow">Your openBacky profile</p>{#if newSpace}<p class="auth-note" role="status">Your new space is ready for <strong translate="no">{user.email}</strong>.</p>{/if}<h1>Make this space yours</h1><p>Choose how your name appears to others. A photo is optional, and you can change it later.</p><ProfileForm {user} onboarding onChanged={onboardingChanged}/>{#if newSpace}<p class="field-help onboarding-wrong">Not what you meant? Sign out and use another email.</p>{/if}<button class="secondary wide" onclick={logout}>Sign out</button></section><p class="auth-foot">Your private files stay private until you choose to share them.</p></div><AuthArt/></main>
 {:else}
   <div class="app-shell">
 
@@ -1071,16 +1122,19 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
         {/if}
         {#snippet libraryTabs()}<div class="library-tabs files-switch" role="tablist" aria-label="Files views">{#each libraryModes as mode}<button id={'library-tab-'+mode} role="tab" class:active={libraryMode===mode} aria-selected={libraryMode===mode} aria-controls="library-view-panel" tabindex={libraryMode===mode?0:-1} onkeydown={libraryTabKey} onclick={()=>setLibraryMode(mode)}>{#if mode==='media'}<Images size={18} aria-hidden="true"/>{:else if mode==='documents'}<FileText size={18} aria-hidden="true"/>{:else}<FolderOpen size={18} aria-hidden="true"/>{/if}<span>{libraryLabels[mode]}</span></button>{/each}</div>{/snippet}
         <!-- The album's cover as the header's hero background; decorative, since the title names the album. -->
-        {#snippet albumBackdrop()}{#if albumHero}<span class="album-hero-cover" data-entry={albumHero.entryId}>{#key albumHero.entryId+':'+albumHero.focalX+':'+albumHero.focalY}<Thumbnail path={albumHero.path} kind={albumHero.kind} focalX={albumHero.focalX} focalY={albumHero.focalY} highQuality={albumHero.highQuality}/>{/key}</span>{/if}{/snippet}
-        <ArchedHeader backdrop={albumHero?albumBackdrop:undefined} backdropExtent={albumHeroExtentCss} className={(view==='files'?'library-page-header ':'')+(view==='files'||view==='albums'?'has-global-search ':'')+(tab?'tab-header':youSection?'you-section-header':'')} bind:heading={pageHeading} title={view==='albums'&&albumId?(albumHeading?.id===albumId?albumHeading.title:'Album'):view==='files'?(libraryMode==='media'&&!parent?'Photos':parent&&breadcrumbs.length?breadcrumbs.at(-1)!.name:'Files'):view==='received'&&receivedShare?(receivedDetail?.name||'Shared file'):view==='albums'&&albumListState.archived?'Archived albums':title} subtitle={pageSubtitle} detail={view==='albums'&&albumId&&albumHeading?.id===albumId?albumHeading.detail:''} aside={view==='albums'&&albumId&&albumHeading?.id===albumId?albumHeading.people||undefined:undefined} avatar={{name:user.displayName||user.email,image:hasAvatar(user)?'/api/avatars/'+user.id+'?v='+user.avatarVersion:undefined}} {unread} youActive={view==='you'} inboxActive={view==='inbox'} onYou={openYou} onInbox={()=>navigate('inbox')} onRefresh={$pageRefresh?()=>void $pageRefresh?.():undefined}>
-          {#snippet leading()}{#if receivedShare}<button class="page-back icon-only" aria-label="Back to Shared with me" title="Shared with me" onclick={closeReceived}><ArrowLeft size={23}/></button>{:else if view==='albums'&&albumId}<button class="page-back icon-only" aria-label="All albums" title="All albums" onclick={closeAlbum}><ArrowLeft size={23}/><span class="page-back-label" aria-hidden="true">Albums</span></button>{/if}{#if view==='free-up-space'}<button class="page-back icon-only" aria-label="Back to Storage" onclick={()=>navigate('storage')}><ArrowLeft size={23}/></button>{/if}{#if view==='device-backup'||view==='device-cleanup'}{@const back=backupBack(view,view==='device-cleanup'?(cleanupFrom==='device-backup'?'tab':cleanupFrom):backupFrom,!!phoneTask)}{#if back}<button class="page-back icon-only" aria-label={back.label} onclick={()=>{if(back.to==='phone')closePhoneTask();else{navigate(back.to);void slidePage('back');}}}><ArrowLeft size={23}/></button>{/if}{/if}{#if youSection&&view!=='free-up-space'}<button class="page-back icon-only you-back" aria-label="Back to You" onclick={()=>navigate('you')}><ArrowLeft size={23}/></button>{/if}{/snippet}
+        {#snippet albumBackdrop()}{#if albumHero}<span class="album-hero-cover" data-entry={albumHero.entryId}>{#key albumHero.entryId+':'+albumHero.focalX+':'+albumHero.focalY}<Thumbnail path={albumHero.path} kind={albumHero.kind} focalX={albumHero.focalX} focalY={albumHero.focalY} highQuality={albumHero.highQuality}/>{/key}</span>{/if}{#if heroFilm}{#key heroFilm.albumId+':'+heroFilm.revision}<AlbumFilmCover film={heroFilm} hero badge={false}/>{/key}{/if}{/snippet}
+        {#snippet filmPlay()}{#if heroFilm}<a class="hero-film-play" href={highlightAddress(heroFilm.albumId)}><Play size={17} fill="currentColor" aria-hidden="true"/>Play highlight</a>{/if}{/snippet}
+        <ArchedHeader backdrop={albumHero||heroFilm?albumBackdrop:undefined} backdropExtent={heroFilm?albumFilmHeroExtentCss:albumHeroExtentCss} heroAction={heroFilm?filmPlay:undefined} className={(view==='files'?'library-page-header ':'')+(view==='files'||view==='albums'?'has-global-search ':'')+(tab?'tab-header':youSection?'you-section-header':'')} bind:heading={pageHeading} title={view==='albums'&&albumId?(albumHeading?.id===albumId?albumHeading.title:'Album'):view==='albums'&&phoneAlbum?'Phone album':view==='files'?(libraryMode==='media'&&!parent?'Photos':parent&&breadcrumbs.length?breadcrumbs.at(-1)!.name:'Files'):view==='received'&&receivedShare?(receivedDetail?.name||'Shared file'):view==='albums'&&albumListState.archived?'Archived albums':title} subtitle={pageSubtitle} detail={view==='albums'&&albumId&&albumHeading?.id===albumId?albumHeading.detail:''} aside={view==='albums'&&albumId&&albumHeading?.id===albumId?albumHeading.people||undefined:undefined} avatar={{name:user.displayName||user.email,image:hasAvatar(user)?'/api/avatars/'+user.id+'?v='+user.avatarVersion:undefined}} {unread} youActive={view==='you'} inboxActive={view==='inbox'} onYou={openYou} onInbox={()=>navigate('inbox')} onRefresh={$pageRefresh?()=>void $pageRefresh?.():undefined}>
+          {#snippet leading()}{#if receivedShare}<button class="page-back icon-only" aria-label="Back to Shared with me" title="Shared with me" onclick={closeReceived}><ArrowLeft size={23}/></button>{:else if view==='albums'&&albumId}<button class="page-back icon-only" aria-label="All albums" title="All albums" onclick={closeAlbum}><ArrowLeft size={23}/><span class="page-back-label" aria-hidden="true">Albums</span></button>{:else if view==='albums'&&phoneAlbum}<button class="page-back icon-only" aria-label="All albums" title="All albums" onclick={closePhoneAlbum}><ArrowLeft size={23}/><span class="page-back-label" aria-hidden="true">Albums</span></button>{/if}{#if view==='free-up-space'}<button class="page-back icon-only" aria-label="Back to Storage" onclick={()=>navigate('storage')}><ArrowLeft size={23}/></button>{/if}{#if view==='device-backup'||view==='device-cleanup'}{@const back=backupBack(view,view==='device-cleanup'?(cleanupFrom==='device-backup'?'tab':cleanupFrom):backupFrom)}{#if back}<button class="page-back icon-only" aria-label={back.label} onclick={()=>{navigate(back.to);void slidePage('back');}}><ArrowLeft size={23}/></button>{/if}{/if}{#if youSection&&view!=='free-up-space'}<button class="page-back icon-only you-back" aria-label="Back to You" onclick={()=>navigate('you')}><ArrowLeft size={23}/></button>{/if}{/snippet}
           {#if view==='files'&&!q&&wideHeader&&libraryMode!=='media'}{@render libraryTabs()}{/if}
-          {#if view==='albums'&&!albumId&&!receivedShare&&!albumListState.archived}<div class="album-header-controls"><button class="primary album-create-header" onclick={()=>albumCreateRequest++}><Plus size={18}/>Create album</button></div>{/if}
+          {#if view==='albums'&&!albumId&&!phoneAlbum&&!receivedShare&&!albumListState.archived}<div class="album-header-controls"><button class="primary album-create-header" onclick={()=>albumCreateRequest++}><Plus size={18}/>Create album</button></div>{/if}
           {#if view==='files'&&access.shareId&&access.upload&&parent}<div class="library-header-controls"><CollectionUpload bind:this={folderUpload} destination={{folderShareId:access.shareId,parent}} label="Add files to folder" onComplete={()=>refresh()}/></div>{/if}
           {#if view==='files'&&!sharedLibrary}<div class="library-header-controls"><div class="library-actions"><Dropdown bind:open={addMenu} label="Add to Library" onClose={()=>addMenu=false}><svelte:fragment slot="trigger"><button class="primary library-add" aria-haspopup="menu" aria-expanded={addMenu} disabled={uploadUnavailable&&createFolderDisabled} onclick={()=>addMenu=!addMenu}><Plus size={18}/>Add<ChevronDown size={15} aria-hidden="true"/></button></svelte:fragment><button disabled={uploadUnavailable} onclick={()=>{addMenu=false;selectFiles();}}><Upload size={16}/>Upload files</button><button class="library-new-folder" disabled={createFolderDisabled} onclick={()=>{addMenu=false;openModal('folder');}}><Folder size={16}/>New folder</button></Dropdown></div></div>{/if}
           <ArchiveSearch bind:this={archiveSearch} origin={searchButton} albumId={view==='albums'?albumId:null} onAlbum={openAlbum}/>
           {#if isNativeSyncAvailable()}{#key user.id}<DeviceCleanupHint userId={user.id} show={false} reviewing={view==='device-cleanup'} onReview={()=>navigate('device-cleanup')}/>{/key}{/if}
           {#snippet status()}{#key user?.id}<Transfers bind:open={transfersOpen} {online} uploads={transfers.map(t=>({id:t.id,name:t.file.name,mime:t.file.type,progress:t.progress,status:t.status,message:transferStatus(t),previewUrl:t.previewUrl,canOverwrite:t.canOverwrite}))} onCancel={id=>{const t=transfers.find(t=>t.id===id);if(t)cancel(t);}} onRetry={(id,replace)=>{const t=transfers.find(t=>t.id===id);if(t)retry(t,replace);}} onDismiss={clearTransfers} onBackup={()=>navigate('device-backup')}/>{/key}{#if visibleRecoverable.length}<button type="button" class="status-recover" aria-label={`Review ${visibleRecoverable.length} unfinished upload${visibleRecoverable.length===1?'':'s'}`} title={`Review ${visibleRecoverable.length} unfinished upload${visibleRecoverable.length===1?'':'s'}`} onclick={reviewRecoverable}><span class="status-recover-mark" aria-hidden="true"></span>{visibleRecoverable.length}<span class="status-recover-word">unfinished</span></button>{/if}{/snippet}
+          <!-- The clear video above the title is also a tap target; the labelled pill under the title is the control. -->
+          {#if heroFilm}<a class="hero-film-link" href={highlightAddress(heroFilm.albumId)} aria-hidden="true" tabindex="-1"></a>{/if}
         </ArchedHeader>
         {#if view!=='account'}{#key user.id}<PasskeyPrompt userId={user.id}/>{/key}{/if}
         <PwaStatus unsaved={active>0||collectionUploads.count>0||transfers.some(t=>t.status==='error')||collectionUploads.items.some(t=>t.status==='error')} showInstall={(view==='account'||view==='you')&&!Capacitor.isNativePlatform()}/>
@@ -1089,8 +1143,11 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
         {#if spaceId}<div class="space-banner"><span>Administrator access · {spaceEmail}</span><button onclick={()=>browseSpace(user!.id,user!.email)}>Return to my library</button></div>{/if}
         {#if !online}<OfflineBanner {snapshotAt}/>{/if}
         {#if view==='files'}{#if parent&&breadcrumbs.length}<div class="library-folder-context"><FolderHeader crumbs={breadcrumbs} homeLabel={receivedShare?'Shared with me':sharedLibrary?locationCrumb:'Home'} onHome={()=>receivedShare?closeReceived():browseLocation(locationId)} onCrumb={openLibraryCrumb} accessLabel={folderAccess.shareId?sharedRoleLabel+' access':''} pinned={currentPinned} canPin={pinsAllowed&&online} {pinBusy} onPin={on=>void setPinned({...folderSubject(null),parent:breadcrumbs.at(-2)?.id||null},on)} onSettings={origin=>openFolderSettings(null,origin)}/>{#if sharedLibrary&&sharedOwner}<SharedContext detail={{type:'folder',person:sharedOwner as SharePerson,permission:libraryGrant?.permission||'VIEW',allowDownload:!!libraryGrant?.allowDownload,expiresAt:receivedDetail?receivedDetail.expiresAt:libraryShares.find(share=>share.id===libraryShareId)?.expiresAt}}/>{/if}</div>{/if}{/if}
-        {#if view==='files'}<div class="library-browse-tools">{#if view==='files'&&!q&&!wideHeader&&libraryMode!=='media'}{@render libraryTabs()}{/if}{#snippet viewOptions(chips?:Snippet,actions?:Snippet,count='')}<CollectionControls {chips} {actions} favouritePill={!chips} countLabel={count} triggerClass={actions?'photos-trigger':''} bind:open={libraryControlsOpen} bind:sort={librarySort} bind:direction={libraryDirection} bind:grouping={libraryGrouping} bind:favourite={libraryFavourite} bind:tag={libraryTag} bind:from={libraryFrom} bind:to={libraryTo} bind:name={libraryName} bind:fileType={libraryFileType} fileTypeScope={libraryMode==='files'?'all':libraryMode} showPhone={phoneReady} bind:phoneShow onPhoneShow={()=>{clearSelection();writeRoute(true);}} doneLabel="Done" tagsEnabled={access.tags} context={view==='files'&&libraryMode!=='media'?'files':'media'} onChange={kind=>void changeLibraryControls(kind)} onJumpToDate={view==='files'&&!q?origin=>timeline?.openJump(origin):null} showLayout={view==='files'&&libraryMode!=='media'}>{#snippet layoutControl()}<SegmentedControl label="Layout" options={[{value:'list',label:'List',icon:List},{value:'grid',label:'Grid',icon:LayoutGrid}]} value={grid?'grid':'list'} onChange={value=>setLibraryLayout(value==='grid')}/>{/snippet}</CollectionControls>{/snippet}{#snippet photoChips()}<div class="photos-chips" role="group" aria-label="Show in Photos">{#if view==='files'&&!sharedLibrary}<button class="secondary collection-action library-favourites" aria-pressed={libraryFavourite} title="Show favourites only" onclick={()=>{libraryFavourite=!libraryFavourite;void changeLibraryControls('filter');}}><Star size={16} aria-hidden="true"/>Favourites</button>{/if}{#if !sharedLibrary}<button class="secondary collection-action library-recent" aria-pressed={recentlyAdded} title="Newest additions first, by the date they were added" onclick={toggleRecentlyAdded}><Clock3 size={16} aria-hidden="true"/>Recently added</button>{/if}</div>{/snippet}{#snippet photoTools()}<span class="library-count">{photosCount}</span><button class="secondary collection-action library-select" aria-pressed={librarySelection} disabled={!librarySelection&&!selectableFiles.length} onclick={()=>{if(librarySelection)clearSelection();else selecting=true;}}>{#if librarySelection}<SquareCheck size={18} aria-hidden="true"/>Done{:else}<SquareDashed size={18} aria-hidden="true"/>Select{/if}</button>{/snippet}{#if photosView}<div class="library-collection-toolbar photos-toolbar">{#if view==='files'&&!sharedLibrary&&(libraryLocations.length||isNativeSyncAvailable())}<LibraryStoragePicker bind:open={locationPickerOpen} connections={libraryLocations} selected={locationId} {managedName} {managedFiles} totalFiles={storage.files} onSelect={browseLocation}/>{/if}{@render viewOptions(sharedLibrary?undefined:photoChips,photoTools,photosCount)}</div>{:else}<div class="library-collection-toolbar">{#if view==='files'&&!sharedLibrary&&(libraryLocations.length||isNativeSyncAvailable())}<LibraryStoragePicker bind:open={locationPickerOpen} connections={libraryLocations} selected={locationId} {managedName} {managedFiles} totalFiles={storage.files} onSelect={browseLocation}/>{/if}{#if view==='files'&&!sharedLibrary}<button class="secondary collection-action library-favourites" aria-pressed={libraryFavourite} title="Show favourites only" onclick={()=>{libraryFavourite=!libraryFavourite;void changeLibraryControls('filter');}}><Star size={16} aria-hidden="true"/>Favourites</button>{/if}<span class="library-count">{selectableFiles.length.toLocaleString()}{nextCursor?'+':''} {libraryMode==='documents'?'document':libraryMode==='media'?'item':'file'}{selectableFiles.length===1?'':'s'}</span><button class="secondary collection-action library-select" aria-pressed={librarySelection} disabled={!librarySelection&&!selectableFiles.length} onclick={()=>{if(librarySelection)clearSelection();else selecting=true;}}>{#if librarySelection}<SquareCheck size={18} aria-hidden="true"/>Done{:else}<SquareDashed size={18} aria-hidden="true"/>Select{/if}</button>{@render viewOptions()}</div>{/if}{#if view==='files'}<span class="library-update-status" role="status" aria-live="polite" aria-atomic="true">{#if loading&&entries.length}<RefreshCw size={13}/>{loadAction==='more'?'Loading more items…':'Updating library…'}{/if}</span>{/if}</div>{/if}
+        {#if view==='files'}<div class="library-browse-tools">{#if view==='files'&&!q&&!wideHeader&&libraryMode!=='media'}{@render libraryTabs()}{/if}{#snippet viewOptions(chips?:Snippet,actions?:Snippet,count='')}<CollectionControls {chips} {actions} favouritePill={!chips} countLabel={count} triggerClass={actions?'photos-trigger':''} bind:open={libraryControlsOpen} bind:sort={librarySort} bind:direction={libraryDirection} bind:grouping={libraryGrouping} bind:favourite={libraryFavourite} bind:tag={libraryTag} bind:from={libraryFrom} bind:to={libraryTo} bind:takenFrom bind:takenTo captureDates={photosView} bind:name={libraryName} bind:fileType={libraryFileType} fileTypeScope={libraryMode==='files'?'all':libraryMode} showPhone={phoneReady} bind:phoneShow onPhoneShow={()=>{clearSelection();writeRoute(true);}} doneLabel="Done" tagsEnabled={access.tags} context={view==='files'&&libraryMode!=='media'?'files':'media'} onChange={kind=>void changeLibraryControls(kind)} onJumpToDate={view==='files'&&!q?origin=>timeline?.openJump(origin):null} showLayout={view==='files'&&libraryMode!=='media'}>{#snippet layoutControl()}<SegmentedControl label="Layout" options={[{value:'list',label:'List',icon:List},{value:'grid',label:'Grid',icon:LayoutGrid}]} value={grid?'grid':'list'} onChange={value=>setLibraryLayout(value==='grid')}/>{/snippet}</CollectionControls>{/snippet}{#snippet photoChips()}<div class="photos-chips" role="group" aria-label="Show in Photos">{#if view==='files'&&!sharedLibrary}<button class="secondary collection-action library-favourites" aria-pressed={libraryFavourite} title="Show favourites only" onclick={()=>{libraryFavourite=!libraryFavourite;void changeLibraryControls('filter');}}><Star size={16} aria-hidden="true"/>Favourites</button>{/if}{#if !sharedLibrary}<button class="secondary collection-action library-recent" aria-pressed={recentlyAdded} title="Newest additions first, by the date they were added" onclick={toggleRecentlyAdded}><Clock3 size={16} aria-hidden="true"/>Recently added</button>{/if}</div>{/snippet}{#snippet photoTools()}<span class="library-count">{photosCount}</span><button class="secondary collection-action library-select" aria-pressed={librarySelection} disabled={!librarySelection&&!timelineFiles.length} onclick={()=>{if(librarySelection)clearSelection();else selecting=true;}}>{#if librarySelection}<SquareCheck size={18} aria-hidden="true"/>Done{:else}<SquareDashed size={18} aria-hidden="true"/>Select{/if}</button>{/snippet}{#if photosView}<div class="library-collection-toolbar photos-toolbar">{#if view==='files'&&!sharedLibrary&&(libraryLocations.length||isNativeSyncAvailable())}<LibraryStoragePicker bind:open={locationPickerOpen} connections={libraryLocations} selected={locationId} {managedName} {managedFiles} totalFiles={storage.files} onSelect={browseLocation}/>{/if}{@render viewOptions(sharedLibrary?undefined:photoChips,photoTools,photosCount)}</div>{:else}<div class="library-collection-toolbar">{#if view==='files'&&!sharedLibrary&&(libraryLocations.length||isNativeSyncAvailable())}<LibraryStoragePicker bind:open={locationPickerOpen} connections={libraryLocations} selected={locationId} {managedName} {managedFiles} totalFiles={storage.files} onSelect={browseLocation}/>{/if}{#if view==='files'&&!sharedLibrary}<button class="secondary collection-action library-favourites" aria-pressed={libraryFavourite} title="Show favourites only" onclick={()=>{libraryFavourite=!libraryFavourite;void changeLibraryControls('filter');}}><Star size={16} aria-hidden="true"/>Favourites</button>{/if}<span class="library-count">{selectableFiles.length.toLocaleString()}{nextCursor?'+':''} {libraryMode==='documents'?'document':libraryMode==='media'?'item':'file'}{selectableFiles.length===1?'':'s'}</span><button class="secondary collection-action library-select" aria-pressed={librarySelection} disabled={!librarySelection&&!selectableFiles.length} onclick={()=>{if(librarySelection)clearSelection();else selecting=true;}}>{#if librarySelection}<SquareCheck size={18} aria-hidden="true"/>Done{:else}<SquareDashed size={18} aria-hidden="true"/>Select{/if}</button>{@render viewOptions()}</div>{/if}{#if view==='files'}<span class="library-update-status" role="status" aria-live="polite" aria-atomic="true">{#if loading&&entries.length}<RefreshCw size={13}/>{loadAction==='more'?'Loading more items…':'Updating library…'}{/if}</span>{/if}</div>{/if}
         {#snippet libraryContent(user:User)}
+        {#if libraryFeedView&&libraryMode==='media'&&!sharedLibrary&&!librarySelection&&!libraryFilterActive&&online&&!recentlyAdded}
+          {#key user.id}<HighlightStrip/>{/key}
+        {/if}
         {#if view==='files'&&librarySelection}<span id="library-selection-scope" class="visually-hidden">Select files currently loaded in this view. Files on other pages are not included.</span>{/if}
         <input class="hidden-input" type="file" multiple bind:this={input} onchange={(e)=>{selectedFiles(e.currentTarget.files,uploadDestination);e.currentTarget.value='';}}/>
         {#if visibleRecoverable.length}<section class="space-banner recover-banner" aria-labelledby="recover-title"><span class="recover-icon" aria-hidden="true"><RotateCcw size={20}/></span><div class="recover-body"><p id="recover-title"><strong>{visibleRecoverable.length} unfinished upload{visibleRecoverable.length===1?'':'s'}.</strong> If a browser upload stopped, reselect its original file to resume.</p><details><summary>Review unfinished uploads</summary><ul class="recover-list">{#each visibleRecoverable as upload}<li><span class="recover-name">{upload.name}</span><span class="recover-progress">{bytes(upload.offset)} of {bytes(upload.size)}</span><span class="recover-meter" aria-hidden="true"><i style:--fill={upload.size?Math.min(1,upload.offset/upload.size):0}></i></span><button class="recover-discard" onclick={()=>discardUpload(upload.id)}>Discard upload</button></li>{/each}</ul></details></div><button class="primary recover-select" onclick={selectFiles}><Upload size={18} aria-hidden="true"/>Select files</button></section>{/if}
@@ -1104,10 +1161,10 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
         {:else if view==='device-cleanup'}
           <DeviceCleanup onBack={()=>navigate('device-backup')} onBackups={()=>{spaceId='';spaceEmail='';setSpace('');navigate('files');browseLocation('all');}}/>
         {:else if view==='device-backup'}
-      {#key user.id}<DeviceBackupHub onCleanup={()=>navigate('device-cleanup')} userId={user.id} {managedName} userName={user.displayName||user.username||''} tab={backupTab} task={phoneTask} folder={phoneFolder} onTab={selectBackupTab} onTask={openPhoneTask} onTaskBack={closePhoneTask}/>{/key}
+      {#key user.id}<DeviceBackupSettings showPageHeading={false} onCleanup={isNativeSyncAvailable()?()=>navigate('device-cleanup'):null} userId={user.id} {managedName} userName={user.displayName||user.username||''}/>{/key}
         {:else if view==='search'}<LibrarySearch state={searchState} onViewChange={state=>{searchState=state;writeRoute(true);}} onAlbum={openAlbum}/>
         {:else if view==='albums'}
-          {#if receivedShare&&loading}<ContentSkeleton mode="media" label="Opening shared album…"/>{:else if !receivedShare||receivedDetail}{#key (receivedShare||'')+albumId}<Albums openAccessOnLoad={!!albumId&&albumShareFor===albumId} accessWay={albumShareWay} onPicking={value=>albumPicking=value} onAccessOpened={()=>{albumShareFor='';albumShareWay='household';}} shareId={receivedShare||''} onBatch={receivedBatch} onAlbumUploadFinished={()=>void loadBatches(false)} {user} {albumId} bind:listState={albumListState} bind:mediaState={albumMediaState} onViewChange={()=>writeRoute(true)} onCanAdd={value=>albumCanAdd=value} showPageHeading={false} onHeading={heading=>albumHeading=heading} createRequest={albumCreateRequest} addRequest={albumAddRequest} hosted={authProvider==='magic'} onOpen={openAlbum} onOpenReceived={openReceived} notify={toast}/>{/key}{/if}
+          {#if phoneAlbum&&!receivedShare&&!albumId}<PhoneAlbum folder={phoneAlbum} userId={user.id} userName={user.displayName||user.username||''} {managedName}/>{:else if receivedShare&&loading}<ContentSkeleton mode="media" label="Opening shared album…"/>{:else if !receivedShare||receivedDetail}{#key (receivedShare||'')+albumId}<Albums onPhoneAlbum={isNativeSyncAvailable()?openPhoneAlbum:null} openAccessOnLoad={!!albumId&&albumShareFor===albumId} accessWay={albumShareWay} onPicking={value=>albumPicking=value} onAccessOpened={()=>{albumShareFor='';albumShareWay='household';}} shareId={receivedShare||''} onBatch={receivedBatch} onAlbumUploadFinished={()=>void loadBatches(false)} onPhotoSaved={photoSaved} onCardToLibrary={!online||libraryNavigationOnly||!!spaceId?undefined:ownPhotosCard} {user} {albumId} bind:listState={albumListState} bind:mediaState={albumMediaState} onViewChange={()=>writeRoute(true)} onCanAdd={value=>albumCanAdd=value} showPageHeading={false} onHeading={heading=>albumHeading=heading} createRequest={albumCreateRequest} addRequest={albumAddRequest} hosted={authProvider==='magic'} onOpen={openAlbum} onOpenReceived={openReceived} notify={toast}/>{/key}{/if}
         {:else if view==='users'&&user.role==='ADMIN'}
           <Users nativeAuth={authProvider==='native'} currentUserId={user.id} onBrowse={browseSpace} onChanged={refresh}/>
         {:else if view==='config'&&user.isSuperadmin}
@@ -1163,10 +1220,26 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
             {#if phoneRules.marks&&$phoneTimeline.status==='access'&&!phoneAccessDismissed}<div class="phone-card" role="region" aria-labelledby="phone-access-title"><span class="phone-card-icon" aria-hidden="true"><Smartphone size={20}/></span><div><h2 id="phone-access-title">Show photos from this phone</h2><p>See this phone's photos and videos beside your openBacky ones, with a mark for what isn't backed up yet.</p><button class="primary" onclick={()=>allowPhoneAccess()}>Allow access</button></div><button class="icon-button phone-card-close" aria-label="Dismiss" onclick={dismissPhoneAccess}><X size={18}/></button></div>{/if}
             {#if phoneReady&&$phoneTimeline.limited}<p class="phone-note" role="status">Showing only the phone photos Android lets openBacky see. <button class="text-button" onclick={()=>allowPhoneAccess(true)}>Manage access</button></p>{/if}
             {#if notBackedUp}<div class="phone-card" role="region" aria-labelledby="phone-backup-title"><span class="phone-card-icon signal" aria-hidden="true"><Smartphone size={20}/></span><div><h2 id="phone-backup-title">{notBackedUp.toLocaleString()}{phoneMore||nextCursor?'+':''} {notBackedUp===1?'photo isn’t':'photos aren’t'} backed up yet</h2><p>Back them up now, or turn on Auto Backup for this folder.</p><div class="phone-card-actions"><button class="primary" disabled={phoneActionsBusy||!notBackedUpItems.length} onclick={()=>phoneActions?.backUp(notBackedUpItems.slice(0,100))}>{notBackedUpItems.length>100?'Back up the first 100':'Back up '+notBackedUpItems.length.toLocaleString()+(phoneMore||nextCursor?' shown':'')}</button><button class="secondary" onclick={()=>navigate('device-backup')}>Auto Backup</button></div></div></div>{/if}
-            {#if loading&&!entries.length}<ContentSkeleton mode="media" label="Loading your media…"/>
+            {#if phoneUnavailable&&!phoneFilterUnavailable}<p class="phone-note" role="status">Showing photos saved in openBacky while phone photos are unavailable. <button type="button" class="text-button" onclick={()=>refresh()}>Refresh Photos</button></p>{/if}
+            {#if (loading&&!entries.length)||($phoneTimeline.status==='starting'&&(phoneFilterUnavailable||phoneRules.phoneTiles&&!entries.length))}<ContentSkeleton mode="media" label="Loading your media…"/>
+            {:else if phoneFilterUnavailable}<p class="phone-note" role="status">Photos couldn’t check which items are on this phone. <button type="button" class="text-button" onclick={()=>refresh()}>Refresh Photos</button> <button type="button" class="text-button" onclick={()=>{phoneShow='all';clearSelection();writeRoute(true);}}>Show all photos</button></p>
+            {:else if !mediaGroups.some(group=>group.entries.length)&&moreMedia}<p class="phone-note" role="status">Load more media to keep looking.</p>
             {:else if !mediaGroups.some(group=>group.entries.length)}<div class="empty"><div class="empty-icon" class:empty-backy={!libraryFilterActive&&!entries.length&&!sharedLibrary}>{#if !libraryFilterActive&&!entries.length&&!sharedLibrary}<img class="backy-mark" src="/icons/brand/whale-128.png" alt="" width="56" height="56"/>{:else}<FileImage size={40}/>{/if}</div><h2>{libraryFilterActive?'No media matches these filters.':entries.length?'No media here.':sharedLibrary?'No media in this folder.':'Your media will appear here.'}</h2><p>{libraryFilterActive?'Adjust or clear the filters to see more media.':entries.length?'All items shown.':sharedLibrary?'Photos and videos in this folder appear here.':'Upload photos or videos and they\'ll be gathered here automatically.'}</p>{#if libraryFilterActive}<button class="secondary" onclick={clearLibraryFilters}>Clear filters</button>{:else if !entries.length&&!sharedLibrary}<button class="primary" disabled={uploadUnavailable} onclick={selectFiles}><Upload size={18}/>Upload media</button>{/if}</div>
-            {:else}{#each mediaGroups as group (group.key)}<section id={'library-group-'+group.key} class="media-group">{#if group.key!=='all'}<div class="media-group-heading"><h2>{group.label}</h2><span>{group.entries.length} item{group.entries.length===1?'':'s'}</span>{#if isDateSort(librarySort)}<button type="button" class="group-date-jump" aria-label={'Jump to a date from '+group.label} title="Jump to a date" aria-haspopup="dialog" onclick={event=>timeline?.openJump(event.currentTarget)}><CalendarDays size={16}/></button>{/if}<GroupSelectionCheckbox ids={groupFileIds(group.entries)} selected={bulkSelected} label={group.label} disabled={loading||!!loadError} onToggle={()=>toggleLibraryGroup(group.entries)}/></div>{/if}<div class="media-grid" class:album-style-grid={view==='files'}>{#each group.entries as entry (entry.id)}{#if entry.pendingUpload}<PendingLibraryItem name={entry.name} paused={pausedUploadIds.has(entry.id)} active={transfers.some(transfer=>transfer.id===entry.id&&transfer.status==='uploading')} progress={transfers.find(transfer=>transfer.id===entry.id&&transfer.status==='uploading')?.progress??null} mode="media"/>{:else if isPhoneSlot(entry)&&entry.phone}{@const item=entry.phone}<MediaCard {entry} thumbnailPath="" square presence={entry.presence} selected={bulkSelected.has(entry.id)} selectable selectionMode={librarySelection} onOpen={()=>openPhoneSlot(entry)} onSelect={toggleSelection} onDragSelect={dragSelect}>{#snippet thumbnail()}<DeviceMediaThumbnail {item} loadThumbnail={phoneThumbnails.load}/>{/snippet}</MediaCard>{:else}<MediaCard owner={entry.libraryShare?.person||(access.shareId?sharedOwner:null)} {entry} presence={phoneReady?entry.presence:undefined} square={view==='files'} thumbnailPath={itemPaths(entry).thumbnail} {spaceId} selected={bulkSelected.has(entry.id)} selectable selectionMode={librarySelection} onOpen={openEntry} onSelect={toggleSelection} favouritePath={itemPaths(entry).favourite} onFavourite={value=>{entry.favourite=value;entries=[...entries];}} onMore={openTileActions} onDragSelect={dragSelect}/>{/if}{/each}</div></section>{/each}{/if}
-            {#if nextCursor||phoneMore}<div class="panel-footer"><button class="secondary" disabled={loading||$phoneTimeline.loading} onclick={()=>loadMoreMedia()}>{loading&&loadAction==='more'||$phoneTimeline.loading?'Loading more…':'Load more media'}</button></div>{/if}
+            {:else}
+              {#snippet photoHeading(group:DateGroup<TimelineSlot>)}<div class="media-group-heading"><h2>{group.label}</h2><span>{group.entries.length} item{group.entries.length===1?'':'s'}</span>{#if isDateSort(librarySort)}<button type="button" class="group-date-jump" aria-label={'Jump to a date from '+group.label} title="Jump to a date" aria-haspopup="dialog" onclick={event=>timeline?.openJump(event.currentTarget)}><CalendarDays size={16}/></button>{/if}<GroupSelectionCheckbox ids={groupFileIds(group.entries)} selected={bulkSelected} label={group.label} disabled={loading||!!loadError} onToggle={()=>toggleLibraryGroup(group.entries)}/></div>{/snippet}
+              {#snippet photoTile(entry:TimelineSlot)}{#if entry.pendingUpload}<PendingLibraryItem name={entry.name} paused={pausedUploadIds.has(entry.id)} active={transfers.some(transfer=>transfer.id===entry.id&&transfer.status==='uploading')} progress={transfers.find(transfer=>transfer.id===entry.id&&transfer.status==='uploading')?.progress??null} mode="media"/>{:else if isPhoneSlot(entry)&&entry.phone}{@const item=entry.phone}<MediaCard {entry} thumbnailPath="" square presence={entry.presence} selected={bulkSelected.has(entry.id)} selectable selectionMode={librarySelection} onOpen={()=>openPhoneSlot(entry)} onSelect={toggleSelection} onDragSelect={dragSelect}>{#snippet thumbnail()}<DeviceMediaThumbnail {item} loadThumbnail={phoneThumbnails.load}/>{/snippet}</MediaCard>{:else}<MediaCard owner={entry.libraryShare?.person||(access.shareId?sharedOwner:null)} {entry} presence={phoneReady?entry.presence:undefined} square={view==='files'} thumbnailPath={itemPaths(entry).thumbnail} {spaceId} selected={bulkSelected.has(entry.id)} selectable selectionMode={librarySelection} onOpen={openEntry} onSelect={toggleSelection} favouritePath={itemPaths(entry).favourite} onFavourite={value=>setLibraryFavourite(entry,value)} onMore={openTileActions} onDragSelect={dragSelect}/>{/if}{/snippet}
+              {#if windowPhotos}
+                <VirtualPhotoGrid bind:this={photoGrid} groups={mediaGroups} heading={photoHeading} tile={photoTile}/>
+              {:else}
+                {#each mediaGroups as group (group.key)}
+                  <section id={'library-group-'+group.key} class="media-group">
+                    {#if group.key!=='all'}{@render photoHeading(group)}{/if}
+                    <div class="media-grid album-style-grid">{#each group.entries as entry (entry.id)}{@render photoTile(entry)}{/each}</div>
+                  </section>
+                {/each}
+              {/if}
+            {/if}
+            {#if moreMedia}<div class="panel-footer"><button class="secondary" disabled={loading||$phoneTimeline.loading} onclick={()=>loadMoreMedia()}>{loading&&loadAction==='more'||$phoneTimeline.loading?'Loading more…':'Load more media'}</button></div>{/if}
           </section>
         {:else}
           {#if shownPinned.length&&!libraryFilterActive}<PinnedFolders folders={shownPinned} fresh={pinnedFresh} storageName={folder=>allStorage?(folder.connector_id?libraryLocations.find(c=>c.id===folder.connector_id)?.name||'External storage':managedName):''} onOpen={openPinned} onMore={(folder,origin)=>openFolderSettings({id:folder.id,parent:folder.parent,name:folder.name,kind:'folder',size:0,mime:null,created:0,modified:0,connector_id:folder.connector_id,owner:folder.owner.id,...(folder.shared?{householdShared:true,sharedBy:folder.owner,sharedPermission:folder.libraryShare?.permission}:{})} as Entry,origin)}/>{/if}
@@ -1182,7 +1255,7 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
                 <span class:folder={entry.kind==='folder'} class:media-folder={grid&&entry.kind==='folder'&&!!entry.folder_stats?.cover_id} class:has-preview={!!entry.preview_kind} class="file-icon">
                   {#if entry.kind==='folder'}
                     {#if entry.folder_stats?.cover_id}<Thumbnail path={itemPaths({id:entry.folder_stats.cover_id}).thumbnail} {spaceId} kind="folder"/><span class="folder-cover-icon"><Folder size={19}/></span>{:else}<EntryIcon size={34}/>{/if}
-                  {:else if entry.preview_kind}{#key `${entry.focal_x}-${entry.focal_y}-${entry.focal_manual}-${grid}`}<Thumbnail path={itemPaths(entry).thumbnail} {spaceId} kind={entry.preview_kind} focalX={entry.focal_x} focalY={entry.focal_y} highQuality={grid&&!!entry.focal_manual&&entry.preview_kind==='image'}/>{/key}{:else}<EntryIcon size={grid?34:24}/>{/if}
+                  {:else if entry.preview_kind}{#key `${entry.focal_x}-${entry.focal_y}-${entry.focal_manual}-${entry.edited??''}-${grid}`}<Thumbnail path={itemPaths(entry).thumbnail} {spaceId} kind={entry.preview_kind} focalX={entry.focal_x} focalY={entry.focal_y} highQuality={grid&&!!entry.focal_manual&&entry.preview_kind==='image'}/>{/key}{:else}<EntryIcon size={grid?34:24}/>{/if}
                   {#if entry.libraryShare}<span class="file-owner"><OwnerAvatar person={entry.libraryShare.person}/></span>{:else if (entry as LibraryFolder).sharedBy}<span class="file-owner"><OwnerAvatar person={(entry as LibraryFolder).sharedBy!}/></span>{/if}
                   {#if grid&&entry.kind==='file'&&entry.favourite}<span class="file-star" aria-hidden="true"><Star size={13} fill="currentColor"/></span>{/if}
                   {#if grid&&entry.preview_kind==='video'}<span class="file-kind" class:timed={!!clipLength(entry.duration_ms)} aria-hidden="true"><Play size={12} fill="currentColor"/>{clipLength(entry.duration_ms)}</span>{/if}
@@ -1200,14 +1273,14 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
         {/if}
         {/snippet}
         {#if view==='files'&&!q&&libraryMode==='media'}<div class="library-view-panel" id="library-view-panel">{@render libraryContent(user)}</div>{:else if view==='files'&&!q}<div class="library-view-panel" id="library-view-panel" role="tabpanel" aria-labelledby={'library-tab-'+libraryMode} tabindex="0">{@render libraryContent(user)}</div>{:else}{@render libraryContent(user)}{/if}
-        {#if view==='files'&&!q}<MobileTimeline bind:this={timeline} direction={libraryDirection} months={libraryFeedView?libraryMonths:null} target="#library-view-panel" items={timelineFiles.map(entry=>({id:entry.id,stamp:librarySort==='created'?(entry.capture_time||entry.created):entry.created}))} context={String(listRequest)} hasMore={!!nextCursor||phoneMore} busy={loading||$phoneTimeline.loading} suspended={!!modal||!!preview||sidebar||!!menu||libraryControlsOpen||actionSheet} chronological={librarySort==='created'||librarySort==='uploaded'} onJump={jumpToLibraryDate}/>{/if}
+        {#if view==='files'&&!q}<MobileTimeline bind:this={timeline} stampForOffset={photoGrid?(y)=>{const entry=photoGrid?.entryAt(y);return entry?timelineDate(entry):undefined;}:undefined} direction={libraryDirection} months={online&&libraryFeedView&&(!phoneReady||phoneShow==='all')?libraryMonths:null} unindexed={phoneMore} dateBasis={photosView?(librarySort==='created'?'taken':'added'):undefined} target="#library-view-panel" items={timelineFiles.map(entry=>({id:entry.id,stamp:timelineDate(entry)}))} context={String(listRequest)} hasMore={moreMedia} busy={loading||$phoneTimeline.loading} suspended={!!modal||!!preview||sidebar||!!menu||libraryControlsOpen||actionSheet} chronological={librarySort==='created'||librarySort==='uploaded'} onJump={jumpToLibraryDate}/>{/if}
       </main>
     </div>
     {#if view==='files'&&!sharedLibrary&&!librarySelection}<div class="shell-blob"><BlobButton bind:element={blobButton} label="Add" expanded={addSheet||photosAdd} controls={addSheet||photosAdd?'shell-add-sheet':undefined} disabled={libraryNavigationOnly} onclick={()=>photosView?openPhotosAdd():openFilesAdd()}/></div>{/if}
     <BottomBar hidden={(view==='files'&&librarySelection)||albumPicking} tabs={shellTabs} active={tab} onSelect={openTab} bind:searchButton onSearch={()=>archiveSearch?.show()}/>
     <ShortcutsSheet bind:open={shortcutsOpen}/>
-    <PhotosAddSheet bind:open={addSheet} bind:value={filesDestination} origin={blobButton} files title={parent?'Add to '+(breadcrumbs.at(-1)?.name||'this folder'):'Add to Files'} closeLabel="Close add to Files" chooseLabel="Choose files" path={filesAddPath} keptOut={filesAddKeptOut} note="Photos and videos you add here also appear in Photos." keptOutNote="This folder is kept out of Photos. Photos and videos you add here stay in Files, not in Photos." locations={photosLocations} folders={knownFolders} foldersReady={foldersLoaded} loadError={photosFoldersError} unavailable={!online?'Reconnect to upload files.':storage.maxUpload<=0?(loading?'Loading storage details…':'Load your library before uploading.'):libraryNavigationOnly||receivedShare?'Choose one of your own storage locations to upload.':''} onRetry={openFilesAdd} onCreated={createdDestinationFolder} onChoose={()=>void choosePhotos(filesDestination)} onNewFolder={()=>{addSheet=false;void openModal('folder');}} newFolderDetail={createFolderDetail} newFolderDisabled={createFolderDisabled}/>
-    <PhotosAddSheet bind:open={photosAdd} bind:value={photosDestination} origin={blobButton} path={photosAddPath} keptOut={photosAddKeptOut} locations={photosLocations} folders={knownFolders} foldersReady={foldersLoaded} loadError={photosFoldersError} unavailable={!online?'Reconnect to add photos.':storage.maxUpload<=0?(loading?'Loading storage details…':'Load your library before adding photos.'):''} onRetry={openPhotosAdd} onCreated={createdDestinationFolder} onChoose={()=>void choosePhotos()}/>
+    <PhotosAddSheet bind:open={addSheet} bind:value={filesDestination} origin={blobButton} files title={parent?'Add to '+(breadcrumbs.at(-1)?.name||'this folder'):'Add to Files'} closeLabel="Close add to Files" chooseLabel="Choose files" path={filesAddPath} keptOut={filesAddKeptOut} note="Photos and videos you add here also appear in Photos." keptOutNote="This folder is kept out of Photos. Photos and videos you add here stay in Files, not in Photos." locations={photosLocations} folders={knownFolders} foldersReady={foldersLoaded} loadError={photosFoldersError} unavailable={!online?'Reconnect to upload files.':storage.maxUpload<=0?(loading?'Loading storage details…':'Load your library before uploading.'):libraryNavigationOnly||receivedShare?'Choose one of your own storage locations to upload.':''} onRetry={openFilesAdd} onCreated={createdDestinationFolder} onChoose={()=>void choosePhotos(filesDestination,'files')} onNewFolder={()=>{addSheet=false;void openModal('folder');}} newFolderDetail={createFolderDetail} newFolderDisabled={createFolderDisabled}/>
+    <PhotosAddSheet bind:open={photosAdd} bind:value={photosDestination} origin={blobButton} path={photosAddPath} keptOut={photosAddKeptOut} locations={photosLocations} folders={knownFolders} foldersReady={foldersLoaded} loadError={photosFoldersError} unavailable={!online?'Reconnect to add photos.':storage.maxUpload<=0?(loading?'Loading storage details…':'Load your library before adding photos.'):''} onRetry={openPhotosAdd} onCreated={createdDestinationFolder} onChoose={()=>void choosePhotos(photosDestination,'photos')}/>
     {#if folderSheetFolder}{@const folderEntry=folderSheetEntry||currentFolderEntry()}{@const rights=folderSheetEntry?itemAccess(folderSheetEntry):folderAccess}{@const own=folderSheetEntry?!(folderSheetEntry as LibraryFolder).householdShared:!folderSheetFolder.shared}
       <FolderSettingsSheet bind:open={folderSheet} folder={folderSheetFolder} origin={folderSheetOrigin} userId={user.id} {spaceId} description={folderDescription(folderSheetEntry)} pinned={pinnedFolders.some(folder=>folder.id===folderSheetFolder.id)} onPin={pinsAllowed&&online?on=>setPinned({...folderSheetFolder,parent:folderEntry.parent},on):undefined}
         onShare={own&&rights.share&&(folderSheetEntry||!folderAccess.shareId)?()=>void openModal('share',folderEntry):undefined} onRename={own&&rights.rename(folderEntry as SharedEntry)?()=>void openModal('rename',folderEntry):undefined} onMove={own&&rights.move?()=>void openModal('move',folderEntry):undefined} onCopy={own&&rights.copy?()=>void openModal('copy',folderEntry):undefined}
@@ -1216,18 +1289,22 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
     {/if}
     {#if moveKind}<MoveSheet open kind={moveKind} bind:value={destination} subject={selected?`“${selected.name}”`:`${bulkItems.length} selected ${bulkItems.length===1?'file':'files'}`} help={modal==='move'&&selected?.kind==='folder'?'Folders stay in their storage location.':modal==='bulk-move'||modal==='bulk-copy'?'Files are transferred by the server. Successful files stay changed if another file has a name conflict.':'The server transfers originals between storage locations; your browser does not download and upload them.'} pinned={movePinned} locations={destinationLocationChoices} folders={destinationFolders} {busy} error={modalError} onCreated={createdDestinationFolder} onSubmit={()=>void submitModal()} onClose={()=>{if(!busy)modal='';}}/>{/if}
     {#if actionEntry}{@const tile=actionEntry}{@const tileAccess=itemAccess(tile)}
-      <TileActionSheet bind:open={actionSheet} entry={tile} origin={actionOrigin} thumbnailPath={itemPaths(tile).thumbnail} {spaceId} favouritePath={itemPaths(tile).favourite} downloadHref={tileAccess.download?resource(itemPaths(tile).download):''} removeLabel={tileAccess.shareId?'Remove':'Move to Trash'} onFavourite={(item,value)=>{const current=entries.find(entry=>entry.id===item.id);if(current){current.favourite=value;entries=[...entries];}}} onShare={tileAccess.share?()=>void openModal('share',tile):undefined} onAlbum={tileAccess.album&&['image','video'].includes(tile.preview_kind||'')?()=>void openAlbumPicker(tile):undefined} onMove={tileAccess.move?()=>void openModal('move',tile):undefined} onCopy={tileAccess.copy?()=>void openModal('copy',tile):undefined} onRename={tileAccess.rename(tile as SharedEntry)?()=>void openModal('rename',tile):undefined} onDetails={tileAccess.details?()=>void openModal('details',tile):undefined} onRemove={tileAccess.remove(tile as SharedEntry)?()=>void openModal('delete',tile):undefined} onError={toast}/>
+      <TileActionSheet bind:open={actionSheet} entry={tile} origin={actionOrigin} thumbnailPath={itemPaths(tile).thumbnail} {spaceId} favouritePath={itemPaths(tile).favourite} downloadHref={tileAccess.download?resource(itemPaths(tile).download):''} removeLabel={tileAccess.shareId?'Remove':'Move to Trash'} onFavourite={setLibraryFavourite} onShare={tileAccess.share?()=>void openModal('share',tile):undefined} onAlbum={tileAccess.album&&['image','video'].includes(tile.preview_kind||'')?()=>void openAlbumPicker(tile):undefined} onMove={tileAccess.move?()=>void openModal('move',tile):undefined} onCopy={tileAccess.copy?()=>void openModal('copy',tile):undefined} onRename={tileAccess.rename(tile as SharedEntry)?()=>void openModal('rename',tile):undefined} onDetails={tileAccess.details?()=>void openModal('details',tile):undefined} onRemove={tileAccess.remove(tile as SharedEntry)?()=>void openModal('delete',tile):undefined} onError={toast}/>
     {/if}
   </div>
 {/if}
 
 {#if user&&isNativeSyncAvailable()}<PhoneActions bind:this={phoneActions} bind:busy={phoneActionsBusy} userId={user.id} deviceTrash={$phoneTimeline.deviceTrash} retentionDays={trashRetentionDays} {toast} onChanged={phoneChanged} onOpenBackyDelete={openPhoneDelete}/>{/if}
 {#if preview&&viewerEntry}<MediaViewer entry={viewerEntry} basePath={viewerBase} query={storedPreview?itemPaths(preview).query:''} context={phoneContext}
-  deviceItem={preview.phone||previewPhoneCopy} phoneNavigation={phoneReady} loadPhonePreview={phoneThumbnails.load}
+  deviceItem={preview.phone||(preview.edited?undefined:previewPhoneCopy)} phoneNavigation={phoneReady} loadPhonePreview={phoneThumbnails.load}
   allowDownload={preview.phone?!!preview.copyId:previewAccess.download}
   renamePath={storedPreview&&previewAccess.rename(preview as SharedEntry)&&(previewAccess.shareId||!spaceId||spaceId===user?.id)?(previewAccess.shareId?'/received/'+previewAccess.shareId+'/items/':'/entries/')+preview.id:''} onRenamed={renamedPreview}
   tagEntryId={storedPreview&&!previewAccess.shareId&&(!spaceId||spaceId===user?.id)?preview.id:''} canTag={storedPreview&&!previewAccess.shareId}
   favouritePath={storedPreview&&(previewAccess.shareId||!spaceId||spaceId===user?.id)?itemPaths(preview).favourite:''}
+  editOwner={storedPreview&&!previewAccess.shareId&&(!spaceId||spaceId===user?.id)?user?.id||'':''}
+  onPhotoSaved={photoSaved}
+  onCardMade={storedPreview&&(!spaceId||spaceId===user?.id)&&!uploadUnavailable?libraryCard:undefined}
+  cardDestination={destinationPath(defaultUploadDestination(),{managedName,locations:photosLocations,folders:knownFolders})}
   onSaveCopy={storedPreview&&previewAccess.saveCopy?()=>{if(preview)savingItems=[preview];}:undefined}
   onShare={storedPreview&&previewAccess.share?()=>{if(preview)void openModal('share',preview);}:undefined}
   onAddToAlbum={storedPreview&&previewAccess.album&&['image','video'].includes(preview.preview_kind||'')?()=>{if(preview)void openAlbumPicker(preview);}:undefined}
@@ -1238,8 +1315,8 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
   onRemoveFromPhone={previewPhoneCopy&&$phoneTimeline.deviceTrash&&!phoneActionsBusy?()=>{if(previewPhoneCopy)void phoneActions?.freeUp([previewPhoneCopy]);}:undefined}
   onDelete={storedPreview&&(previewAccess.shareId?previewAccess.remove(preview as SharedEntry):!spaceId||spaceId===user?.id)?deletePreview:undefined}
   onFocalChanged={storedPreview&&!previewAccess.shareId&&(!spaceId||spaceId===user?.id)?updated=>{entries=entries.map(item=>item.id===updated.id?{...item,...updated}:item);preview=entries.find(item=>item.id===updated.id)||preview;}:undefined}
-  onPrevious={viewerIndex>0?()=>adjacentPreview(-1):undefined} onNext={viewerIndex>=0&&(viewerIndex<viewerEntries.length-1||moreViewerEntries)?()=>adjacentPreview(1):undefined}
-  onSlideshowPrevious={slideIndex>0?()=>adjacentPreview(-1,true):null} onSlideshowNext={slideIndex>=0&&(slideIndex<slideshowEntries.length-1||moreViewerEntries)?()=>adjacentPreview(1,true):null}
+  onPrevious={viewerIndex>0?()=>adjacentPreview(-1):undefined} onNext={viewerIndex>=0&&(viewerIndex<viewerEntries.length-1||moreMedia)?()=>adjacentPreview(1):undefined}
+  onSlideshowPrevious={slideIndex>0?()=>adjacentPreview(-1,true):null} onSlideshowNext={slideIndex>=0&&(slideIndex<slideshowEntries.length-1||moreMedia)?()=>adjacentPreview(1,true):null}
   onClose={()=>preview=null}/>{/if}
 {#if savingItems}<ShareSaveCopy shareId={savingItems[0]?.libraryShare?.downloadId||(receivedShare?'':libraryDownloadShare)||access.shareId} items={savingItems} onClose={()=>savingItems=null} onBatch={batch=>{savingItems=null;bulkSelected=new Set();receivedBatch(batch);}}/>{/if}
 
@@ -1282,3 +1359,9 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
   </Dialog.Portal>
   </Dialog.Root>
 {/if}
+
+<style>
+  .hero-film-link{position:absolute;inset:calc(var(--safe-top,0px) + 56px) 0 var(--hero-title-cover,48px);pointer-events:auto}
+  .hero-film-play{display:inline-flex;align-items:center;gap:8px;min-height:var(--hit,44px);padding:0 18px 0 14px;border-radius:var(--radius-pill);background:var(--on-shell);color:var(--shell);font-size:.9375rem;font-weight:700;text-decoration:none;transition:background-color .16s ease-out}
+  .hero-film-play:hover{background:color-mix(in srgb,var(--on-shell) 86%,var(--shell))}.hero-film-play:focus-visible{outline:3px solid var(--on-shell);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}:global(.shell-header.condensed) .hero-film-link{display:none}
+</style>

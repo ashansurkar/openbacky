@@ -6,6 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 
@@ -61,6 +62,47 @@ class VideoRangeTest {
             }
             assertTrue(revoked)
             assertThrows(IOException::class.java) { other.read() }
+        }
+    }
+
+    /** WebView's intercepted-stream loader skips the request's Range start itself, whatever status the response
+     *  declares, and narrows each skip result to an int (InputStreamReader::SkipToRequestedRange). */
+    private fun webViewSeek(stream: InputStream, start: Long) {
+        var left = start
+        while (left > 0) {
+            val skipped = stream.skip(left)
+            assertTrue("skip returned $skipped", skipped in 1..Int.MAX_VALUE.toLong())
+            left -= skipped
+        }
+    }
+
+    @Test fun webViewRangeSkipLandsOnTheRequestedByte() {
+        val bytes = ByteArray(VIEWER_CHUNK_BYTES + 10) { (it % 251).toByte() }
+        val file = folder.newFile().apply { writeBytes(bytes) }
+        fun hash(from: Int, to: Int) = ContentPartReader.hex(MessageDigest.getInstance("SHA-256").digest(bytes.copyOfRange(from, to)))
+        val proof = listOf(hash(0, VIEWER_CHUNK_BYTES), hash(VIEWER_CHUNK_BYTES, bytes.size))
+        fun byte(at: Long) = bytes[at.toInt()].toInt() and 255
+        for (digests in listOf(null, proof)) for (start in listOf(0L, 1L, 4096L, VIEWER_CHUNK_BYTES - 1L, VIEWER_CHUNK_BYTES + 9L)) {
+            VideoRangeStream(file.inputStream(), VideoRange(start, bytes.size - 1L), bytes.size.toLong(), digests) { true }.use {
+                webViewSeek(it, start)
+                assertEquals("start $start", byte(start), it.read())
+                // Once bytes flow, a skip is real and stops at the range end.
+                if (start + 3 < bytes.size) { assertEquals(2L, it.skip(2)); assertEquals(byte(start + 3), it.read()) }
+                it.skip(Long.MAX_VALUE)
+                assertEquals(0L, it.skip(1)); assertEquals(-1, it.read())
+            }
+        }
+        val offset = 5_000_000_000L
+        val sparse = folder.newFile()
+        RandomAccessFile(sparse, "rw").use { it.seek(offset); it.write(73) }
+        VideoRangeStream(sparse.inputStream(), VideoRange(offset, offset), sparse.length(), null) { true }.use {
+            webViewSeek(it, offset)
+            assertEquals(73, it.read()); assertEquals(-1, it.read())
+        }
+        var active = true
+        VideoRangeStream(file.inputStream(), VideoRange(10, 20), bytes.size.toLong(), null) { active }.use {
+            active = false
+            assertThrows(IOException::class.java) { it.skip(10) }
         }
     }
 }

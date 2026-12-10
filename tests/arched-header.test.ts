@@ -16,7 +16,10 @@ describe('arched header condensing',()=>{
     expect(css).not.toMatch(/\.shell-header-arch\{[^}]*border-radius/);
   });
   test('the scroll eases the clip path with the arch, and reduced motion snaps it',()=>{
-    expect(header).toContain("condenseHeader(arch,[{clipPath:shape('--arch-rest')},{clipPath:shape('--arch-condensed')}].map(frame=>reduced?{...frame,easing:'step-end'}:frame),{distance:96})");
+    expect(header).toContain("condenseHeader(arch,[{clipPath:shape('--arch-rest')},{clipPath:shape('--arch-condensed')}].map(frame=>reduced?{...frame,easing:'step-end'}:frame),{distance:span})");
+    // Only a highlight's tall hero condenses over its own lift; cover heroes and plain headers keep 96px.
+    expect(header).toContain('const tall=hero&&!!heroAction&&!prefersReducedMotion();');
+    expect(header).toContain('span=tall?Math.max(96,lift):96;quick=tall?Math.max(72,Math.round(span*.75)):72;');
   });
   test('each row of the condensed bar is centred between the status bar and the flat bottom, by transform',()=>{
     expect(header).toContain('const centre=(top:number,height:number)=>Math.round(((pinned-top-height)-(top-statusBar))/2);');

@@ -3,12 +3,6 @@ import {mediaDate,type MediaSort,type SortDirection} from './media-presentation'
 import {SpringValue,prefersReducedMotion} from './animation';
 import type {Entry} from './api';
 
-/** The loaded item nearest a time, preferring items inside `within` (a month jump stays in its month). */
-export function nearestEntry<T>(items:T[],date:(item:T)=>number,stamp:number,within?:{from:number;to:number}){
-  const inside=within?items.filter(item=>{const value=date(item);return value>=within.from&&value<within.to;}):[];
-  return (inside.length?inside:items).reduce<T|undefined>((best,item)=>best===undefined||Math.abs(date(item)-stamp)<Math.abs(date(best)-stamp)?item:best,undefined);
-}
-
 let scrolling:SpringValue<{y:number}>|undefined;
 /** A quick spring scroll that any touch, wheel or key stops; reduced motion jumps. A long way
  *  first jumps to a screen short of the target, so the tiles in between never start loading. */
@@ -23,24 +17,40 @@ export function springScroll(top:number){
   return spring.to({y:target}).finally(()=>{for(const name of events)removeEventListener(name,stop);if(scrolling===spring)scrolling=undefined;});
 }
 
-export async function seekMediaDate({value,items,cursor,loadMore,sort,direction,target,current=()=>true,signal,month=false}:{value:string;items:()=>Entry[];cursor:()=>string|null;loadMore:()=>Promise<void>;sort:MediaSort;direction:SortDirection;target:string;current?:()=>boolean;signal?:AbortSignal;month?:boolean}){
-  const stamp=new Date(value+'T12:00:00').getTime(),date=(entry:Entry)=>sort==='created'?mediaDate(entry):entry.created;
+/** Prefer the first tile in list order on the chosen day or in the chosen month.
+ * Day jumps can fall back to the closest date when the day is empty. */
+export function dateTarget<T>(items:T[],date:(item:T)=>number,stamp:number,matches:(time:number)=>boolean,month:boolean){
+  let closest:T|undefined,distance=Infinity;
+  for(const item of items){
+    const time=date(item);
+    if(matches(time))return item;
+    const diff=Math.abs(time-stamp);
+    if(!month&&diff<distance){closest=item;distance=diff;}
+  }
+  return closest;
+}
+
+export async function seekMediaDate({value,items,cursor,loadMore,sort,direction,target,scrollTarget,current=()=>true,signal,month=false,date=sort==='created'?mediaDate:entry=>entry.created}:{value:string;date?:(entry:Entry)=>number;items:()=>Entry[];cursor:()=>string|null;loadMore:()=>Promise<void>;sort:MediaSort;direction:SortDirection;target:string;scrollTarget?:(id:string)=>number|undefined;current?:()=>boolean;signal?:AbortSignal;month?:boolean}){
+  const day=new Date(value+'T12:00:00'),stamp=day.getTime();
   if(!Number.isFinite(stamp)||!['uploaded','created'].includes(sort))return false;
-  const day=new Date(stamp),within=month?{from:new Date(day.getFullYear(),day.getMonth(),1).getTime(),to:new Date(day.getFullYear(),day.getMonth()+1,1).getTime()}:undefined;
+  const year=day.getFullYear(),m=day.getMonth(),d=day.getDate();
+  const matches=(time:number)=>{const local=new Date(time);return local.getFullYear()===year&&local.getMonth()===m&&(month||local.getDate()===d);};
+  // Across a midnight clock change the same date can recur. Beyond these UTC
+  // limits every time zone has passed the whole period, even when it is empty.
+  const midnight=new Date(0),edge=direction==='desc'?midnight.setUTCFullYear(year,m,month?0:d-1):midnight.setUTCFullYear(year,month?m+1:m,month?2:d+2);
   const valid=()=>!signal?.aborted&&current();
   while(cursor()&&valid()){
-    const values=items().map(date),boundary=values.reduce((edge,value)=>direction==='desc'?Math.min(edge,value):Math.max(edge,value),direction==='desc'?Infinity:-Infinity);
-    // A month jump loads until it has passed the month's first item in sort order.
-    const edge=within?(direction==='desc'?within.to-1:within.from):stamp;
-    if(values.length&&(direction==='desc'?boundary<=edge:boundary>=edge))break;
+    if(items().some(item=>{const time=date(item);return matches(time)||(direction==='desc'?time<edge:time>=edge);}))break;
     const previous=cursor();await loadMore();await tick();
     if(!valid()||previous===cursor())return false;
   }
   if(!valid())return false;
   await tick();if(!valid())return false;
-  const nearest=nearestEntry(items(),date,stamp,within);
-  if(!nearest)return false;
-  const root=document.querySelector(target),node=Array.from(root?.querySelectorAll<HTMLElement>('[data-entry-id]')||[]).find(node=>node.dataset.entryId===nearest.id);
+  const entry=dateTarget(items(),date,stamp,matches,month);
+  if(!entry)return false;
+  const offset=scrollTarget?.(entry.id);
+  if(offset!==undefined){void springScroll(offset);return true;}
+  const root=document.querySelector(target),node=Array.from(root?.querySelectorAll<HTMLElement>('[data-entry-id]')||[]).find(node=>node.dataset.entryId===entry.id);
   if(!node)return false;
   const margin=Number.parseFloat(getComputedStyle(node).scrollMarginTop)||0;
   void springScroll(node.getBoundingClientRect().top+scrollY-margin);return true;

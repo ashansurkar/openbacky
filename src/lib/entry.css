@@ -25,7 +25,6 @@ main.auth-entry .auth-card form{display:grid;gap:16px;max-width:none}
 main.auth-entry .auth-card form>label{display:grid;gap:8px;color:var(--ink);font-size:.9375rem;font-weight:600}
 main.auth-entry .field-help{margin-top:10px;color:var(--muted);font-size:.875rem;font-weight:400;line-height:1.5}
 main.auth-entry .auth-card form>.field-help{margin:-8px 0 0}
-main.auth-entry .code-destination+.field-help{margin:0 0 20px}
 
 /* Harbour fields: white, rounded, a teal edge and soft halo on focus. */
 main.auth-entry input:not([type=checkbox]):not([type=radio]):not([type=file]){width:100%;min-height:52px;padding:0 16px;border:1px solid var(--control)!important;border-radius:var(--radius-field)!important;background:var(--surface)!important;color:var(--ink)!important;font-size:1rem;transition:border-color var(--spring-fade-fast-duration) var(--spring-fade-fast),box-shadow var(--spring-fade-fast-duration) var(--spring-fade-fast)}
@@ -41,7 +40,7 @@ main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in
 main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*).secondary:hover:not(:disabled){background:var(--tint)!important}
 main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*):is(.primary,.secondary):active:not(:disabled){transform:scale(.98)}
 main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*):is(.primary,.secondary):disabled{opacity:.55;cursor:not-allowed}
-main.auth-entry :is(.primary,.secondary,.auth-switch):focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+main.auth-entry :is(.primary,.secondary,.link-button):focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 main.auth-entry .wide{width:100%}
 main.auth-entry .auth-card>:is(.primary,.secondary).wide,main.auth-entry .auth-pane>.secondary.wide{margin-top:12px}
 main.auth-entry .auth-card>a.primary.wide{margin-top:0}
@@ -52,7 +51,10 @@ main.auth-entry .error{display:block;margin:0;padding:12px 16px;border:0!importa
 main.auth-entry .auth-card>.error{margin-top:12px}
 
 /* Switching between sign-in and sign-up, and the footnote. */
-main.auth-entry .auth-switch{display:flex;justify-content:center;width:100%;min-height:48px;margin-top:24px;padding:14px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--accent);font-weight:650}
+main.auth-entry .auth-note{margin:12px 0 0;padding:12px 14px;border-radius:var(--radius-well);background:var(--tint);color:var(--ink);font-size:.9375rem;line-height:1.45;overflow-wrap:anywhere}
+main.auth-entry form .auth-note{margin:-4px 0 0}main.auth-entry .auth-note.warn{background:var(--gold-wash)}
+main.auth-entry .onboarding-card>.auth-note{margin:0 0 16px}main.auth-entry .onboarding-wrong{margin:16px 0 0;text-align:center}
+main.auth-entry .link-button{min-height:44px;padding:0 2px;border:0;background:none;color:var(--accent);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 main.auth-entry .auth-foot{margin:24px 0 0;color:var(--muted);font-size:.8125rem;line-height:1.5}
 main.auth-entry .onboarding-card .onboarding-form{max-width:none}
 main.auth-entry .onboarding-card .profile-avatar,main.auth-entry .onboarding-card .avatar{background:var(--tint)}

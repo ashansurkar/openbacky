@@ -92,7 +92,7 @@ export function createRemoteStore(config,bucket,prefix) {
       if(signal?.aborted)abort();
       try {const result=await task.done();return result.VersionId||null;} finally {signal?.removeEventListener('abort',abort);source.destroy();}
     },
-    async get(key,version,range) {return send(new GetObjectCommand({Bucket:bucket,Key:key,...(version?{VersionId:version}:{}),...(range?{Range:range}:{})}));},
+    async get(key,version,range,signal?:AbortSignal) {return send(new GetObjectCommand({Bucket:bucket,Key:key,...(version?{VersionId:version}:{}),...(range?{Range:range}:{})}),signal);},
     async remove(key,version) {
       if (!key.startsWith(prefix)) throw fail(400,'Object is outside this connection’s folder.');
       // HEAD recovers a version after a process crash between upload and metadata commit.

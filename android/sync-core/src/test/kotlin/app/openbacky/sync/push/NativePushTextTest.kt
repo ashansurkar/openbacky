@@ -33,4 +33,13 @@ class NativePushTextTest {
         assertEquals("openBacky", NativePush.TITLE)
     }
 
+    @Test
+    fun titlesNameTheEventWithoutPayloadText() {
+        assertEquals("Album shared with you", NativePush.title(mapOf("kind" to "album-shared", "title" to "secret-album")))
+        assertEquals("New in a shared album", NativePush.title(mapOf("kind" to "contribution", "target" to "album")))
+        assertEquals("New shared items", NativePush.title(mapOf("kind" to "contribution")))
+        assertEquals(NativePush.TITLE, NativePush.title(mapOf("kind" to "secret-event")))
+        assertEquals(NativePush.TITLE, NativePush.title(emptyMap()))
+    }
+
 }
