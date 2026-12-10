@@ -55,9 +55,9 @@ test('selected tabs, sort options and destination choices share a visible edge',
   // Photos has no tabs; Files views carry the selected-tab edge (Phase 2C).
   await page.setViewportSize({width,height:844});await page.goto(app+'/library?mode=files');
   const tab=page.getByRole('tab',{selected:true});await expect.poll(async()=>(await edge(tab)).opacity).toBe('1');expect((await edge(tab)).width).toBe('1px');expect((await edge(tab)).display).toBe('block');
-  await page.getByRole('button',{name:'View options',exact:true}).click();const dialog=page.getByRole('dialog',{name:'View options'}),choices=dialog.locator('.choice-list button');
-  const chosen=dialog.locator('.choice-list button.chosen');await expect.poll(async()=>(await edge(chosen)).opacity).toBe('1');
-  const alternative=dialog.locator('.choice-list button:not(.chosen)').first();await alternative.click();await expect.poll(async()=>(await edge(dialog.locator('.choice-list button.chosen'))).opacity).toBe('1');
+  await page.getByRole('button',{name:'View options',exact:true}).click();const dialog=page.getByRole('dialog',{name:'View options'}),choices=dialog.locator('.sort-fields button');
+  const chosen=dialog.locator('.sort-fields button.chosen');await expect.poll(async()=>(await edge(chosen)).opacity).toBe('1');
+  const alternative=dialog.locator('.sort-fields button:not(.chosen)').first();await alternative.click();await expect.poll(async()=>(await edge(dialog.locator('.sort-fields button.chosen'))).opacity).toBe('1');
   await dialog.getByRole('button',{name:'Close view options',exact:true}).click();
   if(width<=720){await page.getByRole('button',{name:'Add',exact:true}).click();await page.getByRole('dialog',{name:'Add to Files'}).getByRole('button',{name:/^New folder/}).click();}
   else await page.locator('.library-add').click().then(()=>page.getByRole('button',{name:'New folder',exact:true}).click());

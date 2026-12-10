@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import EventManager from "./EventManager.svelte";
   import PullToRefresh from '$lib/PullToRefresh.svelte';
   import {api,allPages,bytes,trashEntry,type Connector,type Entry,type User} from './api';
   import {randomUuid} from './diagnostic-id';
@@ -97,6 +98,7 @@
   let albums:Album[]=[],album:Album|null=null,entries:Entry[]=[],files:Entry[]=[],accessOpened=false,nextCursor:string|null=null,handledCreateRequest=createRequest;
   let selectedAlbums=new Set<string>(),selectingAlbums=false,moreError='';
   let selectedMedia=new Set<string>(),pendingRemoval:Entry[]=[],pendingCopy:Entry|null=null,copyName='',preview:Entry|null=null,loading=true,busy=false,error='',modal:''|'create'|'edit'|'destination'|'save-copy'|'delete'|'remove'='',title='',ratioTimer:ReturnType<typeof setTimeout>|undefined,handledAddRequest=addRequest;
+  let eventCollectionOpen=false;
   let shareWay:'household'|'external'|'link'='household',shareOpen=false,addOpen=false,moreOpen=false,picking=false,adding=false,addOrigin:HTMLElement|null=null,shareOrigin:HTMLElement|null=null,moreOrigin:HTMLElement|null=null;
   let connectors:Connector[]=[],destinationFolders:DestinationFolder[]=[],destinationValue='',destinationPath='',destinationLoading=false,destinationReady=false,accessSummary:AccessSummary|null=null,contributors:AccessPerson[]=[],contributorCount=0;
   let uploaders:AlbumUploader[]=[],selectedUploaders:string[]=[],uploadersLoading=false,uploadersError='',albumContext='',uploaderRequest=0,selectingMedia=false,controlsOpen=false,peopleOpen=false,listingError='';
@@ -406,6 +408,7 @@
   <Sheet bind:open={moreOpen} title={album.title} description={mediaCount+' item'+(mediaCount===1?'':'s')} origin={moreOrigin} className="album-more-sheet" closeLabel="Close album actions">
     <div class="album-more-list">
       {#if eligibleMedia.length||shareId&&album.allow_download&&entries.length}<button type="button" onclick={()=>{moreOpen=false;if(shareId)shareSelecting=true;else selectingMedia=true;}}><SquareDashed size={20}/><span>Select photos</span></button>{/if}
+      {#if hosted&&canDelete&&!shareId&&!album.hidden&&!album.archived}<button type="button" onclick={()=>{moreOpen=false;eventCollectionOpen=true;}}><Images size={20}/><span>Event collection <span class="beta-tag">Beta</span></span></button>{/if}
       {#if canManage}<button type="button" onclick={()=>{moreOpen=false;editDialog();}}><Pencil size={20}/><span>Edit album</span></button>
       <button type="button" disabled={busy} onclick={()=>{moreOpen=false;void setArchived(!album?.archived);}}>{#if album.archived}<ArchiveRestore size={20}/><span>Restore album</span>{:else}<Archive size={20}/><span>Archive album</span>{/if}</button>{/if}
       {#if canAdd&&!album.archived&&!shareId&&canDelete}<button type="button" onclick={()=>{moreOpen=false;void destinationDialog();}}><Upload size={20}/><span>Upload folder</span></button>{/if}
@@ -414,6 +417,7 @@
   </Sheet>
 {/if}
 
+{#if eventCollectionOpen&&album&&canDelete&&hosted}<EventManager albumId={album.id} albumTitle={album.title} onClose={()=>eventCollectionOpen=false}/>{/if}
 <AppDialog open={!!modal} labelledBy="album-modal-title" className={'album-modal'+(shownModal==='save-copy'||shownModal==='destination'?' destination-modal':'')} dismissable={!busy} onOpenChange={open=>{if(!open&&!busy)modal='';}}>
   <div class="modal-title"><h2 id="album-modal-title">{shownModal==='create'?'Create album':shownModal==='edit'?'Edit album':shownModal==='destination'?'Album upload folder':shownModal==='save-copy'?'Save to Library':shownModal==='remove'?'Remove from album?':'Delete album?'}</h2><button class="icon-button" disabled={busy} aria-label="Close dialog" onclick={()=>modal=''}><X size={21}/></button></div>
   {#if shownModal==='create'}<form onsubmit={create}><label>Album title<input bind:value={title} maxlength="200" required placeholder="Family holiday"/></label><div class="album-note"><Images size={19}/><span><strong>Nothing is copied</strong>An album is a list that points at photos in your library. Adding never copies, and removing never deletes.</span></div>{#if error}<div class="error" role="alert">{error}</div>{/if}<div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={()=>modal=''}>Cancel</button><button class="primary" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{/if}Create album</button></div></form>

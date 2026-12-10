@@ -54,6 +54,11 @@
   let pageHeading:HTMLHeadingElement;
   import Tags from '$lib/Tags.svelte';
   import Recovery from '$lib/Recovery.svelte';
+  import StudioPhotographer from '$lib/StudioPhotographer.svelte';
+  let studioId='';
+  import EventPage from '$lib/EventPage.svelte';
+  import {eventRoute} from '$lib/event-links';
+  let eventEntry:ReturnType<typeof eventRoute>=null;
   import PublicShare from '$lib/PublicShare.svelte';
   import B2StorageCost from '$lib/B2StorageCost.svelte';
   import Connectors from '$lib/Connectors.svelte';
@@ -655,6 +660,10 @@
   // dark icons on the light sign-in pages.
   $: if(ready)setNativeSystemBars(publicToken||guestId||folderGuestId||!!user&&!user.mustChangePassword&&user.onboardingComplete!==false?'shell':'light');
   onMount(()=>{
+    const card=new URLSearchParams(location.search).get('studio');
+    if(card&&/^[0-9a-f-]{36}$/.test(card)){studioId=card;ready=true;return;}
+    eventEntry=eventRoute(location.search);
+    if(eventEntry){ready=true;return;}
     restoreNavigationHistory();
     const stopAnalytics=initAnalytics('app',Capacitor.isNativePlatform()?'android':'web'),stopAnalyticsChoice=mountAnalyticsConsent();
     let backupSummary=backupAnalyticsSummary(),backupAnalyticsUser='',lastQueue='',queueRefresh:ReturnType<typeof setTimeout>|undefined;
@@ -1058,11 +1067,15 @@ async function logout(){if(active||collectionUploads.count){toast('Finish or can
 
 <svelte:window onkeydowncapture={event=>{if(event.key==='Escape')escapeInDialog=openDialogs();}} onkeydown={appKeydown} ondragenter={dragEnter} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}/>
 
-<svelte:head><title>{publicToken?'Shared file':user?title:'Your files'} · openBacky</title><meta name="description" content="A personal home for your files. Self-hosted, simple, and yours."/><meta property="og:image" content="/icons/brand/social-card-1200x630.png"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/></svelte:head>
+<svelte:head><title>{studioId?'Photographer handoff':eventEntry?'Event collection':publicToken?'Shared file':user?title:'Your files'} · openBacky</title><meta name="description" content="A personal home for your files. Self-hosted, simple, and yours."/><meta property="og:image" content="/icons/brand/social-card-1200x630.png"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/></svelte:head>
 
 {#snippet entryBrand()}<div class="brand auth-brand"><img class="brand-whale backy-mark" src="/icons/brand/whale-64.png" srcset="/icons/brand/whale-128.png 2x" alt="" width="64" height="64"/>open<span>Backy</span>{#if authProvider==='magic'} <small class="beta-tag">Early access</small>{/if}</div>{/snippet}
 {#if !ready}
   <WhaleLoader />
+{:else if studioId}
+  <StudioPhotographer base={'/studio/'+studioId}/>
+{:else if eventEntry}
+  <EventPage {...eventEntry}/>
 {:else if publicToken}
   <PublicShare token={publicToken}/>
 {:else if guestId}

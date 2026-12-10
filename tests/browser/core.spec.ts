@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import {openViewOptions,setLibraryLayout,expectLibrarySort,showAlbumMedia} from './collection-controls';
+import {openViewOptions,setLibraryLayout,expectLibrarySort,showAlbumMedia,chooseSort,expectSort,groupBy,openFilter} from './collection-controls';
 
 // Every test owns its API, database and browser context. No existing app is reused.
 const test = base.extend<{ app: { url: string; restart: () => Promise<void>; failPreview: (id: string) => Promise<void> } }>({
@@ -1136,6 +1136,7 @@ test('Photos date range finds earlier captures and puts the afternoon first',asy
  const unfiltered=await cards.evaluateAll(items=>items.map(item=>item.getAttribute('aria-label')));
  await page.getByRole('button',{name:'View options'}).click();
  const dialog=page.getByRole('dialog',{name:'View options'});
+ await openFilter(dialog,'Date taken');
  const taken=dialog.getByRole('group',{name:'Date taken',exact:true});
  await taken.getByLabel('From',{exact:true}).fill('2025-01-01');
  await taken.getByLabel('To',{exact:true}).fill('2025-12-31');
@@ -1147,11 +1148,12 @@ test('Photos date range finds earlier captures and puts the afternoon first',asy
  await expect(cards.first()).toHaveAccessibleName('Preview Afternoon.jpg');
  await expect(cards.last()).toHaveAccessibleName('Preview Morning.jpg');
  await page.getByRole('button',{name:'View options'}).click();
- const added=dialog.getByRole('group',{name:'Date added to openBacky'});
+ await openFilter(dialog,'Date added');
+ const added=dialog.getByRole('group',{name:'Date added',exact:true});
  await added.scrollIntoViewIfNeeded();
  await page.screenshot({animations:'disabled',path:info.outputPath('photos-date-options.png')});
  await added.getByLabel('To',{exact:true}).fill('2025-12-31');
- await dialog.getByRole('button',{name:'Newest added'}).click();
+ await chooseSort(dialog,'Date added','Newest first');
  await dialog.getByRole('button',{name:'Done'}).click();
  await expect(page.getByRole('heading',{name:'No media matches these filters.'})).toBeVisible();
  await page.reload();
@@ -1179,7 +1181,7 @@ test('Library date jump loads the target page and sort controls reset pagination
  await jump.getByLabel('Or pick a day').fill('2026-01-20');await expect(jump).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Preview older.png',exact:true})).toBeVisible();
  expect(queries.some(query=>query.includes('cursor=older-page'))).toBe(true);
- await page.getByRole('button',{name:'View options'}).click();await page.getByRole('dialog',{name:'View options'}).getByRole('button',{name:'Name: A–Z',exact:true}).click();await page.getByRole('button',{name:'Done'}).click();
+ await page.getByRole('button',{name:'View options'}).click();await chooseSort(page.getByRole('dialog',{name:'View options'}),'Name','A–Z');await page.getByRole('button',{name:'Done'}).click();
  await expect.poll(()=>queries.at(-1)).toContain('sort=name');
  await expect(page.getByRole('button',{name:'Preview older.png',exact:true})).toHaveCount(0);
 });
@@ -1189,17 +1191,30 @@ test('mobile Library opens a bottom sheet with sort, group and filters',async({p
  const item={id:randomUUID(),name:'sample.png',size:10,kind:'file',mime:'image/png',preview_kind:'image',created:Date.now(),modified:1,parent:null,connector_id:null};
  const queries:string[]=[];
  await page.route(/\/api\/(?:entries|library-feed)\?/,route=>{queries.push(new URL(route.request().url()).search);return route.fulfill({json:{entries:[item],nextCursor:null,breadcrumbs:[],limit:100}});});
+ await page.route('**/api/organization/tags*',route=>route.fulfill({status:500,json:{error:'Unavailable'}}));
  await page.goto(app.url+'/library?mode=media');
  await page.getByRole('button',{name:'View options'}).click();
  const panel=page.getByRole('dialog',{name:'View options'});
  await expect(panel).toBeVisible();
  const box=await panel.boundingBox();expect(box!.y).toBeGreaterThan(0);expect(box!.y+box!.height).toBeGreaterThan(790);
+ // A tag failure shows while the Tags row is folded.
+ await expect(panel.getByRole('status').filter({hasText:'Tags could not be loaded.'})).toBeVisible();
+ await expect(panel.locator('summary',{hasText:'Tags'})).toContainText('Unavailable');
  await page.waitForTimeout(380);
  await page.screenshot({path:testInfo.outputPath('library-sort-sheet-mobile.png')});
- await panel.getByRole('button',{name:'No grouping'}).click();
+ await groupBy(panel).getByRole('button',{name:'None',exact:true}).click();
  await expect(page.locator('.media-group-heading')).toHaveCount(0);
- await panel.getByRole('button',{name:'Oldest content'}).click();
+ await chooseSort(panel,'Date taken','Oldest first');
  await expect.poll(()=>queries.at(-1)).toContain('sort=created&direction=asc');
+ // A field starts in its natural order; moving between the two dates keeps the order.
+ await chooseSort(panel,'Date added');await expectSort(panel,'Date added','Oldest first');await expect.poll(()=>queries.at(-1)).toContain('sort=uploaded&direction=asc');
+ await chooseSort(panel,'Size');await expectSort(panel,'Size','Largest first');await expect(groupBy(panel)).toHaveCount(0);await expect.poll(()=>queries.at(-1)).toContain('sort=size&direction=desc');
+ await chooseSort(panel,'Name');await expectSort(panel,'Name','A–Z');await expect.poll(()=>queries.at(-1)).toContain('sort=name&direction=asc');
+ await chooseSort(panel,'Type');await expectSort(panel,'Type','A–Z');await expect.poll(()=>queries.at(-1)).toContain('sort=type&direction=asc');
+ await chooseSort(panel,'Date taken');await expectSort(panel,'Date taken','Newest first');await expect.poll(()=>queries.at(-1)).toContain('sort=created&direction=desc');
+ // Choosing the order already in place loads nothing.
+ const settled=queries.length;await panel.getByRole('radiogroup',{name:'Sort order',exact:true}).getByRole('radio',{name:'Newest first',exact:true}).click();
+ await page.waitForTimeout(400);expect(queries.length).toBe(settled);
  await panel.getByRole('searchbox',{name:'Filter by name'}).fill('sample');
  await expect.poll(()=>queries.at(-1)).toContain('filterName=sample');
  await panel.getByRole('button',{name:'Done'}).click();
@@ -1227,9 +1242,8 @@ test('Library and Album sort by size and filter file formats before loading more
  const picker=panel.getByRole('combobox',{name:'File types'});
  async function selectOptions(sort:string,done:string,capture:string){
   await open();
-  await panel.getByRole('button',{name:sort,exact:true}).click();
-  await expect(panel.getByRole('button',{name:'No grouping'})).toHaveAttribute('aria-pressed','true');
-  await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeDisabled();
+  await chooseSort(panel,'Size',sort);
+  await expect(groupBy(panel)).toHaveCount(0);
   await page.screenshot({path:testInfo.outputPath(capture+'-sort.png'),animations:'disabled',scale:'css'});
   await expect(picker.locator('optgroup[label="Photos"] option[value="jpeg"]')).toHaveCount(1);
   await expect(picker.locator('optgroup[label="Videos"] option[value="mp4"]')).toHaveCount(1);
@@ -1253,7 +1267,7 @@ test('Library and Album sort by size and filter file formats before loading more
  await expect(preview('largest.png')).toBeVisible();
  await open();
  await expect(picker).toHaveValue('png');
- await expect(panel.getByRole('button',{name:'Largest first'})).toHaveAttribute('aria-pressed','true');
+ await expectSort(panel,'Size','Largest first');
  await panel.getByRole('button',{name:'Done',exact:true}).click();
  await page.getByRole('button',{name:'Remove file type filter'}).click();
  await expect(page).not.toHaveURL(/fileType=/);
@@ -1261,8 +1275,8 @@ test('Library and Album sort by size and filter file formats before loading more
  await page.goto(app.url+'/albums/'+album.id);
  // Albums choose Photos or Videos under Show (option B); the format list stays in Library and hidden collections.
  await open();
- await panel.getByRole('button',{name:'Smallest first',exact:true}).click();
- await expect(panel.getByRole('button',{name:'No grouping'})).toHaveAttribute('aria-pressed','true');
+ await chooseSort(panel,'Size','Smallest first');
+ await expect(groupBy(panel)).toHaveCount(0);
  await expect(picker).toHaveCount(0);
  const show=panel.getByRole('group',{name:'Show',exact:true});
  await show.getByRole('button',{name:'Photos',exact:true}).click();await expect(show.getByRole('button',{name:'Photos',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -1277,7 +1291,7 @@ test('Library and Album sort by size and filter file formats before loading more
  await open();
  await panel.getByRole('button',{name:'Clear filters'}).click();
  await expect(show.getByRole('button',{name:'All',exact:true})).toHaveAttribute('aria-pressed','true');
- await expect(panel.getByRole('button',{name:'Smallest first'})).toHaveAttribute('aria-pressed','true');
+ await expectSort(panel,'Size','Smallest first');
  await panel.getByRole('button',{name:'Show results'}).click();
  await expect(page.locator('.album-type-chip')).toHaveCount(0);
 });
@@ -1354,8 +1368,8 @@ test('Albums list offers sorting and date grouping',async({page,app})=>{
  await page.getByRole('button',{name:'View options'}).click();
  const panel=page.getByRole('dialog',{name:'View options'});
  await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeVisible();
- await panel.getByRole('button',{name:'Name: Z–A'}).click();
- await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeDisabled();
+ await chooseSort(panel,'Name','Z–A');
+ await expect(panel.getByRole('button',{name:'Month',exact:true})).toHaveCount(0);
  await panel.getByRole('button',{name:'Show results'}).click();
  await expect(page.locator('.album-name')).toHaveText(['Zulu','Alpha']);
 });
@@ -1371,8 +1385,8 @@ test('Shared links sorts, groups and filters in the collection panel',async({pag
  await page.screenshot({path:testInfo.outputPath('shares-sort-panel-open.png')});
  await panel.getByRole('button',{name:'Month',exact:true}).click();
  await expect(page.locator('.share-date-group h3')).toHaveCount(2);
- await panel.getByRole('button',{name:'Name: A–Z'}).click();
- await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeDisabled();
+ await chooseSort(panel,'Name','A–Z');
+ await expect(panel.getByRole('button',{name:'Month',exact:true})).toHaveCount(0);
  await panel.getByRole('searchbox',{name:'Filter by name'}).fill('family');
  await expect.poll(()=>queries.at(-1)).toContain('filterName=family');
  await panel.getByRole('button',{name:'Favourites'}).click();
@@ -1824,7 +1838,7 @@ test('Library uses Media and Files across a location and folder path', async ({ 
   await expect(noBackgroundThumbnail.locator('svg')).toHaveClass(/lucide-folder/);
   if(process.env.CAPTURE_FOLDER_CARD_EVIDENCE)await page.screenshot({path:`factory/evidence/folder-card-overlay-0929a/after/${testInfo.project.name}.png`});
   if(process.env.CAPTURE_SKELETON_FOLDER_EVIDENCE)await page.screenshot({path:`factory/evidence/skeleton-folder-ui/after/root-${testInfo.project.name}.png`});
-  await page.getByRole('button',{name:'View options'}).click();await page.getByRole('dialog',{name:'View options'}).getByRole('button',{name:'Oldest added',exact:true}).click();await page.getByRole('button',{name:'Done'}).click();
+  await page.getByRole('button',{name:'View options'}).click();await chooseSort(page.getByRole('dialog',{name:'View options'}),'Date added','Oldest first');await page.getByRole('button',{name:'Done'}).click();
   await expect(page.getByRole('dialog',{name:'View options'})).toBeHidden();
   await expect(page.locator('.file-list .file-row').first()).toContainText('Family photos');
   if(process.env.CAPTURE_LIBRARY_FOLLOWUP_EVIDENCE)await page.screenshot({path:`factory/evidence/library-folder-first-0925a/after/root-${testInfo.project.name}.png`});
@@ -1931,7 +1945,7 @@ test('Library storage picker wraps long names, scrolls vertically and preserves 
   await options.getByRole('button',{name:'Storage location 11',exact:true}).scrollIntoViewIfNeeded();await expect(options.getByRole('button',{name:'Storage location 11',exact:true})).toBeInViewport();if(width<=720)await expect(panel.getByRole('button',{name:'Close storage picker'})).toBeInViewport();
   await page.keyboard.press('Escape');await expect(panel).toHaveCount(0);await expect(page.locator('.library-select')).toHaveText('Done');if(width<=720)await expect(trigger).toBeFocused();
   await trigger.click();await options.getByRole('button',{name:longName,exact:true}).click();await expect(trigger).toContainText(longName);await expect(panel).toHaveCount(0);
-  await expect(page).toHaveURL(/storage=location-0/);await expect(page).toHaveURL(/filterName=trip/);await expect(page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'All files',exact:true})).toHaveAttribute('aria-selected','true');await expectLibrarySort(page,'Name: A–Z');
+  await expect(page).toHaveURL(/storage=location-0/);await expect(page).toHaveURL(/filterName=trip/);await expect(page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'All files',exact:true})).toHaveAttribute('aria-selected','true');await expectLibrarySort(page,'Name','A–Z');
   await page.reload();await trigger.click();await expect(options.getByRole('button',{name:longName,exact:true})).toHaveAttribute('aria-pressed','true');await page.keyboard.press('Escape');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
@@ -2184,9 +2198,9 @@ test('Library keeps folder sharing and restores sort, filters and layout after r
  await page.goto(app.url+'/library/'+folder.id+'?storage=managed');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toHaveCount(1);
  await page.getByRole('button',{name:'Folder settings',exact:true}).click();await page.getByRole('button',{name:'Share folder',exact:true}).click();await expect(page.getByRole('dialog',{name:/^Share /})).toBeVisible();await page.getByRole('button',{name:'Close sharing',exact:true}).click();
  await page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'All files',exact:true}).click();await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toHaveCount(1);
- const panel=await openViewOptions(page);await panel.getByRole('radio',{name:'List',exact:true}).click();await panel.getByRole('button',{name:'Name: A–Z',exact:true}).click();await panel.getByRole('button',{name:'Favourites',exact:true}).click();await panel.getByRole('searchbox',{name:'Filter by name'}).fill('persistent');await panel.getByRole('button',{name:'Done',exact:true}).click();
+ const panel=await openViewOptions(page);await panel.getByRole('radio',{name:'List',exact:true}).click();await chooseSort(panel,'Name','A–Z');await panel.getByRole('button',{name:'Favourites',exact:true}).click();await panel.getByRole('searchbox',{name:'Filter by name'}).fill('persistent');await panel.getByRole('button',{name:'Done',exact:true}).click();
  await expect(page).toHaveURL(/filterName=persistent/);await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Favourites');
- const saved=page.url();await page.reload();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('persistent');const restored=await openViewOptions(page);await expect(restored.getByRole('radio',{name:'List',exact:true})).toHaveAttribute('aria-checked','true');await expect(restored.getByRole('button',{name:'Name: A–Z',exact:true})).toHaveAttribute('aria-pressed','true');await expect(restored.locator('.shell-sheet-description')).toContainText('Name: A–Z');await restored.getByRole('button',{name:'Done',exact:true}).click();await expect(restored).toHaveCount(0);
+ const saved=page.url();await page.reload();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('persistent');const restored=await openViewOptions(page);await expect(restored.getByRole('radio',{name:'List',exact:true})).toHaveAttribute('aria-checked','true');await expectSort(restored,'Name','A–Z');await expect(restored.locator('.shell-sheet-description')).toContainText('Name, A–Z');await restored.getByRole('button',{name:'Done',exact:true}).click();await expect(restored).toHaveCount(0);
  await page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'Documents',exact:true}).click();await page.goBack();await expect(page).toHaveURL(saved);await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Favourites');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toHaveCount(1);
  await page.getByRole('button',{name:'Remove favourites filter'}).click();await expect(page).not.toHaveURL(/favourite=1/);await expect(page.getByRole('button',{name:'Remove name filter'})).toBeVisible();await page.getByRole('button',{name:'Remove name filter'}).click();await expect(page.getByLabel('Active filters',{exact:true})).toHaveCount(0);await page.reload();await expect(page.getByLabel('Active filters',{exact:true})).toHaveCount(0);
 });
@@ -2596,7 +2610,7 @@ test('album header and media type filters include later pages',async({page,app},
  await page.getByRole('button',{name:'View options'}).click();
  let panel=page.getByRole('dialog',{name:'View options'});
  await panel.getByRole('button',{name:'Month',exact:true}).click();await page.screenshot({path:testInfo.outputPath('album-group-panel.png')});
- await panel.getByRole('button',{name:'No grouping'}).click();
+ await groupBy(panel).getByRole('button',{name:'None',exact:true}).click();
  await expect(page.locator('.album-group-heading')).toHaveCount(0);
  await panel.getByRole('button',{name:'Show results'}).click();
  await page.setViewportSize({width:375,height:800});
@@ -2607,7 +2621,7 @@ test('album header and media type filters include later pages',async({page,app},
  await panel.getByRole('button',{name:'Show results'}).click();
  await page.setViewportSize({width:1280,height:720});
  await page.getByRole('button',{name:'View options',exact:true}).click();panel=page.getByRole('dialog',{name:'View options'});
- await panel.getByRole('button',{name:'Oldest content'}).click();
+ await chooseSort(panel,'Date taken','Oldest first');
  await expect.poll(()=>albumQueries.at(-1)).toContain('sort=created&direction=asc');
  await panel.getByRole('button',{name:'Show results'}).click();
  await expect(page.getByRole('navigation',{name:'Album media actions'})).toHaveCount(0);
@@ -2935,7 +2949,7 @@ test('Library category tabs preserve folder, storage, filters and separate layou
   const toolbar=await page.locator('.library-collection-toolbar').boundingBox(),bar=await tabs.boundingBox();expect(toolbar!.y).toBeGreaterThanOrEqual(bar!.y+bar!.height-1);
   for(const tab of [documents,all]){const icon=await tab.locator('svg').boundingBox(),label=await tab.locator('span').boundingBox();expect(icon!.x+icon!.width).toBeLessThanOrEqual(label!.x);expect(Math.abs(icon!.y+icon!.height/2-label!.y-label!.height/2)).toBeLessThan(2);expect(await tab.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);}
   await all.focus();await page.keyboard.press('ArrowRight');await expect(documents).toBeFocused();await expect(documents).toHaveAttribute('aria-selected','true');await expect(page).toHaveURL(/mode=documents/);await expect(page.locator('.file-row')).toHaveCount(2);await expect(page.locator('.file-list')).not.toHaveClass(/grid/);await expect(page.getByRole('tabpanel',{name:'Documents',exact:true})).toBeVisible();
-  await expect(page.getByRole('navigation',{name:'Folder path'})).toContainText('Family records');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toBeVisible();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Family');await expectLibrarySort(page,'Name: A–Z');
+  await expect(page.getByRole('navigation',{name:'Folder path'})).toContainText('Family records');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toBeVisible();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Family');await expectLibrarySort(page,'Name','A–Z');
   await page.locator('.library-select').click();await page.locator('.library-select-loaded').click();await expect(page.getByRole('region',{name:'Selected file actions'})).toContainText('2 selected');await expect(page.getByRole('button',{name:'Add to album',exact:true})).toHaveCount(0);
   if(width<=720)for(const button of [documents,page.locator('.file-row>.item-selector').first(),page.locator('.file-row .row-menu .icon-button').first()]){const box=await button.boundingBox();expect(box!.width).toBeGreaterThanOrEqual(44);expect(box!.height).toBeGreaterThanOrEqual(44);}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`library-documents-selected-${width}.png`)});

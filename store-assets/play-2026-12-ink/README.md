@@ -16,6 +16,13 @@ Play Console, not sent for review; see the 0.4.25 section of `docs/PLAY_STORE_OP
 Review submission is the operator's. The new app icon reaches phones with 0.4.25 (its launcher,
 adaptive and splash resources are in `android/app/src/main/res`).
 
+## Promo video (8 December 2026)
+
+The listing's **Video** field is set to `https://www.youtube.com/watch?v=aLZbTesvdJM`, the 16:9 hero
+film "Two families. One album." made in `marketing-video/`. The owner added it and submitted it for
+review on 8 December 2026. The film has an AI narrator (Kokoro) and stock photos from Unsplash. Names and
+app data are fictional.
+
 ## Upload contents and order
 
 There are ten upload assets. Upload the eight phone screenshots in this order.

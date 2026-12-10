@@ -86,11 +86,13 @@
     "better-auth": "1.7.13",
     "better-call": "1.4.4",
     "bits-ui": "^2.19.2",
+    "client-zip": "^2.6.0",
     "hls.js": "^1.7.3",
     "hono": "4.13.16",
     "jose": "^6.2.15",
     "photoswipe": "5.4.4",
     "posthog-js": "^1.440.0",
+    "qrcode-generator": "^2.0.4",
     "sharp": "^0.35.5",
     "zod": "4.6.7"
   }

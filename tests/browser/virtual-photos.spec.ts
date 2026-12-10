@@ -74,7 +74,7 @@ test('an ungrouped Photos grid keeps keyboard focus and the current photo across
   await seedPhotos(page,false);
   await page.getByRole('button',{name:'View options'}).click();
   const options=page.getByRole('dialog',{name:'View options'});
-  await options.getByRole('button',{name:'No grouping',exact:true}).click();
+  await options.getByRole('group',{name:'Group by',exact:true}).getByRole('button',{name:'None',exact:true}).click();
   await options.getByRole('button',{name:'Jump to a date',exact:true}).click();
   await page.getByRole('dialog',{name:'Jump to a date'}).getByLabel('Or pick a day').fill('2024-05-10');
   const target=page.locator('[data-entry-id="window-photo-941"]');

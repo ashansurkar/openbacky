@@ -443,6 +443,16 @@ Library and Album everyday controls use restrained mint Archive Fold surfaces,
 14px labels and 18px icons. Neighbouring controls use 8px gaps, with 12px between
 control groups. Targets remain at least 44px on desktop and 48px on coarse pointers.
 View options holds sorting, grouping, layout, filtering and Album uploader choices.
+Since 2026-12-10 sorting is two choices: a field chip row (Date taken, Date
+added, Name, Type, Size; Date created and Name for albums and links) and a
+two-way Sort order segmented control whose labels follow the field (Newest
+first, A–Z, Largest first). A new field starts in its natural order; moving
+between the two dates keeps the order. Group by and Jump to a date appear only
+for date sorts. Under Filter the name search stays open with unlabelled
+Favourites (and Archived) toggle chips under it (a "Show only" label clashed
+with the Android Show section); File types is a single row, and Tags and each date range are
+disclosure rows that show their current value ("All", "Any time" or the range,
+in accent when set). The summary reads "Date taken, newest first · By month".
 Applied filters remain visible as removable chips with a count on the trigger;
 the permanent toolbar sort/group summary is retired. Select starts with an
 unselected selection symbol and changes to Done while selection mode is active.

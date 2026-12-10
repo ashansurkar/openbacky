@@ -19,6 +19,8 @@ test('the hosted service is left out of the public source while shared code stay
  for(const path of ['cloudflare/worker.ts','cloudflare/migrations/0001_initial.sql','wrangler.jsonc','worker-configuration.d.ts','tests/hosted-tenancy.test.ts','tests/hosted-billing.test.ts','tests/managed-storage.test.ts','docs/HOSTED_BILLING.md','docs/PRODUCTION.md','docs/STAGING.md','docs/PLAY_STORE_OPEN_TESTING.md'])expect(isPrivatePath(path)).toBe(true);
  for(const path of ['src/routes/+page.svelte','server/index.ts','media-container/processor.ts','tests/server-info.test.ts','tests/runtimes.ts','tests/hostedx.test.ts','cloudflare.md','docs/RECOVERY.md','docs/SELF_HOSTED_RELEASE.md','docs/self-hosting/install.md','docs/AUTHENTICATION.md'])expect(isPrivatePath(path)).toBe(false);
  expect(matchesEntry('tests/hosted-*','tests/hosted-signup.test.ts')).toBe(true);
+ for(const path of ['tests/fixtures/event-host.ts','tests/browser/event-collection.spec.ts','tests/browser/studio-handoff.spec.ts'])expect(isPrivatePath(path)).toBe(true);
+ expect(isPrivatePath('tests/studio-card.test.ts')).toBe(false);
 });
 
 test.skipIf(!inPrivateCheckout)('public source archive omits private tooling and keeps the self-hosted build inputs',()=>{

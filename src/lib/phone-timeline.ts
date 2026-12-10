@@ -24,7 +24,7 @@ import type {FileTypeFilter} from './file-type-filter';
  * Rules (see `phoneScope`):
  * | Photos state | Marks | Phone-only tiles |
  * |---|---|---|
- * | Newest content (created, desc), any grouping, root or All locations | yes | yes |
+ * | Date taken, newest first (created, desc), any grouping, root or All locations | yes | yes |
  * | + Date taken (bridges with content-date paging) | yes | matching captures only |
  * | + Photos or Videos file type | yes | matching kind only |
  * | + Favourites, tag, name, date added range, or one storage location | yes | no |

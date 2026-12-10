@@ -2,6 +2,16 @@
 
 Current worktree checkpoint: 2026-09-24. These V1 changes are implemented locally and are **not a released or deployed V1**. Older sections retain their original verification dates.
 
+## Photographer camera-card handoff pilot — local implementation
+
+Hosted album owners can open **Event collection → Photographer handoffs**, create a seven-day link for one photographer and card, and review its source inventory. The photographer chooses a folder and can reselect it after an interrupted transfer. The managed upload path checks each 8 MiB part against its source hash. Originals count toward the owner's quota and stay outside the event gallery.
+
+The studio downloads the original folder tree, rereads its extracted copy, and can replace individual missing or changed files. Both views show the first successful studio verification time. Pilot limits are 2,000 files and an 800,000-byte inventory per card folder, plus the hosted plan's per-file limit. D1 migration 0071 adds card records. Field testing with a working studio is pending.
+
+## Hosted event collection pilot — 2026-12-10 (local implementation)
+
+Any hosted album owner can name an event, print its guest upload QR sign, collect photos and videos until a deadline, and issue a separate private link to a curated offline album. Recipients can verify the saved originals and confirm delivery. New links use the event URL format; previously printed wedding QR codes and previously issued download links still work. The pilot uses the hosted upload path and D1 migration 0070. Physical-phone and live-provider rehearsal are pending. See [Event collections](MEDIA_AND_USERS.md#event-collections-on-hosted-openbacky).
+
 ## Photo editor: Light, Colour and Detail tabs, Sharpness, Clarity and zoom — 2026-12-09
 
 The editor's **Adjust** tab becomes **Light** (Auto, Restore, a brightness
