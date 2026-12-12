@@ -25,6 +25,8 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080 DATA_DIR=/data
 WORKDIR /app
 ARG VERSION=0.3.0-dev
 ARG REVISION=unknown
+# Only the release pipeline passes CHANNEL=release; it is what turns on the update check by default.
+ARG CHANNEL=source
 LABEL org.opencontainers.image.title="openBacky" \
       org.opencontainers.image.description="Self-hosted personal file manager" \
       org.opencontainers.image.version=$VERSION \
@@ -37,15 +39,16 @@ COPY --from=runtime-deps /app/licenses/npm ./licenses/npm
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY licenses/bun ./licenses/bun
 COPY server ./server
-COPY media-container/media-types.ts media-container/raw.ts media-container/preview-contract.ts media-container/focal-point.ts media-container/video-contract.ts media-container/video.ts media-container/poster.ts ./media-container/
-COPY src/lib/content-fingerprint.ts src/lib/diagnostic-id.ts src/lib/collection-query.ts src/lib/document-files.ts src/lib/file-type-filter.ts src/lib/library-access.ts src/lib/library-listing.ts src/lib/album-people.ts src/lib/album-uploaders.ts src/lib/media-diagnostic-contract.ts src/lib/native-sync-contract.ts src/lib/notification-copy.ts src/lib/server-info.ts src/lib/viewer-original.ts ./src/lib/
+COPY media-container/photo-edit ./media-container/photo-edit
+COPY media-container/render-photo.ts media-container/happy-loop.ogg media-container/album-film-contract.ts media-container/album-film.ts media-container/processor.ts media-container/media-types.ts media-container/photo-capture-time.ts media-container/raw.ts media-container/preview-contract.ts media-container/focal-point.ts media-container/video-contract.ts media-container/video.ts media-container/poster.ts ./media-container/
+COPY src/lib/content-fingerprint.ts src/lib/diagnostic-id.ts src/lib/collection-query.ts src/lib/photo-calendar.ts src/lib/document-files.ts src/lib/file-type-filter.ts src/lib/library-access.ts src/lib/library-listing.ts src/lib/album-people.ts src/lib/album-uploaders.ts src/lib/media-diagnostic-contract.ts src/lib/native-sync-contract.ts src/lib/notification-copy.ts src/lib/server-info.ts src/lib/release-updates.ts src/lib/viewer-original.ts ./src/lib/
 COPY server/package.json ./package.json
 RUN test -s server/index.ts && test -s build/index.html && test -s licenses/build/inventory.json \
     && bun -e "const sharp=require('sharp');if(!sharp.versions.vips)process.exit(1)" \
     && dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > licenses/debian-packages.tsv \
     && ffmpeg -hide_banner -buildconf > licenses/ffmpeg-build.txt 2>&1 \
     && bun --revision > licenses/bun-revision.txt \
-    && printf '{"version":"%s","revision":"%s"}\n' "$VERSION" "$REVISION" > build-info.json
+    && printf '{"version":"%s","revision":"%s","channel":"%s"}\n' "$VERSION" "$REVISION" "$CHANNEL" > build-info.json
 RUN mkdir /data && chown bun:bun /data
 USER bun
 VOLUME /data

@@ -4,7 +4,7 @@
   import {backOut} from 'svelte/easing';
   import {Play,Pause,RotateCcw,RotateCw,Volume1,Volume2,VolumeX,Maximize,Minimize,Check,LoaderCircle} from '@lucide/svelte';
   import type HLS from 'hls.js';
-  import {qualityPlaylistURL,loadPlayerPreferences,savePlayerPreferences,tapZone,createControlsTimer} from './video-player';
+  import {qualityPlaylistURL,loadPlayerPreferences,savePlayerPreferences,tapZone,createControlsTimer,phoneVideoWait} from './video-player';
   import {prefersReducedMotion} from './animation';
   import {viewerSheet} from './viewer-sheet';
   import {bytes} from './api';
@@ -31,6 +31,8 @@
   export let originalSize=0;
   /** Told when the Playback sheet opens or closes, so the viewer can make the rest inert. */
   export let onSettingsChange:(open:boolean)=>void=()=>{};
+  /** A phone stream with an openBacky copy behind it hands over (onError) when it hangs or has no picture. */
+  export let phoneFallback=false;
 
   type NativeVideo=HTMLVideoElement&{webkitEnterFullscreen?:()=>void;webkitExitFullscreen?:()=>void;webkitDisplayingFullscreen?:boolean};
   type Feedback={key:number;side:'back'|'center'|'forward';icon:'play'|'pause'|'back'|'forward'|'volume'|'muted';text:string};
@@ -42,7 +44,7 @@
   let time=0,duration=0,volume=1,muted=false,fullscreen=false,fullscreenAvailable=false,notice='';
   let restoreAt=resumeAt,restorePlaying=resumePlaying,playIntended=resumePlaying,readyPending=false,presentationWasActive=false;
   let buffered:{start:number;end:number}[]=[],volumeBeforeMute=1;
-  let bufferingShown=false,bufferTimer:ReturnType<typeof setTimeout>|undefined;
+  let bufferingShown=false,bufferTimer:ReturnType<typeof setTimeout>|undefined,phoneTimer:ReturnType<typeof setTimeout>|undefined;
   let scrubbing=false,scrubTime=0,scrubSeekAt=0,hoverAt:number|null=null;
   let feedback:Feedback|null=null,feedbackKey=0,feedbackTimer:ReturnType<typeof setTimeout>|undefined;
   let skipTotal=0,skipSide='',skipAt=0,skipTapAt=0,sessionClaimed=false,orientationLocked=false;
@@ -83,7 +85,16 @@
   export function revealControls(){autoHide.reveal();}
   function scheduleHide(){autoHide.schedule();}
   function formatTime(value:number){if(!Number.isFinite(value)||value<0)return '0:00';const seconds=Math.floor(value),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;return (hours?hours+':'+String(minutes).padStart(2,'0'):String(minutes))+':'+String(seconds%60).padStart(2,'0');}
-  function fail(){if(disposed||failed)return;failed=true;buffering=false;onError();}
+  function fail(){if(disposed||failed)return;failed=true;buffering=false;clearTimeout(phoneTimer);onError();}
+  // A phone stream raises no error when it never answers, stalls, or carries no picture. With an openBacky copy
+  // to play instead, treat each as a failure rather than waiting forever. 'playing' clears the wait.
+  function watchPhone(){
+    clearTimeout(phoneTimer);
+    if(playbackType!=='device'||!phoneFallback||failed||disposed)return;
+    const request=generation;
+    phoneTimer=setTimeout(()=>{if(request===generation&&!failed&&!disposed&&(media.readyState<1||(playIntended||!media.paused)&&media.readyState<3))fail();},phoneVideoWait);
+  }
+  function phonePicture(){if(playbackType==='device'&&phoneFallback&&media.readyState>=2&&!media.videoWidth)fail();}
   // Brief stalls and ordinary seeks stay quiet; only a real wait shows the indicator.
   function showBuffering(active:boolean){
     clearTimeout(bufferTimer);
@@ -102,7 +113,8 @@
     else restorePlaying=presentation||restorePlaying;
     loadedKey=type+'|'+url;readyPending=true;failed=false;buffered=[];duration=0;buffering=false;
     hls?.destroy();hls=undefined;media.pause();media.removeAttribute('src');media.load();
-    if(type!=='hls'||nativeHLS){media.src=url;media.load();return;}
+    clearTimeout(phoneTimer);
+    if(type!=='hls'||nativeHLS){media.src=url;media.load();watchPhone();return;}
     try{
       // Keep private playback entirely local; no CDN player or HLS loader.
       const {default:Hls}=await import('hls.js');
@@ -276,7 +288,7 @@
     const cancel=()=>down=undefined,doubleClick=()=>{if(performance.now()-skipTapAt>600)void toggleFullscreen();};
     node.addEventListener('pointerdown',pointerDown);node.addEventListener('pointerup',pointerUp);node.addEventListener('pointercancel',cancel);node.addEventListener('dblclick',doubleClick);
     node.addEventListener('webkitbeginfullscreen',begin);node.addEventListener('webkitendfullscreen',end);
-    return{destroy(){disposed=true;stopProgress();autoHide.stop();clearTimeout(bufferTimer);clearTimeout(feedbackTimer);releaseSession();orient(false);generation++;hls?.destroy();node.pause();node.removeAttribute('src');node.load();node.removeEventListener('webkitbeginfullscreen',begin);node.removeEventListener('webkitendfullscreen',end);node.removeEventListener('pointerdown',pointerDown);node.removeEventListener('pointerup',pointerUp);node.removeEventListener('pointercancel',cancel);node.removeEventListener('dblclick',doubleClick);}};
+    return{destroy(){disposed=true;stopProgress();autoHide.stop();clearTimeout(bufferTimer);clearTimeout(phoneTimer);clearTimeout(feedbackTimer);releaseSession();orient(false);generation++;hls?.destroy();node.pause();node.removeAttribute('src');node.load();node.removeEventListener('webkitbeginfullscreen',begin);node.removeEventListener('webkitendfullscreen',end);node.removeEventListener('pointerdown',pointerDown);node.removeEventListener('pointerup',pointerUp);node.removeEventListener('pointercancel',cancel);node.removeEventListener('dblclick',doubleClick);}};
   }
   onMount(()=>{
     fullscreenAvailable=!!document.fullscreenEnabled||!!media?.webkitEnterFullscreen;
@@ -293,10 +305,10 @@
   <div class="video-picture">
     <!-- svelte-ignore a11y_media_has_caption -->
     <video bind:this={media} use:connect class:poster-visible={!started&&!!posterPath} poster={posterUrl||undefined} aria-label={title} playsinline preload="metadata" disablepictureinpicture disableremoteplayback
-      onloadedmetadata={ready} oncanplay={()=>{buffering=false;ready();}} ondurationchange={()=>{duration=Number.isFinite(media.duration)?media.duration:0;sessionPosition();}}
+      onloadedmetadata={ready} onloadeddata={phonePicture} oncanplay={()=>{buffering=false;ready();}} ondurationchange={()=>{duration=Number.isFinite(media.duration)?media.duration:0;sessionPosition();}}
       ontimeupdate={updateTime} onprogress={updateBuffer} onvolumechange={updateVolume}
-      onplay={()=>{playIntended=true;paused=false;ended=false;notice='';}} onplaying={()=>{started=true;paused=false;buffering=false;claimSession();}} onpause={()=>{if(!readyPending&&!media.error&&!failed)playIntended=false;paused=true;updateTime();sessionPosition();}}
-      onwaiting={()=>buffering=!media.paused} onseeking={()=>buffering=started&&!media.paused} onseeked={()=>{buffering=false;sessionPosition();}}
+      onplay={()=>{playIntended=true;paused=false;ended=false;notice='';watchPhone();}} onplaying={()=>{started=true;paused=false;buffering=false;clearTimeout(phoneTimer);claimSession();}} onpause={()=>{if(!readyPending&&!media.error&&!failed)playIntended=false;paused=true;updateTime();sessionPosition();}}
+      onwaiting={()=>{buffering=!media.paused;if(!media.paused)watchPhone();}} onseeking={()=>buffering=started&&!media.paused} onseeked={()=>{buffering=false;sessionPosition();}}
       onended={()=>{playIntended=false;paused=true;ended=true;buffering=false;sessionPosition();onEnded();}} onerror={()=>{if(media.error?.code!==1)fail();}}></video>
     {#if !started&&posterPath}<div class="video-poster" aria-hidden="true"><Thumbnail path={posterPath} {spaceId} variant="viewer" kind="video" onVisible={(url,width,height,uncropped)=>{posterUrl=url;if(uncropped&&width>0&&height>0)posterAspect=width/height;}}/></div>{/if}
     {#if paused&&(!started||ended)&&!bufferingShown&&!failed}<div class="video-cue" aria-hidden="true"><span in:pop out:burst>{#if ended}<RotateCcw size={30}/>{:else}<Play size={30} fill="currentColor"/>{/if}</span></div>{/if}
@@ -345,7 +357,7 @@
 </div>
 
 <style>
-  .custom-video{--player-glass:rgb(14 32 34/.5);--glass:rgb(8 20 22/.58);--glass-line:rgb(255 255 255/.14);--glass-hover:rgb(255 255 255/.14);container-type:inline-size;position:relative;display:block;width:100%;height:100%;min-height:0;margin:auto;color:#fff;font-family:var(--font-ui);isolation:isolate}
+  .custom-video{--player-glass:rgb(14 32 34/.74);--glass:rgb(8 20 22/.74);--glass-line:rgb(255 255 255/.14);--glass-hover:rgb(255 255 255/.14);container-type:inline-size;position:relative;display:block;width:100%;height:100%;min-height:0;margin:auto;color:#fff;font-family:var(--font-ui);isolation:isolate}
   .custom-video:focus-visible{outline:3px solid var(--focus-dark,var(--accent));outline-offset:-3px}
   .video-picture{position:absolute;inset:0;overflow:hidden}
   video{display:block;width:100%;height:100%;object-fit:contain;touch-action:manipulation}.poster-visible{opacity:0}
@@ -372,7 +384,7 @@
   .video-buttons{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}.video-transport,.video-options{display:flex;align-items:center;gap:2px;min-width:0}
   .video-buttons button{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}
   .video-buttons button:hover:not(:disabled){background:var(--glass-hover)}.video-buttons button:disabled{opacity:.4;cursor:default}.video-buttons button:focus-visible,.video-controls input:focus-visible{outline:3px solid #fff;outline-offset:1px}
-  .video-buttons .video-play{width:48px;height:48px;min-height:48px;background:rgb(255 255 255/.94);color:var(--ink)}.video-buttons .video-play:hover:not(:disabled){background:#fff}.icon-swap{display:grid;place-items:center}
+  .video-buttons .video-play{width:48px;height:48px;min-height:48px;background:var(--on-shell);color:var(--shell)}.video-buttons .video-play:hover:not(:disabled){background:#fff}.icon-swap{display:grid;place-items:center}
   .video-volume{display:flex;gap:2px;align-items:center}.video-volume input{width:72px}.video-volume input::-webkit-slider-runnable-track{background:linear-gradient(90deg,#fff var(--fill,100%),rgb(255 255 255/.28) var(--fill,100%))!important}.video-volume input::-webkit-slider-thumb{border-color:transparent!important;background:#fff!important}.video-volume input::-moz-range-track{background:rgb(255 255 255/.28)!important}.video-volume input::-moz-range-progress{background:#fff!important}.video-volume input::-moz-range-thumb{border-color:transparent!important;background:#fff!important}
   .video-volume input::-webkit-slider-runnable-track,.settings-volume input::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--accent) var(--fill,100%),var(--line) var(--fill,100%))}.video-volume input::-webkit-slider-thumb,.settings-volume input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);margin-top:-5px}.video-volume input::-moz-range-track,.settings-volume input::-moz-range-track{height:6px;border-radius:6px;background:var(--line)}.video-volume input::-moz-range-progress,.settings-volume input::-moz-range-progress{height:6px;border-radius:6px;background:var(--accent)}.video-volume input::-moz-range-thumb,.settings-volume input::-moz-range-thumb{width:14px;height:14px;border:2px solid var(--surface);border-radius:50%;background:var(--accent)}
   .video-buttons .quality-trigger{width:auto;min-width:52px;height:32px;min-height:32px;margin:6px 2px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.16);box-shadow:inset 0 0 0 1px var(--glass-line);font-size:.8125rem;font-weight:700}.video-buttons .quality-trigger::before{content:'';position:absolute;inset:-6px -2px}

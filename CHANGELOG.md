@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased — self-hosted beta preparation
+## 0.3.0-rc.2 — 2026-12-12
+
+- Show the server version on the You and Account pages, and tell administrators when GitHub has a
+  newer release, with a link to its notes. Release images check GitHub twice a day;
+  `OPENBACKY_UPDATE_CHECK=0` turns that off, and self-built images never check.
+- Choose the release with `OPENBACKY_VERSION` in the Compose file, with or without Dokploy.
+  `OPENBACKY_IMAGE` still sets a full image or digest.
+- Check that a Docker Hub release matches its GitHub tag file by file (`scripts/verify-release.ts`).
+
+## 0.3.0-rc.1 — self-hosted beta preparation
 
 - Remove a Backblaze key committed to `.env.example` (now rotated). Publish the
   self-hosted source as a history-free archive (`scripts/public-source.ts`) that

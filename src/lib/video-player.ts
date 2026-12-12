@@ -25,6 +25,8 @@ export function tapZone(x:number,width:number):'back'|'center'|'forward'{return 
 
 /** How long the controls stay after the last interaction while a video plays. */
 export const controlsHideDelay=3000;
+/** How long a phone video's check or stream may hang before a stored video plays its openBacky copy instead. */
+export const phoneVideoWait=10000;
 type HideTimers={set:(run:()=>void,ms:number)=>unknown;clear:(handle:unknown)=>void};
 /**
  * The controls' auto-hide: any interaction shows them and restarts the timer; when it runs out

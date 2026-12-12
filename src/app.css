@@ -125,7 +125,7 @@ input[type=checkbox]{accent-color:var(--accent)}
 /* Portaled dialogs cover raised file menus; select popovers remain above dialogs. */
 :root{--layer-dialog-backdrop:300;--layer-dialog:301;--layer-select:320}
 
-.toast.selection-warning>svg{color:var(--gold)}
+.toast.selection-warning>svg{color:inherit}
 
 .sidebar,.bottom-nav{background:var(--surface-sunken)!important}.brand span{color:var(--accent)!important}
 

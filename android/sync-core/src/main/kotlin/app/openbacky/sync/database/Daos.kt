@@ -1,6 +1,7 @@
 package app.openbacky.sync.database
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -58,6 +59,16 @@ interface UploadJobDao {
 
     @Update
     suspend fun update(job: UploadJobEntity)
+
+    @Delete
+    suspend fun delete(job: UploadJobEntity)
+
+    @Query("""
+        SELECT * FROM upload_jobs WHERE mediaKey = :mediaKey AND state = 'COMPLETE'
+          AND entryId IS NOT NULL AND size = :size AND mime IS :mime
+        ORDER BY completedAt DESC, createdAt DESC, id DESC LIMIT 1
+    """)
+    suspend fun previousBackup(mediaKey: String, size: Long, mime: String?): UploadJobEntity?
 
     @Query("SELECT * FROM upload_jobs WHERE id = :id")
     suspend fun get(id: String): UploadJobEntity?

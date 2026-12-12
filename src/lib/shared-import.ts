@@ -4,10 +4,10 @@ import type {DestinationFolder,DestinationLocation} from './DestinationTree.svel
 import type {ReceivedShare} from './received';
 export const SharedImport=registerPlugin<SharedImportPlugin>('SharedImport');
 export const sharedImportAvailable=()=>Capacitor.isPluginAvailable('SharedImport');
-export type ImportAlbum={value:string;title:string;shared:boolean;destination:PickedUploadDestination};
+export type ImportAlbum={value:string;title:string;shared:boolean;owner?:string;destination:PickedUploadDestination};
 export function importAlbums(albums:{id:string;title:string;owner?:string;permission?:string;archived?:boolean|number}[],shares:ReceivedShare[],userId:string):ImportAlbum[]{
   return [
-    ...albums.filter(album=>!album.archived&&(album.owner===userId||['OWNER','CONTRIBUTE','MANAGE'].includes(album.permission||''))).map(album=>({value:'album:'+album.id,title:album.title,shared:album.owner!==userId,destination:{connectorId:null,parentId:null,albumId:album.id}})),
+    ...albums.filter(album=>!album.archived&&(album.owner===userId||['OWNER','CONTRIBUTE','MANAGE'].includes(album.permission||''))).map(album=>({value:'album:'+album.id,title:album.title,shared:album.owner!==userId,owner:album.owner,destination:{connectorId:null,parentId:null,albumId:album.id}})),
     ...shares.filter(share=>share.type==='album'&&['CONTRIBUTE','MANAGE'].includes(share.permission)&&(share.expires_at===null||share.expires_at>Date.now())).map(share=>({value:'share:'+share.id,title:share.name,shared:true,destination:{connectorId:null,parentId:null,albumShareId:share.id}})),
   ];
 }

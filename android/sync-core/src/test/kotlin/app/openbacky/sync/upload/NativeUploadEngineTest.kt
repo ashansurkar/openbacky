@@ -1,5 +1,13 @@
 package app.openbacky.sync.upload
 
+import app.openbacky.sync.media.DiscoveredMedia
+import app.openbacky.sync.media.FakeMediaCatalog
+import app.openbacky.sync.media.FakeMediaPermissionReader
+import app.openbacky.sync.media.MediaAccess
+import app.openbacky.sync.media.MediaReconciler
+import app.openbacky.sync.state.MediaKind
+import app.openbacky.sync.state.MediaObservedState
+import app.openbacky.sync.state.SyncDestination
 import app.openbacky.sync.network.RetryPolicy
 import app.openbacky.sync.state.DiagnosticSanitizer
 import app.openbacky.sync.state.NativeErrorCode
@@ -133,6 +141,61 @@ class NativeUploadEngineTest {
                 } }
             }
         } finally { FakeMediaContentProvider.favourites.clear(); server.stop() }
+    }
+
+    @Test
+    fun favouriteTogglesReuseCompletedBackupButSameSizeEditUploads() {
+        val server = FakeOpenBackyServer(partSize = 8L * 1024 * 1024).start()
+        try { SyncEnvironment.inMemory(testContext()).use { env -> runBlocking {
+            enroll(env, server.origin(), server.secret)
+            env.repository.updateSettings(env.repository.getSettings().copy(
+                enabled = true, includeExisting = true, destination = SyncDestination(null, TEST_PARENT)))
+            val (uri, bytes) = seedBytes()
+            val file = FakeMediaContentProvider.files.getValue(TEST_MEDIA_ID)
+            val modified = file.lastModified() / 1000 * 1000
+            val photo = DiscoveredMedia("external", TEST_MEDIA_ID, uri.toString(), 7, modified, modified,
+                bytes.size.toLong(), "image/jpeg", "Camera", MediaKind.IMAGE, MediaObservedState.ACCESSIBLE)
+            val catalog = FakeMediaCatalog()
+            val scanner = MediaReconciler(env.repository, catalog, FakeMediaPermissionReader(MediaAccess.FULL), env.clock)
+            suspend fun scan(generation: Long, favourite: Int): String? {
+                FakeMediaContentProvider.favourites[TEST_MEDIA_ID] = favourite
+                FakeMediaContentProvider.generations[TEST_MEDIA_ID] = generation
+                catalog.replaceAll(listOf(photo.copy(generation = generation)))
+                scanner.reconcile("test")
+                return engine(env).processNext("worker")?.entryId
+            }
+
+            val original = scan(7, 0)
+            assertNotNull(original)
+            assertEquals(original, scan(8, 1))
+            assertEquals(original, scan(9, 0))
+            assertEquals(1, server.createBodies.size)
+            assertEquals(1, server.patchCount)
+            assertEquals(1, server.completeCount)
+            assertNull(scan(9, 0))
+            assertEquals(9L, env.repository.localUploadHistory().single().source.generation)
+
+            bytes[bytes.lastIndex] = (bytes.last() + 1).toByte()
+            FakeMediaContentProvider.replace(TEST_MEDIA_ID, bytes)
+            assertTrue(file.setLastModified(modified))
+            val edited = scan(10, 1)
+            assertNotNull(edited)
+            assertFalse(original == edited)
+            assertEquals(2, server.createBodies.size)
+            assertEquals(2, server.completeCount)
+
+            server.failPathContains = "/fingerprint"
+            server.failStatus = 404
+            server.failTimes = 1
+            val replacement = scan(11, 0)
+            assertNotNull(replacement)
+            assertFalse(edited == replacement)
+            assertEquals(3, server.completeCount)
+        } } } finally {
+            FakeMediaContentProvider.favourites.remove(TEST_MEDIA_ID)
+            FakeMediaContentProvider.generations.remove(TEST_MEDIA_ID)
+            server.stop()
+        }
     }
 
     @Test

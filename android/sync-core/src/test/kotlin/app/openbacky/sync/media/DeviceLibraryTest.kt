@@ -46,6 +46,31 @@ class DeviceLibraryTest {
         assertEquals(4,loads)
     }
 
+    @Test fun photosPageUsesCaptureTimeBeforeLimitingResults(): Unit = runBlocking {
+        val pages = DeviceMediaPages { 0L }
+        fun item(id: String, taken: Long?, added: Long): DeviceMediaItem {
+            val source = media.copy(mediaId=id, dateTaken=taken, dateAdded=added)
+            return DeviceMediaItem(source, source.signature().encode(), emptyList())
+        }
+        val items = listOf(item("morning", 8_000, 30_000), item("fallback", null, 12_000), item("afternoon", 16_000, 10_000))
+        val sort = DeviceMediaPages.Sort.fromWire("content")
+        val first = pages.page("owner", MediaAccess.FULL, null, "", null, 1, sort) { items }
+        assertEquals("afternoon", first.items.single().media.mediaId)
+        val second = pages.page("owner", MediaAccess.FULL, null, "", first.next, 2, sort) { error("Reused snapshot") }
+        assertEquals(listOf("fallback","morning"),second.items.map { it.media.mediaId })
+        val range = DeviceMediaPages.TakenRange(8_000,16_000)
+        val ranged = pages.page("owner", MediaAccess.FULL, null, "", null, 1, sort, range) { items }
+        assertEquals("fallback",ranged.items.single().media.mediaId)
+        assertEquals(2,ranged.total)
+        val last = pages.page("owner", MediaAccess.FULL, null, "", ranged.next, 1, sort, range) { error("Reused snapshot") }
+        assertEquals("morning",last.items.single().media.mediaId)
+        assertNull(last.next)
+        try {
+            pages.page("owner", MediaAccess.FULL, null, "", ranged.next, 1, sort) { items }
+            fail("A filtered cursor cannot continue outside its date range")
+        } catch (_: IllegalArgumentException) {}
+    }
+
     @Test fun fileSizeSortUsesTheWholeFilteredCatalogAndPreservesNewestFirstTies(): Unit = runBlocking {
         val pages = DeviceMediaPages { 0L }
         fun item(id: String, size: Long, name: String = "photo.jpg", path: String = "DCIM/Camera"): DeviceMediaItem {

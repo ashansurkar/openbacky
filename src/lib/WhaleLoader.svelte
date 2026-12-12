@@ -9,7 +9,7 @@
     <span class="bubble bubble-one"></span>
     <span class="bubble bubble-two"></span>
     <span class="bubble bubble-three"></span>
-    <img class="visible" src="/icons/splash/splash-transparent-512.png" alt="" width="512" height="512" />
+    <span class="whale-mark"></span>
     <span class="waterline"></span>
   </div>
   {#if text}<p>{text}<span class="ellipsis" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>{/if}
@@ -19,11 +19,9 @@
   /* A calm loader: Backy floats slowly on the waterline and a bubble rises now and then.
      Only transform and opacity move; reduced motion holds Backy still. */
   .whale-loader{display:inline-flex;align-items:center;gap:8px;line-height:1}
-  .whale-loader.fullscreen{min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;padding:calc(24px + var(--safe-top,0px)) 24px calc(24px + var(--safe-bottom,0px));background:var(--bg,var(--surface))}
+  .whale-loader.fullscreen{min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;padding:calc(24px + var(--safe-top,0px)) 24px calc(24px + var(--safe-bottom,0px));background:var(--bg,var(--surface));color:var(--ink)}
   .whale-stage{position:relative;overflow:hidden;flex:none}
-  img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--spring-fade-duration,.25s) linear}
-  img{animation:whale-float 4.8s ease-in-out infinite}
-  .visible{opacity:1}
+  .whale-mark{position:absolute;inset:0;background:currentColor;mask:url('/icons/brand/whale-ink.svg') center / 98% auto no-repeat;animation:whale-float 4.8s ease-in-out infinite}
   .waterline{position:absolute;left:27px;right:22px;bottom:19px;height:12px;border-top:2px solid var(--accent);border-radius:50%;opacity:.5}
   .bubble{position:absolute;border:1.5px solid var(--accent);border-radius:50%;opacity:0;animation:bubble-up 3.6s ease-out infinite}
   .bubble-one{width:7px;height:7px;right:25px;bottom:23px}
@@ -35,5 +33,5 @@
   @keyframes bubble-up{0%{transform:translate(0,0) scale(.7);opacity:0}25%{opacity:.6}100%{transform:translate(6px,-36px) scale(1);opacity:0}}
   @keyframes dot{0%,70%,100%{opacity:.3}35%{opacity:1}}
   .whale-loader:not(.fullscreen) .bubble,.whale-loader:not(.fullscreen) .waterline{display:none}
-  @media(prefers-reduced-motion:reduce){img{animation:none;transform:none}.bubble,.ellipsis i{animation:none}.ellipsis i{opacity:1}}
+  @media(prefers-reduced-motion:reduce){.whale-mark{animation:none;transform:none}.bubble,.ellipsis i{animation:none}.ellipsis i{opacity:1}}
 </style>

@@ -157,13 +157,13 @@
 .library-tabs button[aria-selected=true]{color:var(--accent);font-weight:600}.library-tabs button[aria-selected=true]::before{background:var(--selection)}
 .library-tabs button:hover::before{background:var(--surface-raised)}.library-tabs button[aria-selected=true]:hover::before{background:var(--selection)}
 .library-tabs button::after{display:none}.library-tabs button>svg{width:18px;height:18px}
-.library-workspace .library-collection-toolbar{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:0;min-width:0}
-.library-workspace .library-collection-toolbar .collection-action{min-height:48px;color:var(--muted)!important}
-.library-workspace .library-collection-toolbar .collection-action>svg{color:inherit}
-.library-workspace .library-collection-toolbar .collection-action:is([aria-pressed=true],[aria-expanded=true],.filtered){color:var(--accent)!important}
-.library-workspace .library-collection-toolbar>.collection-controls{display:contents}.library-workspace .library-collection-toolbar .active-filters{flex-basis:100%;order:2}
-@media(max-width:720px){.library-tabs button{padding:8px 2px;gap:4px;font-size:calc(var(--type-small) - .5px);font-stretch:94%}.library-workspace .library-collection-toolbar{justify-content:space-between}.library-select-loaded{order:1}.library-workspace .library-collection-toolbar .active-filters{order:2}}
-@media(min-width:960px){.library-workspace .library-browse-tools{flex-direction:row;flex-wrap:wrap;align-items:flex-start;column-gap:16px}.library-workspace .library-browse-tools .library-tabs{flex:0 1 396px}.library-workspace .library-collection-toolbar{flex:1 1 max-content;justify-content:flex-end;min-height:56px}}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:0;min-width:0}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar .collection-action{min-height:48px;color:var(--muted)!important}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar .collection-action>svg{color:inherit}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar .collection-action:is([aria-pressed=true],[aria-expanded=true],.filtered){color:var(--accent)!important}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar>.collection-controls{display:contents}:is(.library-workspace,.albums-workspace) .library-collection-toolbar .active-filters{flex-basis:100%;order:2}
+@media(max-width:720px){.library-tabs button{padding:8px 2px;gap:4px;font-size:calc(var(--type-small) - .5px);font-stretch:94%}:is(.library-workspace,.albums-workspace) .library-collection-toolbar{justify-content:space-between}.library-select-loaded{order:1}:is(.library-workspace,.albums-workspace) .library-collection-toolbar .active-filters{order:2}}
+@media(min-width:960px){.library-workspace .library-browse-tools{flex-direction:row;flex-wrap:wrap;align-items:flex-start;column-gap:16px}.library-workspace .library-browse-tools .library-tabs{flex:0 1 396px}:is(.library-workspace,.albums-workspace) .library-collection-toolbar{flex:1 1 max-content;justify-content:flex-end;min-height:56px}}
 
 /* File selectors keep a compact rounded face inside a full keyboard/pointer target. */
 .library-workspace .file-list .file-row>.item-selector[aria-pressed]{position:relative;width:44px;height:44px;min-width:44px;min-height:44px;border:0!important;border-radius:var(--radius-field);background:transparent!important;color:var(--on-accent)!important;isolation:isolate}
@@ -237,61 +237,61 @@
 
 /* Photos toolbar: storage, then one row of Favourites, Recently added and the applied filters, then the
    count, Select and View options. CollectionControls is unwrapped (display:contents above) so its row, actions and trigger are toolbar items. */
-.library-workspace .library-collection-toolbar.photos-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .photos-chips{display:flex;flex:none;align-items:center;gap:8px}
-.library-workspace .photos-toolbar .library-count{margin-left:auto}
-.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar .photos-chips>.collection-action.library-favourites{flex:none;width:auto;min-height:44px;padding:0 14px 0 12px;gap:6px;border:0!important;border-radius:var(--radius-pill);background:var(--surface)!important;box-shadow:0 0 0 1px var(--line);color:var(--muted);font-size:.875rem!important;font-weight:650}
-.library-workspace .photos-toolbar .photos-chips>.collection-action::before{display:none}
-.library-workspace .photos-toolbar .photos-chips>.collection-action[aria-pressed=true]{background:var(--tint)!important;box-shadow:0 0 0 1.5px var(--accent);color:var(--accent)!important}
+:is(.library-workspace,.albums-workspace) .photos-toolbar .library-count{margin-left:auto}
+:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action,:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action.library-favourites{flex:none;width:auto;min-height:44px;padding:0 14px 0 12px;gap:6px;border:0!important;border-radius:var(--radius-pill);background:var(--surface)!important;box-shadow:0 0 0 1px var(--line);color:var(--muted);font-size:.875rem!important;font-weight:650}
+:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action::before{display:none}
+:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action[aria-pressed=true]{background:var(--tint)!important;box-shadow:0 0 0 1.5px var(--accent);color:var(--accent)!important}
 /* Every chip reads the same: ink label and muted icon, accent once chosen (storage keeps its ring, no border). */
-.library-workspace .library-collection-toolbar.photos-toolbar .photos-chips>.collection-action:not([aria-pressed=true]){color:var(--ink)!important}
-.library-workspace .library-collection-toolbar.photos-toolbar :is(.photos-chips>.collection-action:not([aria-pressed=true]),.storage-toggle:not([aria-expanded=true]))>svg{color:var(--muted)}
-.library-workspace .library-collection-toolbar.photos-toolbar .photos-chips>.collection-action[aria-pressed=true]>svg{color:var(--accent)}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar .photos-chips>.collection-action:not([aria-pressed=true]){color:var(--ink)!important}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar :is(.photos-chips>.collection-action:not([aria-pressed=true]),.storage-toggle:not([aria-expanded=true]))>svg{color:var(--muted)}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar .photos-chips>.collection-action[aria-pressed=true]>svg{color:var(--accent)}
 .photos-chips>.library-favourites[aria-pressed=true]>svg{fill:var(--signal);stroke:var(--on-signal);paint-order:stroke}
-.library-workspace .photos-toolbar>.storage-picker{flex:none!important;min-width:max-content}
-.library-workspace .library-collection-toolbar.photos-toolbar>.storage-picker .storage-toggle{max-width:220px;min-height:44px;border:0!important;box-shadow:0 0 0 1px var(--line);font-weight:650}
+:is(.library-workspace,.albums-workspace) .photos-toolbar>.storage-picker{flex:none!important;min-width:max-content}
+:is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar>.storage-picker .storage-toggle{max-width:220px;min-height:44px;border:0!important;box-shadow:0 0 0 1px var(--line);font-weight:650}
 /* Chips keep full targets: 44px, 48px on touch screens (DESIGN.md). */
-@media(pointer:coarse){.library-workspace .photos-toolbar .photos-chips>.collection-action,.library-workspace .photos-toolbar>.storage-picker .storage-toggle{min-height:48px}}
+@media(pointer:coarse){:is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action,:is(.library-workspace,.albums-workspace) .photos-toolbar>.storage-picker .storage-toggle{min-height:48px}}
 /* A chosen chip settles with a small spring; colour only fades. */
 @media(prefers-reduced-motion:no-preference){
-  .library-workspace .photos-toolbar .photos-chips>.collection-action{transition:background-color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease),color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}
-  .library-workspace .photos-toolbar .photos-chips>.collection-action:active{transform:scale(.95)}
-  .library-workspace .photos-toolbar .photos-chips>.collection-action[aria-pressed=true]{animation:chip-settle var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action{transition:background-color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease),color var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action:active{transform:scale(.95)}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .photos-chips>.collection-action[aria-pressed=true]{animation:chip-settle var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
 }
 @keyframes chip-settle{from{transform:scale(.92)}}
-@media(max-width:1023px){.library-workspace .photos-toolbar .library-count{display:inline}}
+@media(max-width:1023px){:is(.library-workspace,.albums-workspace) .photos-toolbar .library-count{display:inline}}
 /* Tablets and desktops: one row. Applied filters that don't fit wrap inside the chip row, so storage, the
    count, Select and View options stay on the first line. */
 @media(min-width:721px){
-  .library-workspace .library-collection-toolbar.photos-toolbar{align-items:flex-start}
+  :is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar{align-items:flex-start}
   /* Chips sit in the 48px box of Select and View options (44px chips get 2px either side), so the first line's centres agree. */
-  .library-workspace .photos-toolbar>.storage-picker{padding-block:calc((48px - var(--hit)) / 2)}
-  .library-workspace .library-collection-toolbar.photos-toolbar .chip-row{flex:1 1 0%;min-width:min-content;padding-block:calc((48px - var(--hit)) / 2)}
-  .library-workspace .photos-toolbar .library-count{margin-block:10px}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar>.storage-picker{padding-block:calc((48px - var(--hit)) / 2)}
+  :is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar .chip-row{flex:1 1 0%;min-width:min-content;padding-block:calc((48px - var(--hit)) / 2)}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .library-count{margin-block:10px}
 }
 /* Phones: storage, Select and View options on the first row; the chip row below scrolls sideways and fades at
    the edge. Select and View options are neutral circles until they are on. The count moves to the View options summary. */
 @media(max-width:720px){
-  .library-workspace .library-collection-toolbar.photos-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 0}
-  .library-workspace .photos-toolbar>.storage-picker{grid-area:1/1;justify-self:start;min-width:0;max-width:100%}
-  .library-workspace .photos-toolbar .library-select{grid-area:1/2}
-  .library-workspace .photos-toolbar .controls-trigger{grid-area:1/3}
-  .library-workspace .photos-toolbar :is(.chip-row,.active-filters){grid-area:2/1/3/-1}
-  .library-workspace .photos-toolbar .library-count{display:none}
+  :is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 0}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar>.storage-picker{grid-area:1/1;justify-self:start;min-width:0;max-width:100%}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .library-select{grid-area:1/2}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .controls-trigger{grid-area:1/3}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar :is(.chip-row,.active-filters){grid-area:2/1/3/-1}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .library-count{display:none}
   /* The row scrolls, which would clip the chips' touch reach above and below; its block padding holds the reach
      and the matching negative margin keeps the drawn rows 8px apart. The end padding outlasts the fade. */
-  .library-workspace .library-collection-toolbar.photos-toolbar .chip-row{flex-wrap:nowrap;margin:calc((var(--chip-h) - var(--hit)) / 2) -16px;padding:calc((var(--hit) - var(--chip-h)) / 2) 40px calc((var(--hit) - var(--chip-h)) / 2) 16px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+  :is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar .chip-row{flex-wrap:nowrap;margin:calc((var(--chip-h) - var(--hit)) / 2) -16px;padding:calc((var(--hit) - var(--chip-h)) / 2) 40px calc((var(--hit) - var(--chip-h)) / 2) 16px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
   .photos-toolbar .chip-row::-webkit-scrollbar{display:none}
   /* Without a storage chip the chip row takes the first row beside Select and View options. */
-  .library-workspace .photos-toolbar:not(:has(>.storage-picker)) .chip-row{grid-area:1/1;margin-right:0}
-  .library-workspace .library-collection-toolbar.photos-toolbar :is(.library-select,.controls-trigger){width:var(--hit);min-width:var(--hit);color:var(--ink)!important}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar:not(:has(>.storage-picker)) .chip-row{grid-area:1/1;margin-right:0}
+  :is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar :is(.library-select,.controls-trigger){width:var(--hit);min-width:var(--hit);color:var(--ink)!important}
   /* The trigger's circle hangs on its own class: its closing copy (sheet-origin.ts) sits outside the toolbar. */
-  :is(.library-workspace .library-collection-toolbar.photos-toolbar .library-select,.collection-action.controls-trigger.photos-trigger)::before{inset:calc((var(--hit) - var(--icon-btn)) / 2);border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
-  .library-workspace .library-collection-toolbar.photos-toolbar :is(.library-select,.controls-trigger):is([aria-pressed=true],[aria-expanded=true],.filtered){color:var(--accent)!important}
-  :is(.library-workspace .library-collection-toolbar.photos-toolbar .library-select,.collection-action.controls-trigger.photos-trigger):is([aria-pressed=true],[aria-expanded=true],.filtered)::before{background:var(--selection);box-shadow:0 0 0 1.5px var(--accent)}
-  .library-workspace .photos-toolbar .controls-trigger .filter-count{position:absolute;top:calc((var(--hit) - var(--icon-btn)) / 2 - 4px);right:0;min-width:17px;height:17px;padding:0 4px;border-radius:var(--radius-pill);background:var(--signal);color:var(--on-signal);font-size:10.5px;font-weight:700;box-shadow:0 0 0 2px var(--canvas)}
-  .library-workspace .photos-toolbar .applied-filters{flex:none}
-  .library-workspace .photos-toolbar .active-filter{flex:none;max-width:240px;gap:6px;padding:0 10px 0 12px!important;border:0;border-radius:var(--radius-pill);background:var(--selection);font-weight:650;white-space:nowrap}
+  :is(:is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar .library-select,.collection-action.controls-trigger.photos-trigger)::before{inset:calc((var(--hit) - var(--icon-btn)) / 2);border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+  :is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar :is(.library-select,.controls-trigger):is([aria-pressed=true],[aria-expanded=true],.filtered){color:var(--accent)!important}
+  :is(:is(.library-workspace,.albums-workspace) .library-collection-toolbar.photos-toolbar .library-select,.collection-action.controls-trigger.photos-trigger):is([aria-pressed=true],[aria-expanded=true],.filtered)::before{background:var(--selection);box-shadow:0 0 0 1.5px var(--accent)}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .controls-trigger .filter-count{position:absolute;top:calc((var(--hit) - var(--icon-btn)) / 2 - 4px);right:0;min-width:17px;height:17px;padding:0 4px;border-radius:var(--radius-pill);background:var(--signal);color:var(--on-signal);font-size:10.5px;font-weight:700;box-shadow:0 0 0 2px var(--canvas)}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .applied-filters{flex:none}
+  :is(.library-workspace,.albums-workspace) .photos-toolbar .active-filter{flex:none;max-width:240px;gap:6px;padding:0 10px 0 12px!important;border:0;border-radius:var(--radius-pill);background:var(--selection);font-weight:650;white-space:nowrap}
 }
 
 /* Phase 5 Files: Documents and All files on the harbour look. Folders are rounded cards with
@@ -331,7 +331,7 @@
 .library-workspace .files-view .file-list:not(.grid) .file-icon>:is(.thumbnail,img){border-radius:12px;overflow:hidden}
 .library-workspace .files-view .file-star{top:6px;right:6px;justify-content:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--shade) 45%,transparent);backdrop-filter:blur(6px);color:#fff}
 .library-workspace .files-view .file-star svg{fill:var(--signal);stroke:var(--on-signal);paint-order:stroke}
-.library-workspace .grid .file-kind,.library-workspace .files-view .file-list.grid .file-kind{left:auto;right:6px;bottom:6px;width:auto;min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--shade) 45%,transparent);backdrop-filter:blur(6px);color:#fff;font-size:.75rem;font-weight:650;font-variant-numeric:tabular-nums}
+.library-workspace .grid .file-kind,.library-workspace .files-view .file-list.grid .file-kind{left:auto;right:6px;bottom:6px;width:auto;min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--shade) 72%,transparent);backdrop-filter:blur(6px);color:#fff;font-size:.75rem;font-weight:650;font-variant-numeric:tabular-nums}
 .library-workspace .files-view .file-list.grid .file-kind:not(.timed){padding:0;justify-content:center}
 @media(max-width:720px){
   /* The view panel keeps 20px on the right for the scroll rail, so the right inset is smaller. */

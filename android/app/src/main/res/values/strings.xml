@@ -4,4 +4,7 @@
     <string name="title_activity_main">openBacky</string>
     <string name="package_name">app.openbacky.android</string>
     <string name="custom_url_scheme">app.openbacky.android</string>
+    <string name="highlights_widget_title">Highlights</string>
+    <string name="highlights_widget_action">Play all</string>
+    <string name="highlights_widget_play">Play your openBacky highlights</string>
 </resources>

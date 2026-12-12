@@ -95,3 +95,17 @@ for(const kind of ['album','folder'] as const)test(kind+' complete guest email r
  await page.goto(app+(kind==='album'?'/albums/'+id:'/library/'+id+'?storage=managed&mode=files'));if(kind==='album')await page.getByRole('button',{name:'Share album',exact:true}).click();else{await page.getByRole('button',{name:'Folder settings',exact:true}).click();await page.getByRole('button',{name:'Share folder',exact:true}).click();}const dialog=page.getByRole('dialog',{name:/^Share /});await dialog.getByRole('tab',{name:'People',exact:true}).click();await dialog.getByLabel('Find a person',{exact:true}).fill('friend@example.test');
  await dialog.getByRole('radio',{name:'friend@example.test Email guest',exact:true}).click();await dialog.getByRole('button',{name:'Invite email guest',exact:true}).click();await expect.poll(()=>invitation?.email).toBe('friend@example.test');
 });
+test('Contacts lists people invited by email with accounts, and removes and restores them the same way',async({page,app})=>{
+ const headers={'X-Openbacky':'1'};await page.request.post(app+'/api/auth/setup',{headers,data:{email:'owner@example.test',password:'contacts-browser-password',setupToken:'contacts-browser-fixture'}});
+ let guests=[{email:'cousin@example.test',hasAccount:false}];const calls:string[]=[];
+ await page.route('**/api/recipients?scope=contacts',route=>route.fulfill({json:{recipients:[],guests,guestSupported:true}}));
+ await page.route('**/api/contacts**',route=>{const request=route.request();calls.push(request.method()+' '+new URL(request.url()).search+' '+(request.postData()||''));if(request.method()==='DELETE')guests=[];else guests=[{email:'cousin@example.test',hasAccount:false}];return route.fulfill({json:{ok:true}});});
+ await page.goto(app+'/contacts');
+ const list=page.locator('.contacts-list');
+ await expect(list).toContainText('cousin@example.test');
+ await list.getByRole('button',{name:'Remove cousin@example.test from contacts'}).click();
+ await expect(list).not.toContainText('cousin@example.test');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(list).toContainText('cousin@example.test');
+ expect(calls).toEqual(['DELETE ?email=cousin%40example.test {}','POST  {"email":"cousin@example.test"}']);
+});

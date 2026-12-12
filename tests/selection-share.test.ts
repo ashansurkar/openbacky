@@ -21,7 +21,6 @@ test('selection shares create hidden any-file collections or media-only albums f
   assert.equal((await request('/albums','POST',{title:'Mixed',entryIds:[doc,photo]})).status,400);
   assert.equal((await request('/albums','POST',{title:'Mixed',hidden:'yes',entryIds:[doc]})).status,400);
   assert.equal((await request('/albums','POST',{title:'Mixed',hidden:true,entryIds:[doc,doc]})).status,400);
-  assert.equal((await request('/albums','POST',{title:'Mixed',hidden:true,entryIds:[]})).status,400);
   assert.equal((await request('/albums','POST',{title:'Mixed',hidden:true,entryIds:Array.from({length:101},()=>randomUUID())})).status,400);
   assert.equal((await request('/albums','POST',{title:'Mixed',hidden:true,entryIds:[doc,foreign]})).status,404);
   assert.deepEqual((await request('/albums')).value.albums,[]);
@@ -39,9 +38,25 @@ test('selection shares create hidden any-file collections or media-only albums f
   assert.equal((await request('/albums/'+media.value.album.id+'/items','POST',{entryId:doc})).status,400);
   assert.equal((await request('/albums/'+id+'/items','POST',{entryId:await upload('notes.txt','text/plain')})).status,201);
   const orphan=(await request('/albums','POST',{title:'Abandoned',hidden:true,entryIds:[photo]})).value.album.id;
-  await stop();const db=new Database(join(directory,'openbacky.sqlite'));db.prepare('UPDATE albums SET created=1 WHERE id IN (?,?)').run(id,orphan);db.close();await start();
+  // Send as link starts an empty collection, links it, then the phone uploads into it.
+  const empty=await request('/albums','POST',{title:'Shared by owner',hidden:true,entryIds:[]});assert.equal(empty.status,201);const sent=empty.value.album.id;
+  const unlinked=(await request('/albums','POST',{title:'Never sent',hidden:true,entryIds:[]})).value.album.id;
+  const link=await request('/albums/'+sent+'/links','POST',{minutes:43200,allowDownload:true});assert.equal(link.status,201);
+  const publicPath='/public/'+link.value.path.split('/').at(-1);
+  // Before the first upload starts, the new empty collection already tells viewers files are on the way.
+  assert.equal((await request(publicPath,'GET',undefined,'')).value.arriving,true);
+  const arriving=randomUUID();assert.equal((await request('/uploads','POST',{id:arriving,name:'arriving.jpg',size:0,mime:'image/jpeg',albumId:sent})).status,201);
+  const during=(await request(publicPath,'GET',undefined,'')).value;assert.deepEqual(during.entries,[]);assert.equal(during.arriving,true);
+  assert.equal((await request('/uploads/'+arriving+'/complete','POST')).status,200);
+  assert.deepEqual((await request('/public/'+link.value.path.split('/').at(-1),'GET',undefined,'')).value.entries.map(entry=>entry.name),['arriving.jpg']);
+  assert.equal((await request('/albums','POST',{title:'Notes',hidden:true,entryIds:[]})).status,201);
+  await stop();const db=new Database(join(directory,'openbacky.sqlite'));db.prepare('UPDATE albums SET created=1 WHERE id IN (?,?,?,?)').run(id,orphan,sent,unlinked);db.prepare('UPDATE album_items SET created=1 WHERE album_id=?').run(sent);db.close();await start();
+  assert.equal((await request(publicPath,'GET',undefined,'')).value.arriving,false);
+  assert.equal((await request('/public/'+(await request('/albums/'+media.value.album.id+'/links','POST',{minutes:60,allowDownload:false})).value.path.split('/').at(-1),'GET',undefined,'')).value.arriving,true);
   assert.deepEqual((await request('/albums')).value.albums.map(album=>album.id),[media.value.album.id]);
   assert.equal((await request('/albums/'+orphan)).status,404);
+  assert.equal((await request('/albums/'+unlinked)).status,404);
+  assert.equal((await request('/albums/'+sent)).status,200);
   assert.equal((await request('/albums/'+id)).status,200);
   const keep=(await request('/albums','POST',{title:'Keep me',hidden:true,entryIds:[photo]})).value.album.id;
   assert.equal((await request('/albums/'+keep,'PATCH',{hidden:false},other.session)).status,403);

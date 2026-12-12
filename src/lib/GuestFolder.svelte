@@ -33,6 +33,8 @@
   // The page asks first in an AppDialog; the viewer asks in its own Delete confirmation and needs the error back.
   async function remove(list:SharedItem[],confirmed=false){sending=true;error='';try{for(const item of list)await api('/folder-guest/'+inviteId+'/items/'+item.id,'DELETE');await load(entry);}catch(reason){error=(reason as Error).message;if(confirmed)throw reason;}finally{sending=false;}}
   async function adjacentPreview(direction:-1|1){const current=preview?.id;let index=ordered.findIndex(item=>item.id===current),next=ordered[index+direction];while(!next&&direction===1&&data?.nextCursor){const cursor=data.nextCursor;await load(entry,true);await tick();index=ordered.findIndex(item=>item.id===current);next=ordered[index+1];if(cursor===data?.nextCursor)break;}if(next&&preview?.id===current)preview=next;}
+  // A shared file (rather than a folder) is listed as its one item.
+  let single=$derived(invitation?.kind==='file'||data?.type==='file');
   onMount(async()=>{try{const response=await fetch(base+'/invitation'),value=await response.json();if(!response.ok)throw Error(value.error);invitation=value;await load();}catch(reason){error=(reason as Error).message;busy=false;}});
 </script>
 
@@ -40,9 +42,9 @@
   {#if data}
     {#snippet add()}<button type="button" class="album-tool solid guest-add" aria-label="Add files" title="Add" onclick={()=>uploader?.querySelector<HTMLInputElement>('input[type=file]')?.click()}><Plus size={22} aria-hidden="true"/><span class="album-tool-label">Add</span></button>{/snippet}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-    <SharedCollection {items} thumbnail={item=>'/folder-guest/'+inviteId+'/items/'+item.id+'/thumbnail'} allowDownload={!!data.allowDownload} more={!!data.nextCursor} {busy} {downloading} suspended={!!preview} context={entry} label="Shared folder actions" empty="This folder is empty." onOpen={open} onLoadMore={()=>load(entry,true)} onComplete={completeCollection} onDownload={download} onRemove={contribute?list=>confirmRemove=list:undefined} add={contribute?add:undefined} bind:ordered/>
+    <SharedCollection {items} thumbnail={item=>'/folder-guest/'+inviteId+'/items/'+item.id+'/thumbnail'} allowDownload={!!data.allowDownload} more={!!data.nextCursor} {busy} {downloading} suspended={!!preview} context={entry} label={single?'Shared file actions':'Shared folder actions'} empty="This folder is empty." onOpen={open} onLoadMore={()=>load(entry,true)} onComplete={completeCollection} onDownload={download} onRemove={contribute?list=>confirmRemove=list:undefined} add={contribute?add:undefined} bind:ordered/>
     {#if contribute}<div class="guest-upload" bind:this={uploader}><CollectionUpload destination={{parent:data.id}} apiBase={'/folder-guest/'+inviteId+'/uploads'} label="Add files" onComplete={()=>void load(entry)}/><p>Uploads use the folder owner’s storage allowance. You can remove files added through this invitation.</p></div>{/if}
-    <p class="public-trust"><ShieldCheck size={16} aria-hidden="true"/>This invitation only opens this folder and its current contents.</p>
+    <p class="public-trust"><ShieldCheck size={16} aria-hidden="true"/>{single?'This invitation only opens this file.':'This invitation only opens this folder and its current contents.'}</p>
   {:else if invitation&&!busy}<section class="public-state">
     <span class="public-state-icon"><Mail size={26} aria-hidden="true"/></span>
     <p>{invitation.status==='expired'?'This access period has ended.':'A one-time code will be sent to '+invitation.email}</p>

@@ -1,7 +1,8 @@
-import { open, writeFile } from 'node:fs/promises';
+import { open, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import {IMAGE_PIXEL_LIMIT,LEGACY_VIEWER} from './preview-contract';
+import {MAX_PHOTO_EDGE,MAX_PHOTO_PIXELS} from './photo-edit/recipe';
 
 /** Camera RAW previews follow Immich: take the JPEG the camera embedded and decode the sensor data only when that JPEG is too small. */
 export const RAW_PREVIEW_MIN_LONG_SIDE=1440;
@@ -40,11 +41,11 @@ const stamp=(value:unknown)=>{const match=String(value||'').match(/(\d{4})[:-](\
 const dimension=(value:unknown)=>{const number=Number(value);return Number.isSafeInteger(number)&&number>0?number:null;};
 const swapped=(orientation:number|null)=>!!orientation&&orientation>=5&&orientation<=8;
 
-async function tags(source:string,environment:string){
+async function tags(source:string,environment:string,strict=false){
   try{
     const [row]=JSON.parse((await run('exiftool',['-json','-n','-m','-DateTimeOriginal','-CreateDate','-ImageWidth','-ImageHeight','-ExifImageWidth','-ExifImageHeight','-Orientation',source],environment,20_000)).toString('utf8'));
     return row||{};
-  }catch{return {};}
+  }catch(error){if(strict&&error instanceof RawFailure&&error.reason==='decoder-timeout')throw error;return {};}
 }
 /** LibRaw reports its unpacker's full sensor frame before allocating the decoded image. */
 async function verifySensorFrame(source:string,directory:string){
@@ -58,19 +59,40 @@ async function verifySensorFrame(source:string,directory:string){
 }
 
 /** Largest embedded JPEG the camera stored, preferring the first one that is already big enough. */
-async function embedded(source:string,environment:string){
+// With `strict`, a timeout fails instead of being skipped like a missing tag.
+async function embedded(source:string,environment:string,enough=RAW_PREVIEW_MIN_LONG_SIDE,strict=false){
   let best:{bytes:Buffer;long:number}|null=null;
   for(const tag of EMBEDDED_TAGS){
     let bytes:Buffer;
-    try{bytes=await run('exiftool',['-b','-m','-'+tag,source],environment,30_000);}catch(error){if(error instanceof RawFailure&&error.reason==='decoder-start')break;continue;}
+    try{bytes=await run('exiftool',['-b','-m','-'+tag,source],environment,30_000);}catch(error){
+      if(error instanceof RawFailure&&error.reason==='decoder-start')break;
+      if(strict&&error instanceof RawFailure&&error.reason==='decoder-timeout')throw error;
+      continue;
+    }
     if(bytes.length<4||bytes[0]!==0xff||bytes[1]!==0xd8||bytes[2]!==0xff)continue;
     try{
       const metadata=await sharp(bytes,{limitInputPixels:RAW_DECODE_PIXEL_LIMIT,failOn:'error'}).metadata(),long=Math.max(metadata.width||0,metadata.height||0);
       if(long>(best?.long||0))best={bytes,long};
-      if(long>=RAW_PREVIEW_MIN_LONG_SIDE)break;
+      if(long>=enough)break;
     }catch{}
   }
   return best;
+}
+/**
+ * Writes a camera's embedded JPEG to `file`. Many cameras store the turn only in the RAW, so it is copied onto a JPEG
+ * that has none. The JPEG is re-encoded only for that or to resize it (when `resize` returns a box for its size);
+ * otherwise the camera's bytes are kept as they are. Returns the JPEG's metadata and the orientation it now carries.
+ */
+async function writeEmbedded(bytes:Buffer,file:string,rawOrientation:number|null,resize:(width:number,height:number)=>sharp.ResizeOptions|null){
+  const jpeg=sharp(bytes,{limitInputPixels:RAW_DECODE_PIXEL_LIMIT,failOn:'error'}),metadata=await jpeg.metadata();
+  const orientation=metadata.orientation||rawOrientation,box=resize(metadata.width,metadata.height);
+  if(box)jpeg.resize(box);
+  if(box||(!metadata.orientation&&orientation&&orientation>1)){
+    if(orientation&&orientation>=1&&orientation<=8)jpeg.withMetadata({orientation});
+    bytes=await jpeg.jpeg({quality:95}).toBuffer();
+  }
+  await writeFile(file,bytes,{mode:0o600});
+  return {metadata,orientation};
 }
 /**
  * Returns a raster sharp can read plus the capture metadata read from the RAW itself.
@@ -99,18 +121,11 @@ export async function rawRaster(source:string,directory:string):Promise<RawRaste
   }
   let orientation=rawOrientation;
   if(usedEmbedded){
-    let bytes=preview!.bytes;
-    const jpeg=sharp(bytes,{limitInputPixels:RAW_DECODE_PIXEL_LIMIT,failOn:'error'}),metadata=await jpeg.metadata();
-    orientation=metadata.orientation||rawOrientation;
+    const {metadata,orientation:turn}=await writeEmbedded(preview!.bytes,file,rawOrientation,(width,height)=>
+      width*height>IMAGE_PIXEL_LIMIT?{width:LEGACY_VIEWER.width,height:LEGACY_VIEWER.height,fit:'inside',withoutEnlargement:true}:null);
+    orientation=turn;
     embeddedWidth=swapped(orientation)?metadata.height:metadata.width;
     embeddedHeight=swapped(orientation)?metadata.width:metadata.height;
-    const resize=metadata.width*metadata.height>IMAGE_PIXEL_LIMIT;
-    if(resize)jpeg.resize({width:LEGACY_VIEWER.width,height:LEGACY_VIEWER.height,fit:'inside',withoutEnlargement:true});
-    if(resize||(!metadata.orientation&&orientation&&orientation>1)){
-      if(orientation&&orientation>=1&&orientation<=8)jpeg.withMetadata({orientation});
-      bytes=await jpeg.jpeg({quality:95}).toBuffer();
-    }
-    await writeFile(file,bytes,{mode:0o600});
   }else orientation=null;
   const output=await sharp(file,{limitInputPixels:RAW_DECODE_PIXEL_LIMIT,failOn:'error'}).metadata();
   const previewWidth=swapped(output.orientation||null)?output.height:output.width,previewHeight=swapped(output.orientation||null)?output.width:output.height;
@@ -121,4 +136,49 @@ export async function rawRaster(source:string,directory:string):Promise<RawRaste
     if(Math.abs(w/h-previewWidth/previewHeight)<=0.03*(previewWidth/previewHeight)){width=w;height=h;}
   }
   return{file,embedded:usedEmbedded,details:{captureTime:stamp(row.DateTimeOriginal)??stamp(row.CreateDate),width,height,orientation:orientation||output.orientation||null}};
+}
+
+/** Sensors up to this size are decoded at full size for editing. Larger ones are decoded at half size, within the media container's memory. */
+export const RAW_EDIT_FULL_DECODE_PIXELS=26_000_000;
+export type RawEditSource={file:string;embedded:boolean};
+// A picture past the editor's limits is shrunk to fit them; smaller pictures keep every pixel.
+const editorScale=(width:number,height:number)=>Math.min(1,Math.sqrt(MAX_PHOTO_PIXELS/(width*height)),MAX_PHOTO_EDGE/Math.max(width,height));
+/**
+ * The picture the editor works on for a camera RAW. A saved copy is rendered from the same picture, so the preview and
+ * the copy match. It is the camera's own JPEG when that is close to the size LibRaw would decode, otherwise LibRaw's
+ * decode of the sensor data with the camera's white balance. Written to `<directory>/raw-edit.jpg`, within the editor's
+ * limits. Every choice depends only on the file and the installed tools: a timeout fails rather than choosing another
+ * picture, so opening the editor and saving the copy cannot use different pictures.
+ */
+export async function rawEditSource(source:string,directory:string):Promise<RawEditSource>{
+  const row=await tags(source,directory,true),rawWidth=dimension(row.ExifImageWidth)||dimension(row.ImageWidth),rawHeight=dimension(row.ExifImageHeight)||dimension(row.ImageHeight);
+  if(rawWidth&&rawHeight&&rawWidth*rawHeight>RAW_DECODE_PIXEL_LIMIT)throw new RawFailure('raster-capacity');
+  // No LibRaw, or a camera LibRaw cannot read, leaves the camera's JPEG.
+  let sensor:{width:number;height:number}|null=null;
+  try{sensor=await verifySensorFrame(source,directory);}
+  catch(error){if(!(error instanceof RawFailure)||(error.reason!=='decoder-start'&&error.reason!=='raster-invalid'))throw error;}
+  // LibRaw decodes sensors past RAW_EDIT_FULL_DECODE_PIXELS at half size. The camera's JPEG is used when it reaches
+  // 85% of the decode's long side, so a large camera JPEG is never swapped for a smaller decode.
+  const half=!!sensor&&sensor.width*sensor.height>RAW_EDIT_FULL_DECODE_PIXELS;
+  const enough=sensor?.85*Math.max(sensor.width,sensor.height)/(half?2:1):Infinity;
+  const preview=await embedded(source,directory,enough,true),file=join(directory,'raw-edit.jpg');
+  if(sensor&&(!preview||preview.long<enough)){
+    const decoded=join(directory,'raw-edit.tiff');
+    try{
+      await run('dcraw_emu',['-w',...(half?['-h']:[]),'-T','-Z','-',source],directory,90_000,{file:decoded,limit:Math.min(128*1024*1024,1024*1024+sensor.width*sensor.height*4)});
+      const tiff=sharp(decoded,{limitInputPixels:RAW_DECODE_PIXEL_LIMIT,failOn:'error'}),{width=0,height=0}=await tiff.metadata(),scale=editorScale(width,height);
+      if(scale<1)tiff.resize({width:Math.floor(width*scale),height:Math.floor(height*scale),fit:'inside'});
+      await tiff.jpeg({quality:95}).toFile(file);
+      return {file,embedded:false};
+    }catch(error){
+      // Only a missing decoder falls back to the camera's JPEG; any other failure fails the same way every time.
+      if(!preview||!(error instanceof RawFailure&&error.reason==='decoder-start'))throw error;
+    }finally{await rm(decoded,{force:true});}
+  }
+  if(!preview)throw new RawFailure('raster-missing');
+  await writeEmbedded(preview.bytes,file,dimension(row.Orientation),(width,height)=>{
+    const scale=editorScale(width,height);
+    return scale<1?{width:Math.floor(width*scale),height:Math.floor(height*scale),fit:'inside'}:null;
+  });
+  return {file,embedded:true};
 }

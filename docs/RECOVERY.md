@@ -1,6 +1,6 @@
 # Self-hosted recovery and upgrade
 
-The self-hosted runtime expects SQLite schema 43 and the hosted Worker expects D1 schema 65. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
+The self-hosted runtime expects SQLite schema 48 and the hosted Worker expects D1 schema 75. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
 
 Run only one self-hosted API process per data directory. Startup checks the process lock, schema version, writable data path, free capacity (16 MiB minimum by default, configurable with `MIN_FREE_BYTES`), and decryptability of saved connector credentials. `/api/health` reports API liveness; `/api/ready` checks database integrity and reports decoder availability and known provider degradation. Provider status reflects recent operations, not a live probe of every bucket.
 
@@ -30,6 +30,8 @@ Thumbnail caches and preview temporary files are excluded and regenerated. Provi
 Earlier backup implementations omitted `avatars/`. Those snapshots remain restorable, but omitted avatar bytes require a separate copy or profile reupload; the database alone cannot recover them.
 
 When the encryption key is in an environment variable, retain it in your independent secret manager. It is deliberately not exported to the backup directory. Startup and restore use the configured key to verify every saved share address and connector credential.
+
+Self-hosted backups include the album video files and their saved jobs. Restore checks each published MP4 against the size recorded in SQLite.
 
 ## Restore and rollback
 
@@ -126,9 +128,11 @@ wrangler d1 execute <recovery-database> --remote --file backups/hosted-recovery.
 
 The preparation step validates the export in an isolated in-memory database, discovers every table and its dependencies, and orders entry parents before children. It preserves all table data and sequence high-water values, then recreates indexes, views and triggers without replaying notification/index side effects. Missing references and cyclic hierarchies/dependencies are rejected before an output file is written. Preservation follows the exported schema rather than a historical table list, including newer sharing, entitlement, notification/push, device and configuration records. It does not redact the export. Both files contain private account data, password/session material, shares, and operational metadata; retain them only in encrypted backup storage and never commit them.
 
-Inventory the configured managed backend, including managed B2 and any R2 fallback objects when `MANAGED_STORAGE_BACKEND=b2`. Copy `managed/<owner-id>/<entry-id>` originals and `openbacky/avatars/<user-id>` profile files into isolated private recovery storage using streaming reads/writes; compare restored SHA-256 digests and sizes. Treat `openbacky/previews/` as disposable and regenerate it from restored originals. Classify keys against the active managed-storage allowlist and investigate unrecognized shapes. BYO originals and previews remain the customer's provider-backup responsibility; restored upload metadata cannot recreate multipart parts that have expired at a provider.
+Inventory the configured managed backend, including managed B2 and any R2 fallback objects when `MANAGED_STORAGE_BACKEND=b2`. Copy `managed/<owner-id>/<entry-id>` originals, `openbacky/avatars/<user-id>` profile files, and published `openbacky/album-films/<owner-id>/<asset-id>.mp4` album videos referenced by D1 into isolated private recovery storage using streaming reads/writes; compare restored SHA-256 digests and sizes. Treat `openbacky/previews/` as disposable and regenerate it from restored originals. Classify keys against the active managed-storage allowlist and investigate unrecognized shapes. BYO originals and previews remain the customer's provider-backup responsibility; restored upload metadata cannot recreate multipart parts that have expired at a provider.
 
 Cloudflare can list Worker secret names but cannot export their values. Independently escrow the configuration needed by the restored deployment, including `CONNECTOR_ENCRYPTION_KEY`, `MEDIA_SIGNING_KEY`, `RESEND_API_KEY`, and `SETUP_TOKEN`, with rotation dates and recovery ownership. Restoring the matching connector encryption key also lets owners copy their saved link addresses again. Retaining encrypted push subscriptions/registrations requires matching `PUSH_ENCRYPTION_KEY` and browser-push signing configuration; configured native push needs its FCM service account. Managed B2 needs credentials scoped to recovery storage. See `docs/STAGING.md` and `docs/PRODUCTION.md` for deployment configuration. `PLAY_REVIEW_PASSWORD_SHA256` is optional and can be omitted after Play review. A metadata/storage snapshot is insufficient without matching keys and provider access. Verify readiness, magic-link delivery/redemption, tenant ownership, original/avatar downloads, share revocation, unfinished-upload resume, queue processing and preview regeneration through an isolated recovered Worker. Do not attach a writable recovery application to production storage.
+
+The hosted service replicates managed B2 originals from US East to a private US West bucket. Permanent deletion records must be reconciled before restoring an older metadata snapshot. The operator procedures, coverage and drill results are in `docs/PRODUCTION.md` under “Cross-region recovery of hosted originals”.
 
 ### Production drill — September 10, 2026 — durable D1/R2 recovery passed
 

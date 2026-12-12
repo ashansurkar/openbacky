@@ -147,6 +147,55 @@ test('uploader OR filters run before pagination, intersect other filters, and bi
   expect((await request('/albums/'+id)).value.album.item_count).toBe(5);expect(ids(await request('/albums/'+id+'?sort=name&direction=asc'))).toEqual([a,b,c,old,guest]);
 });
 
+test('album members see the owner’s stars, never other members’, and only where the highlight counts them',async()=>{
+  const id=await album('Owner stars');await grant(id);await grant(id,viewerId,'VIEW');
+  const ownerPick=fixture(id,'owner-pick.jpg'),memberPick=fixture(id,'member-pick.jpg'),plain=fixture(id,'plain.jpg');
+  const star=(user:string,entry:string)=>db.prepare('INSERT INTO entry_favourites(user_id,entry_id,created) VALUES(?,?,?)').run(user,entry,1);
+  star(ownerId,ownerPick);star(memberId,memberPick);star(viewerId,plain);
+  const marks=async(cookie:string,path='/albums/'+id+'?sort=name&direction=asc')=>{const result=await request(path,'GET',undefined,cookie);expect(result.status).toBe(200);return Object.fromEntries(result.value.entries.map((entry:any)=>[entry.name,[!!entry.favourite,entry.owner_favourite===undefined?'-':entry.owner_favourite]]));};
+  expect(await marks(viewer)).toEqual({'member-pick.jpg':[false,'-'],'owner-pick.jpg':[false,true],'plain.jpg':[true,'-']});
+  expect(await marks(member)).toEqual({'member-pick.jpg':[true,'-'],'owner-pick.jpg':[false,true],'plain.jpg':[false,'-']});
+  expect(await marks(viewer,'/albums/'+id)).toEqual({'owner-pick.jpg':[false,true],'member-pick.jpg':[false,'-'],'plain.jpg':[true,'-']});
+  // The owner's own listing carries only their own stars.
+  expect(await marks(owner)).toEqual({'member-pick.jpg':[false,'-'],'owner-pick.jpg':[true,'-'],'plain.jpg':[false,'-']});
+  // The Favourites filter is yours plus the owner's; another member's star stays out.
+  const favourites=async(cookie:string)=>(await request('/albums/'+id+'?sort=name&direction=asc&favourite=1','GET',undefined,cookie)).value.entries.map((entry:any)=>entry.name);
+  expect(await favourites(viewer)).toEqual(['owner-pick.jpg','plain.jpg']);expect(await favourites(member)).toEqual(['member-pick.jpg','owner-pick.jpg']);expect(await favourites(owner)).toEqual(['owner-pick.jpg']);
+  db.prepare('UPDATE albums SET archived=1 WHERE id=?').run(id);expect((await marks(viewer))['owner-pick.jpg']).toEqual([false,'-']);expect(await favourites(viewer)).toEqual(['plain.jpg']);
+  db.prepare('UPDATE albums SET archived=0,hidden=1 WHERE id=?').run(id);expect((await marks(viewer))['owner-pick.jpg']).toEqual([false,'-']);
+  // Later tests rely on the member and viewer sharing no album.
+  db.prepare('DELETE FROM album_grants WHERE album_id=?').run(id);
+});
+
+test('album pages filter by date taken, not date added, in the viewer’s local days',async()=>{
+  const id=await album('Taken dates'),june=Date.parse('2024-06-15T12:00:00Z'),taken=fixture(id,'taken-in-june.jpg'),added=fixture(id,'added-in-june.jpg'),clip=fixture(id,'clip-in-june.mp4',null,'unknown','video/mp4');
+  db.prepare('UPDATE entries SET capture_time=?,created=? WHERE id=?').run(june,Date.parse('2026-01-01T00:00:00Z'),taken);
+  db.prepare('UPDATE entries SET capture_time=?,created=? WHERE id=?').run(Date.parse('2020-01-01T00:00:00Z'),june,added);
+  db.prepare('UPDATE entries SET created=? WHERE id=?').run(june,clip);
+  const range='/albums/'+id+'?sort=name&direction=asc&takenFrom=2024-06-15&takenTo=2024-06-15';
+  expect(ids(await request(range))).toEqual([clip,taken]);
+  expect(ids(await request('/albums/'+id+'?sort=name&direction=asc&from=2024-06-15&to=2024-06-15'))).toEqual([added,clip]);
+  // Thirteen hours ahead of UTC: the photo's camera clock stays on 15 June; the clip, at 01:00 on 16 June local time, moves a day.
+  expect(ids(await request(range+'&takenFromOffset=-780&takenUntilOffset=-780'))).toEqual([taken]);
+  expect(ids(await request('/albums/'+id+'?sort=name&direction=asc&takenFrom=2024-06-16&takenTo=2024-06-16&takenFromOffset=-780&takenUntilOffset=-780'))).toEqual([clip]);
+  expect((await request('/albums/'+id+'?takenFrom=2024-06-16&takenTo=2024-06-15')).status).toBe(400);
+  expect((await request('/albums/'+id+'?takenFrom=2024-06-15&takenFromOffset=9999')).status).toBe(400);
+  const first=await request(range+'&limit=1');expect(ids(first)).toEqual([clip]);
+  expect(ids(await request(range+'&limit=1&cursor='+encodeURIComponent(first.value.nextCursor)))).toEqual([taken]);
+  expect((await request('/albums/'+id+'?sort=name&direction=asc&limit=1&cursor='+encodeURIComponent(first.value.nextCursor))).status).toBe(400);
+});
+test('album items show their folder only to the person who owns the file',async()=>{
+  const id=await album('Reveal folders');await grant(id);const folder=uuid();
+  db.prepare("INSERT INTO entries(id,owner,name,kind,size,created,modified) VALUES(?,?,?,'folder',0,1,1)").run(folder,ownerId,'Trips');
+  const mine=fixture(id,'mine.jpg'),theirs=fixture(id,'theirs.jpg',memberId,'account','image/jpeg',memberId);db.prepare('UPDATE entries SET parent=? WHERE id=?').run(folder,mine);
+  const item=(result:any,entry:string)=>result.value.entries.find((value:any)=>value.id===entry);
+  for(const path of ['/albums/'+id,'/albums/'+id+'?sort=name']){
+    const asOwner=await request(path);expect(item(asOwner,mine)).toMatchObject({parent:folder,connector_id:null});
+    expect(item(asOwner,theirs)).not.toHaveProperty('parent');expect(item(asOwner,theirs)).not.toHaveProperty('connector_id');
+    const asMember=await request(path,'GET',undefined,member);expect(item(asMember,theirs)).toMatchObject({parent:null,connector_id:null});
+    expect(item(asMember,mine)).not.toHaveProperty('parent');expect(item(asMember,mine)).not.toHaveProperty('connector_id');
+  }
+});
 test('legacy admin-space and device uploads record actual actor, replacements record new bytes actor',async()=>{
   const id=await album('Upload paths'),legacyId=await legacy('admin-space.jpg','image/jpeg',owner,'&space='+memberId);expect(provenance(legacyId).uploader_user_id).toBe(ownerId);await grant(id);await add(id,legacyId,member);
   const resumable=await start('admin-session.jpg',owner,{});await complete(resumable);expect(provenance(resumable).uploader_user_id).toBe(ownerId);

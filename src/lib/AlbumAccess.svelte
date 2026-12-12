@@ -1,10 +1,13 @@
 <script lang="ts">
  // Sharing an album (or hidden collection) on the shared share sheet. Household
  // grants last until removed and only the owner appoints managers; accounts outside
- // the household, email guests and quick links need the owner or an administrator
+ // the household, email guests and links need the owner or an administrator
  // with album access. Calls and rules are unchanged from the old access dialog.
  import {onDestroy,onMount} from 'svelte';
- import {Check,Copy,Link2,UserPlus} from '@lucide/svelte';
+ import {UserPlus} from '@lucide/svelte';
+ import LinkPanel from './LinkPanel.svelte';
+ import AlbumLinkPanel from './AlbumLinkPanel.svelte';
+ import AddPhotosPanel from './AddPhotosPanel.svelte';
  import {api,date} from './api';
  import AccessRoleSelect from './AccessRoleSelect.svelte';
  import HouseholdChips from './HouseholdChips.svelte';
@@ -27,9 +30,11 @@
  let grants:any[]=[],members:any[]=[],guests:any[]=[],recipients:any[]=[],links:any[]=[],canManageExternal=false,busy=false,error='',loaded=false;
  let invitees:string[]=[],inviteRole:AlbumRole='VIEW',inviteAllowDownload=true;
  let externalCandidates:RecipientCandidate[]=[],externalChoice='',externalHours='168',externalRole:AlbumRole='VIEW',externalAllowDownload=false,pickerRevision=0;
- let quickMinutes='30',quickAllowDownload=false,readyQuickLink='',readyQuickId='',quickCopied=false,shared='';
+ let linkAddress='',linkShownId='',shared='';
+ // Who can use a link: people with access (the album link), anyone to view, or anyone to add photos (hosted).
+ let linkKind:'members'|'view'|'add'='members';
+ $: addPhotos=hosted&&canDelete&&!album.hidden;
  let guestExpiryTimer:ReturnType<typeof setTimeout>|undefined,quickLinkTimer:ReturnType<typeof setInterval>|undefined,quickLinkNow=Date.now(),disposed=false;
- const quickLinkOptions=[{value:'5',label:'5 minutes'},{value:'10',label:'10 minutes'},{value:'15',label:'15 minutes'},{value:'30',label:'30 minutes'},{value:'60',label:'1 hour'},{value:'1440',label:'1 day'},{value:'10080',label:'7 days'},{value:'43200',label:'30 days'}];
  $: selectedExternal=externalCandidates.find(candidate=>candidate.key===externalChoice);
  $: if(selectedExternal?.kind==='guest'&&externalHours==='0')externalHours='168';
  $: availableMembers=members.filter(member=>!grants.some(grant=>grant.user_id===member.id));
@@ -37,7 +42,7 @@
   ...householdGrantRows(grants,{canManage,canDelete}),
   ...recipientRows(recipients,{editable:canManageExternal}),
   ...guestRows(guests,{copyInvitation:true,editable:canManageExternal}),
-  ...linkRows(links,{quick:true,canCopy:canDelete,shownId:way==='link'?readyQuickId:'',now:quickLinkNow}).map(row=>({...row,expiry:row.source.status==='active'?quickLinkExpiry(row.source,quickLinkNow):'Expired '+date(row.source.expires),...(canManageExternal?{}:{actions:[],revoke:''})})),
+  ...linkRows(links,{replaceable:true,copyEndpoint:link=>'/albums/'+album.id+'/links/'+link.id+'/copy',shownId:way==='link'?linkShownId:'',now:quickLinkNow}).map(row=>({...row,expiry:row.source.status==='active'?(row.source.expires?quickLinkExpiry(row.source,quickLinkNow):'Until revoked'):'Expired '+date(row.source.expires),...(canManageExternal?{}:{actions:[],revoke:'',copyLink:false})})),
  ] as AccessRow[];
  $: noun=album.hidden?'collection':'album';
 
@@ -60,15 +65,15 @@
  async function copyPath(path:string){await navigator.clipboard.writeText(location.origin+path);}
  async function copyGuest(guest:any){try{await copyPath('/guest/'+guest.id);notify('Invitation link copied.');}catch{error='The invitation link could not be copied.';}}
  // A clipboard failure keeps the created address on screen to copy by hand; it never creates or rotates another.
- async function copyReadyQuickLink(){error='';try{await navigator.clipboard.writeText(readyQuickLink);quickCopied=true;return true;}catch{quickCopied=false;error='Link is ready. Select and copy the address shown here.';return false;}}
- async function createQuickLink(){busy=true;error='';try{const result=await api('/albums/'+album.id+'/links','POST',{minutes:Number(quickMinutes),allowDownload:quickAllowDownload});readyQuickLink=location.origin+result.path;readyQuickId=result.id;quickCopied=false;await loadAccess();const copied=await copyReadyQuickLink();notify(copied?'Quick link created and copied.':'Quick link created. Copy the address in this dialog.');}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
- async function copyQuickLink(link:any){busy=true;error='';try{const result=await api('/albums/'+album.id+'/links/'+link.id+'/copy','POST',{});readyQuickLink=location.origin+result.path;readyQuickId=link.id;quickCopied=false;await loadAccess();const copied=await copyReadyQuickLink();notify(copied?'Replacement link copied. The previous address no longer works.':'Link replaced. Copy the new address in this dialog; the previous address no longer works.');}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
- const removeQuickLink=(id:string)=>run(async()=>{await api('/albums/'+album.id+'/links/'+id,'DELETE');if(id===readyQuickId){readyQuickLink='';readyQuickId='';quickCopied=false;}await loadAccess();notify('Quick link revoked.');});
+ // Replace issues a new address for the link; the previous address stops working.
+ async function replaceLink(link:any){busy=true;error='';try{const result=await api('/albums/'+album.id+'/links/'+link.id+'/replace','POST',{});linkAddress=location.origin+result.path;linkShownId=link.id;way='link';await loadAccess();let copied=false;try{await navigator.clipboard.writeText(linkAddress);copied=true;}catch{}notify(copied?'Replacement link copied. The previous address no longer works.':'Link replaced. Copy the new address in this dialog; the previous address no longer works.');}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
+ // Opens the phone's share sheet (WhatsApp and the rest) with the ready link; never creates or rotates another.
+ const removeQuickLink=(id:string)=>run(async()=>{await api('/albums/'+album.id+'/links/'+id,'DELETE');if(id===linkShownId){linkAddress='';linkShownId='';}await loadAccess();notify('Link revoked.');});
 
  async function role(row:AccessRow,value:Role){if(row.kind==='household'&&row.key.startsWith('grant:'))return saveAccess(row.source.user_id,value);if(row.kind==='guest')return updateGuest(row.source,!!row.source.allow_download,undefined,value as 'VIEW'|'CONTRIBUTE');return updateRecipient(row.source,!!row.source.allow_download,undefined,value);}
  async function hours(row:AccessRow,value:string){return row.kind==='guest'?updateGuest(row.source,!!row.source.allow_download,value):updateRecipient(row.source,!!row.source.allow_download,value);}
  async function downloads(row:AccessRow,on:boolean){if(row.key.startsWith('grant:'))return saveAccess(row.source.user_id,row.source.permission,on);return row.kind==='guest'?updateGuest(row.source,on):updateRecipient(row.source,on);}
- async function action(row:AccessRow,kind:RowAction){if(kind==='replace')return copyQuickLink(row.source);if(kind==='copy')return copyGuest(row.source);if(kind==='renew')return renewGuest(row.source.id);return resendGuest(row.source.id);}
+ async function action(row:AccessRow,kind:RowAction){if(kind==='replace')return replaceLink(row.source);if(kind==='copy')return copyGuest(row.source);if(kind==='renew')return renewGuest(row.source.id);return resendGuest(row.source.id);}
  async function revoke(row:AccessRow){if(row.key.startsWith('grant:'))return saveAccess(row.source.user_id,null);if(row.kind==='link')return removeQuickLink(row.source.id);if(row.kind==='guest')return removeGuest(row.source.id);return removeRecipient(row.source.id);}
  onMount(()=>{void run(loadAccess);});
  onDestroy(()=>{disposed=true;clearTimeout(guestExpiryTimer);clearInterval(quickLinkTimer);});
@@ -89,16 +94,22 @@
    {#if shared&&way==='external'}<ShareCheck label={shared}/>{/if}
   {:else}<p>The {noun} owner or an account administrator with {noun} access can share with people outside your household.</p>{/if}
  </div>{/snippet}
- {#snippet link()}<div class="access-panel-body">
-  {#if canManageExternal}<p>Anyone with a quick link can open the {noun} until its timer ends. Make one link per person for separate expiry and revoking.</p>
-   <div class="access-compose"><SelectMenu label="Quick-link duration" bind:value={quickMinutes} options={quickLinkOptions}/><label class="export-choice"><input type="checkbox" bind:checked={quickAllowDownload}/> Allow downloads</label><button type="button" class="primary" disabled={busy} onclick={createQuickLink}><Link2 size={17}/>Create and copy</button></div>
-   {#if readyQuickLink}<div class="new-link"><label>Your quick link<input value={readyQuickLink} readonly onclick={event=>event.currentTarget.select()}/></label>{#if quickCopied}<ShareCheck label="Link copied"/>{/if}<button type="button" class="secondary" disabled={busy} onclick={copyReadyQuickLink}>{#if quickCopied}<Check size={16}/>Copied{:else}<Copy size={16}/>Copy link{/if}</button></div>{/if}
-  {:else}<p>The {noun} owner or an account administrator with {noun} access can create or revoke quick links.</p>{/if}
- </div>{/snippet}
+ {#snippet link()}{#if canManageExternal}
+  <fieldset class="link-kinds"><legend>Who can use the link</legend><div class="link-kind-options">
+   <label class:chosen={linkKind==='members'}><input type="radio" name="link-kind" value="members" bind:group={linkKind}/><span><strong>People with access</strong><small>One link for a group chat. Others can ask.</small></span></label>
+   <label class:chosen={linkKind==='view'}><input type="radio" name="link-kind" value="view" bind:group={linkKind}/><span><strong>Anyone can view</strong><small>No account needed.</small></span></label>
+   {#if addPhotos}<label class:chosen={linkKind==='add'}><input type="radio" name="link-kind" value="add" bind:group={linkKind}/><span><strong>Anyone can add photos</strong><small>Guests upload without an account.</small></span></label>{/if}
+  </div></fieldset>
+  {#if linkKind==='members'}<AlbumLinkPanel album={{id:album.id,title:album.title}} {noun} {notify} onChanged={loadAccess}/>
+  {:else if linkKind==='add'&&addPhotos}<AddPhotosPanel album={{id:album.id,title:album.title}} {notify}/>
+  {:else}<LinkPanel {noun} title={album.title} disabled={busy} bind:address={linkAddress} bind:shownId={linkShownId} {notify} create={async options=>{const result=await api('/albums/'+album.id+'/links','POST',options);await loadAccess();return result;}}/>{/if}
+  {:else}<div class="access-panel-body"><p>The {noun} owner or an account administrator with {noun} access can create or revoke links.</p></div>{/if}{/snippet}
  {#snippet guide()}<div class="role-guide"><strong>Access levels</strong><span><b>View</b> opens the {noun}. <b>Contribute</b> can add photos and remove their own. {#if way==='household'}<b>Manage</b> organises it and household access.{/if} Downloads and copies are separate.</span></div>{/snippet}
 </AccessSheet>
 
 <style>
+ .link-kinds{border:0;padding:0;margin:0 0 4px;min-width:0}.link-kinds legend{font-weight:650;margin-bottom:8px;padding:0}
+ .link-kind-options{display:grid;gap:6px}.link-kind-options label{display:flex;gap:12px;align-items:center;padding:10px 12px;min-height:56px;border:1px solid var(--line);border-radius:16px;cursor:pointer}.link-kind-options label.chosen{border-color:var(--accent);background:var(--tint)}
+ .link-kind-options input{width:20px;height:20px;min-height:20px;margin:0;flex:none;accent-color:var(--accent)}.link-kind-options span{display:grid;gap:2px;min-width:0}.link-kind-options small{color:var(--muted);font-size:.8125rem}
  .export-choice{display:flex!important;align-items:center;gap:10px;min-height:44px;margin:0!important;font-size:.875rem}.export-choice input{width:20px;height:20px;min-height:20px;margin:0;accent-color:var(--accent)}
- .new-link{display:grid;gap:10px;padding:14px;border-radius:20px;background:var(--bg)}.new-link label{margin:0}.new-link input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.new-link button{justify-self:start}
 </style>

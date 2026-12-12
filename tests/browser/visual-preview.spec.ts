@@ -22,7 +22,7 @@ test('single HTML opens directly, renders real app screens and makes no network 
  await page.setViewportSize({width:1280,height:844});await page.goto(file+'?controls=hide#/library');await expect(page.locator('.media-card')).toHaveCount(20);
  // Thumbnails load as they come into view, so bring each tile on screen before expecting all of them.
  for(const card of await page.locator('.media-card').all())await card.scrollIntoViewIfNeeded();await expect(page.locator('.media-card img.ready')).toHaveCount(20);await page.evaluate(()=>scrollTo(0,0));
- await expect(page.locator('body')).toHaveCSS('background-color','rgb(242, 246, 245)');
+ await expect(page.locator('body')).toHaveCSS('background-color','rgb(246, 244, 241)');
  for(const width of [390,1280]){await page.setViewportSize({width,height:844});const evidence='factory/evidence/static-preview-1020a/after';mkdirSync(evidence,{recursive:true});await page.screenshot({path:resolve(evidence,info.project.name+'-'+width+'.png')});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
 });
 test('sample selection, preview, folder creation and reset work without an API',async({page})=>{

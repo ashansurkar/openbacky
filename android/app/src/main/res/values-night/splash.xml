@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">@color/page_dark</color>
+    <color name="splash_mark">#F1EEEA</color>
+    <bool name="splash_light_bars">false</bool>
+</resources>

@@ -6,9 +6,9 @@ import {spawnSync} from 'node:child_process';
 export const PRIVATE_PATHS=[
  '.agents/','.codex/','.cursor/','.impeccable/','.githooks/','AGENTS.md',
  'memory-service/','scripts/memory.ts','docs/AGENT_MEMORY.md',
- '.gitea/','scripts/gitea-release.ts','docs/GITEA.md',
+ '.gitea/','scripts/gitea-release.ts','docs/GITEA.md','scripts/self-hosted-publish.ts','tests/self-hosted-publish.test.ts',
  'infra/','alchemy.run.ts','alchemy.production.run.ts','tsconfig.infra.json',
- 'scripts/staging.ts','scripts/production.ts','scripts/hosted-deployment.ts',
+ 'scripts/staging.ts','scripts/production.ts','scripts/hosted-deployment.ts','scripts/install-replica-cleanup-keys.ts',
  'tests/factory-workflow.test.ts','tests/install-on-phone.test.ts','tests/gitea-release.test.ts',
  'tests/staging-infra.test.ts','tests/production-infra.test.ts','tests/marketing-infra.test.ts',
  'tests/marketing-site.test.ts','tests/browser/marketing-archive-visual.spec.ts',
@@ -21,6 +21,7 @@ export const PRIVATE_PATHS=[
 export const HOSTED_PATHS=[
  'cloudflare/','wrangler.jsonc','wrangler.marketing.jsonc','worker-configuration.d.ts',
  'tests/hosted-*','tests/managed-storage.test.ts','tests/admin-analytics.test.ts','tests/preview-edge-cache.test.ts',
+ 'tests/fixtures/event-host.ts','tests/browser/event-collection.spec.ts','tests/browser/studio-handoff.spec.ts',
  'docs/HOSTED_*','docs/ANALYTICS.md','docs/ANALYTICS_DELETION.md','docs/ANDROID_FCM_SETUP.md','docs/GOOGLE_AUTH.md',
  'docs/MANAGED_B2_ROLLOUT.md','docs/MARKETING.md','docs/NATIVE_PUSH_DIAGNOSTICS.md','docs/PLAY_STORE_OPEN_TESTING.md',
  'docs/PRODUCTION.md','docs/STAGING.md','docs/TENANCY.md','docs/WORKOS.md',

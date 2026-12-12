@@ -7,6 +7,7 @@ import {date} from './api';
 export type Role='VIEW'|'CONTRIBUTE'|'MANAGE';
 export type RowAction='copy'|'resend'|'renew'|'replace';
 export type AccessRow={
+  copyEndpoint?:string;
   key:string;copyLink?:boolean;kind:'household'|'account'|'guest'|'link'|'inherited';
   name:string;detail:string;person:{id:string;kind:'account'|'guest';display_name?:string|null;username?:string|null;email?:string;avatar_path?:string|null;hasAccount:boolean;key:string};
   role:Role|null;roles:Role[];expiry:string;hours:string|null;durations:{value:string;label:string}[];
@@ -14,12 +15,14 @@ export type AccessRow={
 };
 
 /** Who an album is shared with, for its page header. */
-export type AccessSummary={household:any[];accounts:any[];householdCount?:number;accountCount?:number;emailCount:number;linkCount:number};
+export type AccessSummary={household:any[];accounts:any[];householdCount?:number;accountCount?:number;emailCount:number;linkCount:number;requestCount?:number};
 
 export const roleLabel=(role:string|null|undefined)=>role==='MANAGE'?'Manage':role==='CONTRIBUTE'?'Contribute':'View';
 export const roleHint=(role:string|null|undefined)=>role==='MANAGE'?'Can organise and share':role==='CONTRIBUTE'?'Can add photos':'Can view';
 export const durations=[{value:'1',label:'1 hour'},{value:'24',label:'1 day'},{value:'168',label:'7 days'},{value:'720',label:'30 days'}];
 export const untilRevoked={value:'0',label:'Until revoked'};
+/** Link lifetimes in minutes, the same for albums, folders and files (server/link-rules.ts). */
+export const linkDurations=[{value:'5',label:'5 minutes'},{value:'10',label:'10 minutes'},{value:'15',label:'15 minutes'},{value:'30',label:'30 minutes'},{value:'60',label:'1 hour'},{value:'1440',label:'1 day'},{value:'10080',label:'7 days'},{value:'43200',label:'30 days'},untilRevoked];
 /** The nearest duration choice for an expiry, so a select shows something sensible. */
 export function durationFor(expires:number|null,now=Date.now()){if(expires===null)return'0';const hours=Math.max(0,expires-now)/3_600_000;return String([1,24,168,720].find(value=>hours<=value)??720);}
 export function expiryLabel(expires:number|null,status?:string,now=Date.now()){
@@ -38,11 +41,14 @@ export function householdGrantRows(grants:any[],{canManage,canDelete}:{canManage
     downloads:!!grant.allow_download,downloadsEditable:!locked,downloadsLabel:'Downloads & copies',actions:[],revoke:locked?'':'Remove',note:'',source:grant};});
 }
 
-/** Accounts shared with directly. Household accounts may manage folders; files are view only. */
+/**
+ * Accounts shared with directly. Household accounts may manage folders; files are view only. Household access
+ * follows the album model: it lasts until removed. Older household shares keep their expiry, which stays editable.
+ */
 export function recipientRows(recipients:any[],{viewOnly=false,editable=true}:{viewOnly?:boolean;editable?:boolean}={}):AccessRow[]{
   return recipients.map(row=>{const household=!!row.household;return{
     key:'account:'+row.id,kind:household?'household':'account',name:personName(row),detail:[row.username?'@'+row.username:'',household?'Household':'openBacky account',row.invited_by_username?'Invited by '+(row.invited_by_name||row.invited_by_username):''].filter(Boolean).join(' · '),person:accountPerson(row),
-    role:viewOnly?'VIEW':row.permission,roles:viewOnly||!editable?[]:household?['VIEW','CONTRIBUTE','MANAGE']:['VIEW','CONTRIBUTE'],expiry:expiryLabel(row.expires_at,row.status),hours:editable?durationFor(row.expires_at):null,durations:[...durations,untilRevoked],
+    role:viewOnly?'VIEW':row.permission,roles:viewOnly||!editable?[]:household?['VIEW','CONTRIBUTE','MANAGE']:['VIEW','CONTRIBUTE'],expiry:household&&row.expires_at===null?'Until removed':expiryLabel(row.expires_at,row.status),hours:editable&&!(household&&row.expires_at===null)?durationFor(row.expires_at):null,durations:[...durations,untilRevoked],
     downloads:!!row.allow_download,downloadsEditable:editable,downloadsLabel:'Downloads & copies',actions:[],revoke:editable?'Revoke':'',note:'',source:row};});
 }
 
@@ -54,12 +60,12 @@ export function guestRows(guests:any[],{copyInvitation=false,editable=true}:{cop
     downloads:!!row.allow_download,downloadsEditable:editable,downloadsLabel:'Downloads',actions:editable?[...(copyInvitation?['copy' as const]:[]),'resend' as const,...(row.status==='expired'?['renew' as const]:[])]:[],revoke:editable?'Revoke':'',note:row.invited_by_username?'Invited by '+(row.invited_by_name||row.invited_by_username):'',source:row}));
 }
 
-/** Links: anyone with the address. Active links can be copied. Album quick links can also be replaced. */
-export function linkRows(links:any[],{quick=false,canCopy=true,shownId='',now=Date.now()}:{quick?:boolean;canCopy?:boolean;shownId?:string;now?:number}={}):AccessRow[]{
+/** Links: anyone with the address. Active links can be copied (same address); album links can also be replaced. */
+export function linkRows(links:any[],{replaceable=false,canCopy=true,copyEndpoint,shownId='',now=Date.now()}:{replaceable?:boolean;canCopy?:boolean;copyEndpoint?:(link:any)=>string;shownId?:string;now?:number}={}):AccessRow[]{
   return links.map(link=>{const expired=link.status==='expired'||(!!link.expires&&link.expires<=now);return{
-    key:'link:'+link.id,kind:'link',copyLink:canCopy&&!expired&&link.id!==shownId,name:expired?'Expired link':quick?'Quick link':'Share link',detail:[link.allow_download?'View and download':'View only',link.protected?'Password protected':''].filter(Boolean).join(' · '),person:{id:'link:'+link.id,kind:'account',display_name:'Link',hasAccount:false,key:'link:'+link.id},
+    key:'link:'+link.id,kind:'link',copyLink:canCopy&&!expired&&link.id!==shownId,copyEndpoint:copyEndpoint?.(link),name:expired?'Expired link':'Link',detail:[link.allow_download?'View and download':'View only',link.protected?'Password protected':''].filter(Boolean).join(' · '),person:{id:'link:'+link.id,kind:'account',display_name:'Link',hasAccount:false,key:'link:'+link.id},
     role:null,roles:[],expiry:!link.expires?'Until revoked':(expired?'Expired ':'Until ')+date(link.expires),hours:null,durations:[],
-    downloads:!!link.allow_download,downloadsEditable:false,downloadsLabel:'Downloads',actions:quick&&!expired?['replace']:[],revoke:quick&&expired?'Remove':'Revoke',note:'',source:link};});
+    downloads:!!link.allow_download,downloadsEditable:false,downloadsLabel:'Downloads',actions:replaceable&&!expired?['replace']:[],revoke:expired?'Remove':'Revoke',note:'',source:link};});
 }
 
 /** Access through a shared folder above a file: shown, changed only on the folder. */

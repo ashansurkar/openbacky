@@ -39,7 +39,7 @@
 <style>
  .received-hub{max-width:960px}.received-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
  .received-kinds button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:var(--radius-pill);background:var(--surface);box-shadow:0 0 0 1px var(--line);color:var(--ink);font-size:.875rem;font-weight:600}
- .received-kinds button small{color:var(--muted);font-size:.75rem}.received-kinds button.active{background:var(--accent);box-shadow:none;color:var(--on-accent)}.received-kinds button.active small{color:var(--shell-muted)}
+ .received-kinds button small{color:var(--muted);font-size:.75rem}.received-kinds button.active{background:var(--accent);box-shadow:none;color:var(--on-accent)}.received-kinds button.active small{color:inherit}
  .received-groups{display:grid;gap:22px}
  .received-from{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:1rem;font-weight:650}.received-from small{color:var(--muted);font-size:.8125rem;font-weight:500}
  .sender-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--tint);color:var(--accent);font-size:.8125rem;font-weight:700}

@@ -19,7 +19,7 @@
   import {presenceLabels,type Presence} from './phone-timeline';
 
   type Point={x:number;y:number};
-  let {entry,thumbnailPath,spaceId='',square=false,selected=false,selectable=false,selectionMode=false,menuOpen=false,favouritePath='',uploader,uploaderCue,owner=null,presence,onOpen=()=>{},onSelect=()=>{},onFavourite=()=>{},onMore,onDragSelect,actions,thumbnail,statusHint}:{entry:Entry;thumbnailPath:string;spaceId?:string;square?:boolean;selected?:boolean;selectable?:boolean;selectionMode?:boolean;menuOpen?:boolean;favouritePath?:string;presence?:Presence;owner?:{id?:string;display_name?:string|null;username?:string|null;avatar_version?:number}|null;uploader?:Entry['uploader'];uploaderCue?:{colour:string;name:string};onOpen?:(entry:Entry)=>void;onSelect?:(entry:Entry)=>void;onFavourite?:(value:boolean)=>void;
+  let {entry,thumbnailPath,spaceId='',square=false,selected=false,selectable=false,selectionMode=false,menuOpen=false,favouritePath='',ownerFavourite='',uploader,uploaderCue,owner=null,presence,onOpen=()=>{},onSelect=()=>{},onFavourite=()=>{},onMore,onDragSelect,actions,thumbnail,statusHint}:{entry:Entry;thumbnailPath:string;spaceId?:string;square?:boolean;selected?:boolean;selectable?:boolean;selectionMode?:boolean;menuOpen?:boolean;favouritePath?:string;/** Album pages: how to name the owner's star, e.g. "Favourite of Sam". */ownerFavourite?:string;presence?:Presence;owner?:{id?:string;display_name?:string|null;username?:string|null;avatar_version?:number}|null;uploader?:Entry['uploader'];uploaderCue?:{colour:string;name:string};onOpen?:(entry:Entry)=>void;onSelect?:(entry:Entry)=>void;onFavourite?:(value:boolean)=>void;
     /** Opens the tile's action sheet (More actions, right-click). On touch a long press selects instead. */
     onMore?:(entry:Entry,origin:HTMLElement)=>void;
     /** Long press, then drag across tiles to select them; while selecting, a sideways drag starts at once. */
@@ -32,12 +32,14 @@
   function length(ms:number|null|undefined){if(!ms||ms<0)return '';const total=Math.round(ms/1000),hours=Math.floor(total/3600),minutes=Math.floor(total/60)%60,seconds=String(total%60).padStart(2,'0');return hours?`${hours}:${String(minutes).padStart(2,'0')}:${seconds}`:`${minutes}:${seconds}`;}
   let summary=$derived(reactionSummary(entry));
   let favourite=$derived(!!entry.favourite);
+  // The album owner's star, when it isn't yours too: an outlined star, so it differs from yours by shape as well as colour.
+  let ownerStar=$derived(!favourite&&!!entry.owner_favourite&&!!ownerFavourite);
   let video=$derived(entry.preview_kind==='video');
   let duration=$derived(video?length(entry.duration_ms):'');
   const describedId=$props.id();
   let uploaderDescription=$derived(uploader?'Uploaded by '+uploader.name+(uploader.username?' (@'+uploader.username+')':''):undefined);
   let placeLabel=$derived(presence&&presence!=='checking'?presenceLabels[presence]:'');
-  let description=$derived([uploader&&!selectionMode?uploaderDescription:'',favourite?'Favourite':'',video?(duration?'Video, '+duration:'Video'):''].filter(Boolean).join('. '));
+  let description=$derived([uploader&&!selectionMode?uploaderDescription:'',favourite?'Favourite':ownerStar?ownerFavourite:'',video?(duration?'Video, '+duration:'Video'):''].filter(Boolean).join('. '));
 
   // Near the top or bottom edge the page scrolls under a still finger, which keeps selecting.
   const edge=createEdgeScroll(point=>{if(press.dragging)onDragSelect?.('move',entry,point);});
@@ -71,12 +73,13 @@
 <article class:square-card={square} class:selected-card={selected} class:selection-mode={selectionMode} class:menu-open={menuOpen} class:pressing class:owner-labelled={!!owner} class:has-more={!!onMore} class="media-card" data-entry-id={entry.id} style={`--media-ratio:${ratio(entry)}`}>
   <div class="media-frame" bind:this={frame}>
     <button bind:this={preview} class="media-preview" aria-label={(selectionMode&&selectable?(selected?'Deselect ':'Select '):'Preview ')+entry.name+(placeLabel?', '+placeLabel:'')+(uploaderCue&&!uploader&&!selectionMode?' - Uploaded by '+uploaderCue.name:'')} aria-describedby={description?describedId:undefined} title={!selectionMode?uploaderDescription:undefined} aria-pressed={selectionMode&&selectable?selected:undefined} onclick={open} onpointerdown={event=>press.down(at(event))} onpointermove={event=>press.move(at(event))} onpointerup={event=>press.up(at(event))} onpointercancel={()=>press.cancel()} oncontextmenu={contextMenu}>
-      {#if thumbnail}{@render thumbnail()}{:else}{#key `${entry.focal_x}-${entry.focal_y}-${entry.focal_manual}`}<Thumbnail path={thumbnailPath} {spaceId} kind={entry.preview_kind||undefined} focalX={entry.focal_x} focalY={entry.focal_y} highQuality={!!entry.focal_manual&&entry.preview_kind==='image'} awaitUncropped={!!entry.focal_refresh_pending||!!entry.focal_manual&&!entry.thumbnail_uncropped}/>{/key}{/if}
+      {#if thumbnail}{@render thumbnail()}{:else}{#key `${entry.focal_x}-${entry.focal_y}-${entry.focal_manual}-${entry.edited??''}`}<Thumbnail path={thumbnailPath} {spaceId} kind={entry.preview_kind||undefined} focalX={entry.focal_x} focalY={entry.focal_y} highQuality={!!entry.focal_manual&&entry.preview_kind==='image'} awaitUncropped={!!entry.focal_refresh_pending||!!entry.focal_manual&&!entry.thumbnail_uncropped}/>{/key}{/if}
     </button>
     {#if description}<span id={describedId} hidden>{description}</span>{/if}
     {#if presence&&presence!=='checking'}<span class="tile-place" class:beside-selector={selectionMode&&selectable}><PresenceMark {presence} tile/></span>{/if}
     {#if statusHint}<span class="media-status-hint">{@render statusHint()}</span>
-    {:else if favourite}<span class="tile-mark tile-star" aria-hidden="true"><Star size={15} fill="currentColor" strokeWidth={2.25}/></span>{/if}
+    {:else if favourite}<span class="tile-mark tile-star" aria-hidden="true"><Star size={15} fill="currentColor" strokeWidth={2.25}/></span>
+    {:else if ownerStar}<span class="tile-mark tile-star owner-star" aria-hidden="true" title={ownerFavourite}><Star size={15} strokeWidth={2.25}/></span>{/if}
     {#if (owner||uploader||summary.total)&&!selectionMode}<span class="tile-who">
       {#if owner}<span class="owner-cue"><OwnerAvatar person={owner}/></span>
       {:else if uploader}<span class="uploader-badge" data-initials={uploader.initials||uploader.name.slice(0,1).toUpperCase()} title={uploaderDescription} aria-hidden="true"><UserRound size={11}/><span>{uploader.name}</span></span>{/if}
@@ -117,8 +120,9 @@
   .tile-place{position:absolute;top:8px;left:8px;z-index:3;display:flex;pointer-events:none}.tile-place.beside-selector{left:38px;top:11px}
   /* Apricot is 1.6:1 on light surfaces, so the star carries an on-signal outline (3:1 and more). */
   .tile-star :global(svg){fill:var(--signal);stroke:var(--on-signal);paint-order:stroke}
+  .tile-star.owner-star :global(svg){fill:none;stroke:var(--signal)}
   /* Text marks (a video's length, initials) need 4.5:1 even over a white photo. */
-  .media-kind.timed,.uploader-badge{background:rgb(14 32 34 / .72)}
+  .media-kind.timed,.uploader-badge,.card-reactions{background:rgb(14 32 34 / .72)}
   .media-kind{right:6px;bottom:6px}.media-kind.timed{width:auto;gap:3px;padding:0 8px 0 7px;border-radius:13px;grid-auto-flow:column;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
   .media-status-hint{position:absolute;right:0;top:0;z-index:5;pointer-events:none}.selection-mode .media-status-hint{display:none}
   .tile-who{position:absolute;left:6px;bottom:6px;right:44px;z-index:3;display:flex;align-items:center;gap:4px;min-width:0;pointer-events:none}
@@ -134,7 +138,7 @@
   .media-frame .item-selector{position:absolute;top:0;left:0;right:auto;bottom:auto;z-index:7;display:grid;place-items:start;width:44px;height:44px;min-height:44px;padding:6px;border:0!important;border-radius:0;background:transparent!important;box-shadow:none;color:#fff!important;opacity:0;pointer-events:none;transition:opacity var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease)}
   .selector-face{width:26px;height:26px;border-radius:50%;background:rgb(14 32 34 / .35);box-shadow:inset 0 0 0 2px #fff,0 1px 4px rgb(0 0 0 / .3)}
   .selector-face svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;clip-path:inset(0 100% 0 0);transition:clip-path var(--spring-fade-duration,.25s) var(--spring-fade,ease)}
-  .item-selector[aria-pressed=true] .selector-face{background:var(--accent)}.item-selector[aria-pressed=true] .selector-face svg{clip-path:inset(0 0 0 0)}
+  .item-selector[aria-pressed=true] .selector-face{background:var(--accent);color:var(--on-accent)}.item-selector[aria-pressed=true] .selector-face svg{clip-path:inset(0 0 0 0)}
   .selection-mode .media-frame .item-selector,.selected-card .media-frame .item-selector{opacity:1;pointer-events:auto}
   .selection-mode .tile-star{opacity:.9}
   /* Desktop: hover reveals the favourite toggle and More actions; keyboard focus does too. */

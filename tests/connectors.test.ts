@@ -135,6 +135,47 @@ describe('connector lifecycle through the real S3 SDK and a versioned HTTP fixtu
       await api('/entitlements',{method:'PATCH',data:{maxStorageBytes:40*1024*1024}});
     }
   });
+  test('album video can use a versioned photo from connected storage',async()=>{
+    const {default:sharp}=await import('sharp'),id=randomUUID();
+    const bytes=await sharp({create:{width:64,height:32,channels:3,background:'#75899a'}}).jpeg().toBuffer();
+    const {value:{album}}=await api('/albums',{method:'POST',data:{title:'Connected album'}});
+    try{
+      const source=await api('/upload?name=remote-frame.jpg&connector='+connection,{method:'PUT',raw:{id,body:bytes,mime:'image/jpeg'}});
+      assert.equal(source.status,201);const original=storedEntry(id);
+      assert.equal((await api('/albums/'+album.id+'/items',{method:'POST',data:{entryId:id}})).status,201);
+      const path='/albums/'+album.id+'/videos';
+      const made=await api(path,{method:'POST',data:{title:'Connected cut',seconds:1,selection:[id],requestId:randomUUID()}});
+      assert.equal(made.status,200);
+      const stop=Date.now()+12000;let film;
+      do{film=(await api(path)).value.films.find(f=>f.id===made.value.film.id);if(film.status==='ready')break;await Bun.sleep(200);}while(Date.now()<stop);
+      assert.equal(film.status,'ready');const result=await fetch(base+'/api'+path+'/'+film.id+'/play',{headers:{Cookie:cookie}});
+      assert.equal(result.status,200);assert.equal(Buffer.from(await result.arrayBuffer()).subarray(4,8).toString(),'ftyp');
+      assert.deepEqual(objects.get('test-bucket/'+original.object_key),{body:bytes,version:original.version_id});
+    }finally{await api('/albums/'+album.id,{method:'DELETE'});await api('/entries/'+id,{method:'DELETE'});await api('/trash/'+id,{method:'DELETE'});}
+  },20000);
+  test('edited copies stay on the source connector and preserve its original version',async()=>{
+    const {default:sharp}=await import('sharp'),id=randomUUID();
+    const image=await sharp({create:{width:24,height:12,channels:3,background:'#837465'}}).png().toBuffer();
+    const source=await api('/upload?name=connector-photo.png&connector='+connection,{method:'PUT',raw:{id,body:image,mime:'image/png'}});
+    assert.equal(source.status,201);
+    let copyId;
+    try{
+      const original=storedEntry(id);
+      const saved=await api('/entries/'+id+'/edited-copy',{method:'POST',data:{requestId:randomUUID(),modified:source.value.entry.modified,recipe:{version:1,turns:1,crop:{x:0,y:0,width:1,height:1}}}});
+      assert.equal(saved.status,201);copyId=saved.value.entry.id;
+      assert.equal(saved.value.entry.connector_id,connection);assert.equal(saved.value.entry.parent,null);
+      const copy=storedEntry(copyId);assert.notEqual(copy.object_key,original.object_key);
+      const metadata=await sharp(objects.get('test-bucket/'+copy.object_key).body).metadata();
+      assert.deepEqual([metadata.width,metadata.height],[12,24]);
+      const catalog=new Database(join(directory,'openbacky.sqlite'));
+      try{
+        catalog.query('UPDATE entries SET object_key=? WHERE id=?').run(copy.object_key,id);
+        const rejected=await api('/entries/'+id+'/edited-copy',{method:'POST',data:{requestId:randomUUID(),modified:source.value.entry.modified,recipe:{version:1,turns:1,crop:{x:0,y:0,width:1,height:1}}}});
+        assert.equal(rejected.status,404);
+      }finally{catalog.query('UPDATE entries SET object_key=? WHERE id=?').run(original.object_key,id);catalog.close();}
+      assert.deepEqual(objects.get('test-bucket/'+original.object_key),{body:image,version:original.version_id});
+    }finally{for(const entry of [copyId,id].filter(Boolean)){await api('/entries/'+entry,{method:'DELETE'});await api('/trash/'+entry,{method:'DELETE'});}}
+  });
   test('disabled adaptive playback streams private connector video with byte ranges',async()=>{
     const bytes=Buffer.from('connector video bytes'),upload=await fetch(base+'/api/upload?name=clip.mp4&connector='+connection,{method:'PUT',headers:{Cookie:cookie,'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'video/mp4'},body:bytes});
     assert.equal(upload.status,201);const id=(await upload.json()).entry.id;

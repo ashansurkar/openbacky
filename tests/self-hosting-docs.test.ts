@@ -17,7 +17,7 @@ test('the configuration section documents every setting the self-hosted server r
  const configuration=read('docs/self-hosting/configuration.md');
  expect([...settings].filter(name=>!configuration.includes('`'+name+'`'))).toEqual([]);
  const documented=new Set([...configuration.matchAll(/^\| `([A-Z0-9_]+)` \|/gm)].map(match=>match[1]));
- expect([...documented].filter(name=>!settings.has(name)&&!['OPENBACKY_IMAGE','OPENBACKY_PORT'].includes(name))).toEqual([]);
+ expect([...documented].filter(name=>!settings.has(name)&&!['OPENBACKY_IMAGE','OPENBACKY_VERSION','OPENBACKY_PORT'].includes(name))).toEqual([]);
 });
 
 test('every guide is a section of one page, and the quick reference lists each section and subsection',()=>{
@@ -54,9 +54,9 @@ test('the earlier per-page addresses forward to their section and are not indexe
 
 test('the agent prompt and the Markdown guide match the release and keep the safety rules',()=>{
  const prompt=agentPrompt(),markdown=read('marketing-site'+MARKDOWN_PATH),install=read('docs/self-hosting/install.md');
- expect(install).toContain(`openbacky:${RELEASE}`);expect(install).toContain(`/releases/download/v${RELEASE}/compose.release.yaml`);
+ expect(install).toContain(`OPENBACKY_VERSION=${RELEASE}`);expect(install).toContain(`/releases/download/v${RELEASE}/compose.release.yaml`);
  expect(install).toContain('SETUP_TOKEN=$(openssl rand -base64 32)');
- expect(prompt).toContain(`docker.io/ashishansurkar/openbacky:${RELEASE}`);
+ expect(prompt).toContain(`OPENBACKY_VERSION=${RELEASE}`);
  expect(prompt).toContain(`${REPOSITORY}/releases/download/v${RELEASE}/compose.release.yaml`);
  expect(prompt).toContain(`https://openbacky.com${MARKDOWN_PATH}`);
  expect(prompt).toContain('Never print SETUP_TOKEN');expect(prompt).toContain('Never run docker compose down -v');

@@ -4,6 +4,7 @@ import { Database } from 'bun:sqlite';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import {albumFilmFile} from '../server/album-film-file';
 import { backup, restore } from '../server/recovery.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { createVault } from '../server/credential-vault.ts';
@@ -16,6 +17,33 @@ function fixture(run){
   writeFileSync(join(source,'blobs','original'),'hello');
   try{run({root,source,snapshot:join(root,'snapshot'),target:join(root,'restored')});}finally{rmSync(root,{recursive:true,force:true});}
 }
+test('published album video bytes survive recovery and abandoned renders stay out of backups',()=>fixture(({source,snapshot,target})=>{
+  const db=new Database(join(source,'openbacky.sqlite'));
+  const published=crypto.randomUUID(),old=crypto.randomUUID(),chapter=crypto.randomUUID();
+  db.exec("CREATE TABLE album_films(asset TEXT,lease TEXT,owner TEXT DEFAULT 'owner',id TEXT DEFAULT 'film');CREATE TABLE album_film_assets(id TEXT,size INTEGER,owner TEXT DEFAULT 'owner')");
+  db.exec("CREATE TABLE album_film_parts(film_id TEXT,asset TEXT)");db.query("INSERT INTO album_film_parts VALUES('film',?)").run(chapter);
+  db.query('INSERT INTO album_films(asset,lease) VALUES(?,NULL)').run(published);
+  db.query('INSERT INTO album_film_assets(id,size) VALUES(?,5),(?,5),(?,5)').run(published,old,chapter);db.close();
+  mkdirSync(join(source,'album-films'));writeFileSync(join(source,'album-films',published),'video');writeFileSync(join(source,'album-films',old),'stale');
+  writeFileSync(join(source,'album-films',chapter),'part2');
+  backup(source,snapshot);restore(snapshot,target);
+  assert.equal(readFileSync(join(target,'album-films',chapter),'utf8'),'part2');
+  assert.equal(readFileSync(join(target,'album-films',published),'utf8'),'video');assert.equal(existsSync(join(target,'album-films',old)),false);
+  rmSync(join(source,'album-films',published));assert.throws(()=>backup(source,snapshot+'-missing'),/missing a published album video/);
+}));
+test('restore and the cache path guard reject malformed orphan, lease and published identifiers',()=>fixture(({source,snapshot,target})=>{
+  const db=new Database(join(source,'openbacky.sqlite'));
+  db.exec("CREATE TABLE album_films(asset TEXT,lease TEXT,owner TEXT DEFAULT 'owner',id TEXT DEFAULT 'film');CREATE TABLE album_film_assets(id TEXT,size INTEGER,owner TEXT DEFAULT 'owner')");db.close();
+  backup(source,snapshot);
+  const file=join(snapshot,'openbacky.sqlite'),manifestFile=join(snapshot,'manifest.json'),manifest=JSON.parse(readFileSync(manifestFile,'utf8'));
+  for(const insert of ["INSERT INTO album_film_assets(id,size) VALUES('invalid-id',5)","INSERT INTO album_films(asset,lease) VALUES(NULL,'invalid-id')","INSERT INTO album_films(asset,lease) VALUES('invalid-id',NULL)"]){
+    const catalog=new Database(file);catalog.exec('DELETE FROM album_films;DELETE FROM album_film_assets;'+insert);catalog.close();
+    manifest.files['openbacky.sqlite']=createHash('sha256').update(readFileSync(file)).digest('hex');writeFileSync(manifestFile,JSON.stringify(manifest));
+    assert.throws(()=>restore(snapshot,target),/Invalid album video asset identifier/);
+    assert.equal(existsSync(target),false);
+  }
+  for(const invalid of ['invalid-id',crypto.randomUUID()+'\n',null])assert.throws(()=>albumFilmFile(source,invalid),/Invalid album video asset identifier/);
+}));
 test('backup rejects missing originals and releases the source lock',()=>fixture(({source,snapshot})=>{
   rmSync(join(source,'blobs','original'));
   assert.throws(()=>backup(source,snapshot),/missing a local original/);

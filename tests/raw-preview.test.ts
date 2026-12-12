@@ -5,7 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import sharp from 'sharp';
 import {isRawName,isRawMime,mimeForName,resolveMediaMime,imageNameSQL,videoNameSQL} from '../media-container/media-types';
-import {rawRaster,RawFailure} from '../media-container/raw';
+import {rawEditSource,rawRaster,RawFailure} from '../media-container/raw';
+import {mediaServerOptions} from '../media-container/server';
+import {MAX_PHOTO_PIXELS,original} from '../media-container/photo-edit/recipe';
 import {processJob,type Job} from '../media-container/processor';
 import {mediaKind,videoMime} from '../server/media';
 
@@ -25,7 +27,7 @@ async function fakeTools(directory:string,options:{json:object;tags:Record<strin
   }
   if(options.dcraw){
     await writeFile(join(directory,'decoded.tiff'),options.dcraw);
-    await writeFile(join(bin,'dcraw_emu'),`#!/bin/sh\n[ "$5" = "-" ] || exit 1\ntouch "${directory}/decoder-started"\ncat "${directory}/decoded.tiff"\n`,{mode:0o755});
+    await writeFile(join(bin,'dcraw_emu'),`#!/bin/sh\ncase " $* " in *" -T -Z - "*) ;; *) exit 1;; esac\necho "$@" > "${directory}/decoder-started"\ncat "${directory}/decoded.tiff"\n`,{mode:0o755});
   }
   process.env.PATH=bin+':/bin:/usr/bin';
 }
@@ -147,3 +149,92 @@ test('the decoder cannot write past the verified sensor output budget',async()=>
   await expect(rawRaster(join(directory,'source.bin'),work)).rejects.toMatchObject({reason:'raster-capacity'});
   expect(Bun.file(join(work,'raw-decoded.tiff')).size).toBeLessThanOrEqual(budget);
 });
+
+// Editing a camera RAW: the editor and the saved copy use the same picture, made by rawEditSource.
+const decoderArgs=async(directory:string)=>{const file=Bun.file(join(directory,'decoder-started'));return await file.exists()?(await file.text()).trim().split(' '):null;};
+const oriented=async(file:string|Uint8Array)=>{const {autoOrient}=await sharp(file).metadata();return [autoOrient.width,autoOrient.height];};
+
+test('the editor gets the largest embedded JPEG, turned the way the RAW says',async()=>{
+  const directory=await scratch(),work=await scratch();
+  await fakeTools(directory,{json:{ExifImageWidth:3000,ExifImageHeight:2000,Orientation:6},tags:{JpgFromRaw:await picture(1616,1080).jpeg().toBuffer(),PreviewImage:await picture(3000,2000).jpeg().toBuffer()},sensor:'3024x2016',dcraw:await picture(3000,2000).tiff().toBuffer()});
+  const source=await rawEditSource(join(directory,'source.bin'),work);
+  expect(source.embedded).toBe(true);expect(await decoderArgs(directory)).toBeNull();
+  expect(source.file).toBe(join(work,'raw-edit.jpg'));
+  expect((await sharp(source.file).metadata()).orientation).toBe(6);expect(await oriented(source.file)).toEqual([2000,3000]);
+  // The preview path still stops at the first JPEG that is big enough for a preview.
+  expect((await sharp((await rawRaster(join(directory,'source.bin'),await scratch())).file).metadata()).width).toBe(1616);
+});
+
+test('a small embedded JPEG makes the editor decode the sensor: full size up to 26 MP, half size above',async()=>{
+  for(const [sensor,half] of [['6000x4000',false],['8000x6000',true]] as const){
+    const directory=await scratch(),work=await scratch();
+    await fakeTools(directory,{json:{Orientation:1},tags:{PreviewImage:await picture(1616,1080).jpeg().toBuffer()},sensor,dcraw:await picture(1500,1000).tiff().toBuffer()});
+    const source=await rawEditSource(join(directory,'source.bin'),work);
+    expect(source.embedded,sensor).toBe(false);
+    expect((await decoderArgs(directory))!.includes('-h'),sensor).toBe(half);
+    expect((await sharp(source.file).metadata()).format).toBe('jpeg');expect(await oriented(source.file)).toEqual([1500,1000]);
+    expect(await Bun.file(join(work,'raw-edit.tiff')).exists()).toBe(false);
+  }
+});
+
+test('a large camera JPEG is kept rather than swapped for a smaller half-size decode',async()=>{
+  // A 47 MP sensor decodes at half size (4200 px), so its 6000 px camera JPEG is the sharper picture.
+  const directory=await scratch(),work=await scratch();
+  await fakeTools(directory,{json:{Orientation:1},tags:{PreviewImage:await picture(6000,4000).jpeg().toBuffer()},sensor:'8400x5600',dcraw:await picture(4200,2800).tiff().toBuffer()});
+  const source=await rawEditSource(join(directory,'source.bin'),work);
+  expect(source.embedded).toBe(true);expect(await decoderArgs(directory)).toBeNull();expect(await oriented(source.file)).toEqual([6000,4000]);
+});
+
+test('an embedded JPEG past the editor limits is shrunk to fit them',async()=>{
+  const directory=await scratch(),work=await scratch();
+  await fakeTools(directory,{json:{Orientation:1},tags:{PreviewImage:await picture(9504,6336).jpeg().toBuffer()},sensor:'9504x6336'});
+  const source=await rawEditSource(join(directory,'source.bin'),work),[width,height]=await oriented(source.file);
+  expect(width*height).toBeLessThanOrEqual(MAX_PHOTO_PIXELS);expect(width*height).toBeGreaterThan(MAX_PHOTO_PIXELS*.99);
+  expect(Math.abs(width/height-1.5)).toBeLessThan(.001);
+},15000);
+
+test('the editor keeps a small embedded JPEG only when the decoder is missing, so open and save always agree',async()=>{
+  const directory=await scratch(),work=await scratch();
+  await fakeTools(directory,{json:{},tags:{PreviewImage:await picture(1616,1080).jpeg().toBuffer()},sensor:'6000x4000'});
+  const source=await rawEditSource(join(directory,'source.bin'),work);
+  expect(source.embedded).toBe(true);expect(await oriented(source.file)).toEqual([1616,1080]);
+  // A decoder that is there but fails could succeed next time, so it fails instead of quietly using another picture.
+  await writeFile(join(directory,'bin','dcraw_emu'),'#!/bin/sh\nexit 1\n',{mode:0o755});
+  await expect(rawEditSource(join(directory,'source.bin'),await scratch())).rejects.toMatchObject({reason:'raster-invalid'});
+  // A camera LibRaw cannot read leaves the camera's JPEG, every time.
+  const unread=await scratch();await fakeTools(unread,{json:{},tags:{PreviewImage:await picture(1616,1080).jpeg().toBuffer()},sensor:'unknown'});
+  expect((await rawEditSource(join(unread,'source.bin'),await scratch())).embedded).toBe(true);
+  const empty=await scratch();await fakeTools(empty,{json:{},tags:{}});
+  await expect(rawEditSource(join(empty,'source.bin'),await scratch())).rejects.toBeInstanceOf(RawFailure);
+  const huge=await scratch();await fakeTools(huge,{json:{},tags:{PreviewImage:await picture(1616,1080).jpeg().toBuffer()},sensor:'12000x10000'});
+  await expect(rawEditSource(join(huge,'source.bin'),await scratch())).rejects.toMatchObject({reason:'raster-capacity'});
+});
+
+test('a RAW copy is rendered from the same picture the editor was given, in both runtimes',async()=>{
+  const directory=await scratch(),raw=new TextEncoder().encode('not a real raw file');
+  await fakeTools(directory,{json:{Orientation:6},tags:{PreviewImage:await picture(1200,800).jpeg().toBuffer()},sensor:'1200x800'});
+  // Hosted: the media container.
+  const container=mediaServerOptions(undefined,(async()=>new Response(raw)) as any);
+  const job=(body:object)=>new Request('http://container/',{method:'POST',body:JSON.stringify({sourceUrl:'http://source.openbacky.internal/payload.signature',size:raw.length,...body})});
+  const post=(route:string,body:object)=>(container.routes as any)[route].POST(job(body),{timeout(){}}) as Promise<Response>;
+  const prepared=await post('/photo-source',{});
+  expect(prepared.status).toBe(200);expect(prepared.headers.get('Content-Type')).toBe('image/jpeg');
+  const shown=new Uint8Array(await prepared.arrayBuffer());
+  expect(await oriented(shown)).toEqual([800,1200]);
+  const turned={...original(),turns:1};
+  const copy=await post('/photo-edit',{recipe:turned,raw:true});
+  expect(copy.status).toBe(200);expect(await oriented(new Uint8Array(await copy.arrayBuffer()))).toEqual([1200,800]);
+  // Without the RAW step the RAW bytes are not a picture, and the flag must be a boolean.
+  expect((await post('/photo-edit',{recipe:turned})).status).toBe(422);
+  expect((await post('/photo-edit',{recipe:turned,raw:'yes'})).status).toBe(400);
+  expect((await post('/photo-source',{size:0})).status).toBe(400);
+  // Self-hosted: the edit worker, given the RAW, gives the same picture and the same copy.
+  const work=await scratch(),source=join(work,'original.raw');await writeFile(source,raw);
+  const run=async(kind:string,output:string,recipe:object|null=null)=>{
+    const child=Bun.spawn([process.execPath,'server/edit-photo-worker.ts',source,join(work,output),kind],{stdin:new Blob([JSON.stringify(recipe)]),env:{...process.env},stderr:'pipe'});
+    expect(await child.exited,await new Response(child.stderr).text()).toBe(0);
+    return new Uint8Array(await Bun.file(join(work,output)).arrayBuffer());
+  };
+  expect(Buffer.from(await run('raw-source','source.jpg')).equals(Buffer.from(shown))).toBe(true);
+  expect(Buffer.from(await run('raw','copy',turned)).equals(Buffer.from(new Uint8Array(await (await post('/photo-edit',{recipe:turned,raw:true})).arrayBuffer())))).toBe(true);
+},20000);

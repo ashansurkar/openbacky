@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import {openViewOptions,setLibraryLayout,expectLibrarySort,showAlbumMedia} from './collection-controls';
+import {openViewOptions,setLibraryLayout,expectLibrarySort,showAlbumMedia,chooseSort,expectSort,groupBy,openFilter} from './collection-controls';
 
 // Every test owns its API, database and browser context. No existing app is reused.
 const test = base.extend<{ app: { url: string; restart: () => Promise<void>; failPreview: (id: string) => Promise<void> } }>({
@@ -363,39 +363,79 @@ test('payments changes keep saved descriptions and unsaved variable edits, and a
   await expect(panel.getByRole('status')).toContainText('Test household saved. The panel couldn’t refresh');
   await expect(panel.getByRole('alert')).toHaveCount(0);
 });
-test('superadmin finds a household, confirms its total, changes a gift and removes it',async({page,app},info)=>{
-  const GB=1024**3,friend={email:'riley@example.test',accountId:'riley',householdId:'riley-home',householdName:'Riley’s household',baseBytes:10*GB};
-  let gift=0;
+test('superadmin changes a household’s space from its Storage account card, with a reason to reduce it',async({page,app},info)=>{
+  const GB=1024**3,friend={email:'riley@example.test',accountId:'riley',householdId:'riley-home',householdName:'Riley’s household',baseBytes:10*GB,usedBytes:12*GB};
+  let gift=0,lastChange:any=null,conflict=false,gone=false;const puts:any[]=[];
+  const summary={users:3,managedOnly:1,ownOnly:0,both:0,none:2,managedBytes:3*GB,ownBytes:0,albumContributionBytes:0,files:12,disabled:1,trashBytes:0};
+  const users=()=>[
+    {id:'riley',email:friend.email,displayName:'Riley',disabled:false,managedBytes:3*GB,ownBytes:0,albumContributionBytes:0,files:12,trashBytes:0,lastUpload:Date.now(),household:{plan:'free',managedBytes:3*GB,limitBytes:10*GB+gift,giftBytes:gift,recovering:false}},
+    {id:'new',email:'new@example.test',displayName:'New member',disabled:false,managedBytes:0,ownBytes:0,albumContributionBytes:0,files:0,trashBytes:0,lastUpload:null,household:null},
+    {id:'old',email:'old@example.test',displayName:'Old',disabled:true,managedBytes:0,ownBytes:0,albumContributionBytes:0,files:0,trashBytes:0,lastUpload:null,household:null},
+  ];
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',setupRequired:false,user:{id:'admin',email:'admin@example.test',displayName:'Admin',role:'ADMIN',isSuperadmin:true,onboardingComplete:true}}}));
   await page.route('**/api/admin/config',route=>route.fulfill({json:{entries:[]}}));
+  await page.route('**/api/admin/storage',route=>route.fulfill({json:{summary,users:users(),byoByProvider:[],generated:Date.now()}}));
   await page.route('**/api/admin/storage-gift**',route=>{
-    if(route.request().method()==='GET')return route.fulfill({json:{total:gift?1:0,gifts:gift?[{householdName:friend.householdName,email:friend.email,giftBytes:gift,baseBytes:friend.baseBytes,limitBytes:friend.baseBytes+gift,updated:Date.now()}]:[]}});
+    const method=route.request().method();
+    if(method==='GET')return route.fulfill({json:{total:gift?1:0,gifts:gift?[{householdId:friend.householdId,householdName:friend.householdName,email:friend.email,giftBytes:gift,baseBytes:friend.baseBytes,limitBytes:friend.baseBytes+gift,updated:Date.now()}]:[]}});
     const body=route.request().postDataJSON();
-    if(body.email!==friend.email)return route.fulfill({status:404,json:{error:'No active account has that email address.'}});
-    if(route.request().method()==='PUT'){
-      expect(body).toMatchObject({accountId:friend.accountId,householdId:friend.householdId,previousGiftBytes:gift});
-      gift=body.giftGB*GB;
+    if(body.email!==friend.email||gone&&method==='POST')return route.fulfill({status:404,json:{error:'No active account has that email address.'}});
+    if(method==='PUT'){
+      if(gone)return route.fulfill({status:409,json:{error:'The account changed. Open it again to see its current space.'}});
+      puts.push(body);expect(body).toMatchObject({accountId:friend.accountId,householdId:friend.householdId,previousGiftBytes:gift});
+      if(conflict){conflict=false;gift=2*GB;return route.fulfill({status:409,json:{error:'The extra space changed since you opened it. Check the current amount and try again.'}});}
+      lastChange={previousBytes:gift,bytes:body.giftGB*GB,note:body.note??null,changed:Date.now()};gift=body.giftGB*GB;
     }
-    return route.fulfill({json:{...friend,giftBytes:gift,limitBytes:friend.baseBytes+gift}});
+    return route.fulfill({json:{...friend,giftBytes:gift,limitBytes:friend.baseBytes+gift,lastChange}});
   });
   await page.goto(app.url+'/config');
-  const panel=page.getByRole('region',{name:'Storage gifts'}),email=panel.getByLabel('Account email'),amount=panel.getByLabel('Total gift (GB)');
-  await email.fill('unknown@example.test');await email.press('Enter');
-  await expect(panel.getByRole('alert')).toContainText('No active account');
-  await email.fill(friend.email);await email.press('Enter');
-  await expect(amount).toHaveValue('0');await amount.fill('25');
-  await expect(panel).toContainText('The new allowance will be 35 GB');
-  await panel.getByRole('button',{name:'Save gift'}).click();
-  await expect(panel).toContainText('Saved. The household now has 35 GB');
-  // The saved gift joins the list, and Edit looks the household up again.
-  const listed=panel.getByRole('list',{name:'Households with a gift'});
-  await expect(listed).toContainText('Riley’s household');await expect(listed).toContainText('35 GB in total');
-  await page.screenshot({path:info.outputPath('gift-saved.png')});
+  await expect(page.getByRole('region',{name:'Storage gifts'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Storage',exact:true}).click();
+  await expect(page.getByText('No household has extra space yet.')).toBeVisible();
+  const accounts=page.getByRole('list',{name:'Storage by account'}).getByRole('listitem'),riley=accounts.filter({hasText:'riley@example.test'});
+  await expect(accounts.filter({hasText:'old@example.test'}).getByRole('button',{name:/Change space/})).toHaveCount(0);
+  await riley.getByRole('button',{name:'Change space for Riley'}).click();
+  let editor=riley.getByRole('group',{name:'Change space for Riley'}),amount=editor.getByRole('spinbutton');
+  await expect(editor).toContainText('10 GB plan + 0 GB extra · 12 GB used');await expect(editor).toContainText('Applies to everyone in Riley’s household.');
+  await expect(amount).toBeFocused();await expect(editor.getByRole('button',{name:'Review change'})).toBeDisabled();
+  await editor.getByRole('button',{name:'1 GB more'}).click();await expect(amount).toHaveValue('1');await amount.fill('25');
+  await expect(editor).toContainText('New total 35 GB (+25 GB)');
+  await editor.getByRole('button',{name:'Review change'}).click();
+  let dialog=page.getByRole('alertdialog',{name:'Give Riley’s household 25 GB more?'});
+  await expect(dialog).toContainText('Managed space goes from 10 GB to 35 GB');await expect(dialog.getByRole('textbox',{name:'Reason'})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('space-increase.png')});
+  await dialog.getByRole('button',{name:'Add space'}).click();
+  await expect(riley.getByRole('status')).toHaveText('Saved. Riley’s household now has 35 GB of managed space.');expect(puts.at(-1)).not.toHaveProperty('note');
+  await expect(riley.getByRole('button',{name:'Change space for Riley'})).toBeFocused();
+  await expect(riley).toContainText('25 GB extra');
+  const extra=page.getByRole('list',{name:'Households with extra space'});await expect(extra).toContainText('Riley’s household');await expect(extra).toContainText('+25 GB');
+  // Reducing from the extra-space list needs a reason, which is saved and shown next time.
+  await extra.getByRole('button',{name:'Change space for Riley’s household'}).click();
+  editor=extra.getByRole('group',{name:'Change space for Riley’s household'});amount=editor.getByRole('spinbutton');
+  await expect(amount).toHaveValue('25');await amount.fill('1');await expect(editor).toContainText('That is less than the 12 GB this household uses.');await expect(editor.getByRole('button',{name:'Review change'})).toBeDisabled();
+  await amount.fill('5');await expect(editor).toContainText('New total 15 GB (−20 GB)');await editor.getByRole('button',{name:'Review change'}).click();
+  dialog=page.getByRole('alertdialog',{name:'Reduce Riley’s household by 20 GB?'});const reduce=dialog.getByRole('button',{name:'Reduce space'});
+  await expect(reduce).toBeDisabled();await dialog.getByRole('textbox',{name:'Reason'}).fill('Trial ended');await expect(reduce).toBeEnabled();
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:info.outputPath('space-reduce-mobile.png')});
+  await reduce.click();await expect(extra.getByRole('status')).toHaveText('Saved. Riley’s household now has 15 GB of managed space.');expect(puts.at(-1)).toMatchObject({giftGB:5,note:'Trial ended'});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await email.fill('another@example.test');await expect(amount).toHaveCount(0);
-  await page.reload();await expect(panel.getByText('No household has a gift yet.')).toHaveCount(0);
-  await panel.getByRole('button',{name:'Edit the gift for Riley’s household'}).click();await expect(amount).toHaveValue('25');await expect(amount).toBeFocused();
-  await amount.fill('0');await amount.press('Enter');await expect(panel).toContainText('Saved. The household now has 10 GB');
+  // A change made elsewhere first: the editor reloads the current amount and says why.
+  await riley.getByRole('button',{name:'Change space for Riley'}).click();editor=riley.getByRole('group',{name:'Change space for Riley'});
+  await expect(editor).toContainText('Last changed');await expect(editor).toContainText('Reason: Trial ended');
+  conflict=true;await editor.getByRole('spinbutton').fill('9');await editor.getByRole('button',{name:'Review change'}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Add space'}).click();
+  await expect(editor.getByRole('alert')).toContainText('The extra space changed since you opened it.');await expect(editor.getByRole('spinbutton')).toHaveValue('2');
+  // An account whose household the report did not resolve still opens from a fresh lookup.
+  await editor.getByRole('button',{name:'Cancel'}).click();await accounts.filter({hasText:'new@example.test'}).getByRole('button',{name:'Change space for New member'}).click();
+  await expect(accounts.filter({hasText:'new@example.test'}).getByRole('alert')).toContainText('No active account has that email address.');
+  // Taking all extra space away removes the household from the list; the saved message stays, under the heading, with focus.
+  friend.usedBytes=3*GB;await extra.getByRole('button',{name:'Change space for Riley’s household'}).click();editor=extra.getByRole('group',{name:'Change space for Riley’s household'});
+  await editor.getByRole('spinbutton').fill('0');await editor.getByRole('button',{name:'Review change'}).click();dialog=page.getByRole('alertdialog');await dialog.getByRole('textbox',{name:'Reason'}).fill('Gift ended');await dialog.getByRole('button',{name:'Reduce space'}).click();
+  const saved=page.getByRole('status').filter({hasText:'Saved. Riley’s household now has 10 GB of managed space.'});await expect(saved).toBeVisible();await expect(saved).toBeFocused();
+  await expect(page.getByText('No household has extra space yet.')).toBeVisible();
+  // A change refused because the account went away, and a fresh lookup that fails too: the stale values go and the reason shows.
+  await riley.getByRole('button',{name:'Change space for Riley'}).click();editor=riley.getByRole('group',{name:'Change space for Riley'});await editor.getByRole('spinbutton').fill('4');
+  gone=true;await editor.getByRole('button',{name:'Review change'}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Add space'}).click();
+  await expect(editor.getByRole('alert')).toContainText('No active account has that email address.');await expect(editor.getByRole('spinbutton')).toHaveCount(0);await expect(editor.getByRole('button',{name:'Try again'})).toBeVisible();
 });
 
 test('superadmin configuration page manages flags and variables and hides from other accounts',async({page,app},testInfo)=>{
@@ -447,13 +487,14 @@ test('superadmin configuration page manages flags and variables and hides from o
   await expect(page.getByRole('button',{name:'Admin',exact:true})).toHaveCount(0);
 });
 
-test('hosted sign-up screen requests verification and keeps sign-in available',async({page,app},testInfo)=>{
-  let signupEnabled=false;
-  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled,setupRequired:false,user:null}}));
+test('hosted entry serves sign-in and new accounts from one screen',async({page,app},testInfo)=>{
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
   await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
   await page.goto(app.url+'/login');
-  await expect(page.getByRole('button',{name:'Email me a sign-in code'})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Welcome to openBacky'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue with email'})).toBeVisible();
+  await expect(page.getByText('New here? The same code creates your space.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Create an account'})).toHaveCount(0);
   await expect(page.locator('.auth-card .auth-icon, .auth-foot, .security-note')).toHaveCount(0);
   await page.screenshot({path:testInfo.outputPath('login-desktop.png')});
   await page.setViewportSize({width:390,height:844});
@@ -461,19 +502,82 @@ test('hosted sign-up screen requests verification and keeps sign-in available',a
   await expect(page.locator('.auth-art')).toBeHidden();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('login-mobile.png')});
-  if(process.env.CAPTURE_SIGNUP_EVIDENCE)await page.screenshot({path:'factory/evidence/hosted-signup-0924/before.png'});
-  signupEnabled=true;await page.reload();
-  await expect(page.getByRole('button',{name:'Create an account'})).toBeVisible();
-  await page.screenshot({path:testInfo.outputPath('login-mobile-with-signup.png')});
-  await page.getByRole('button',{name:'Create an account'}).click();
-  await expect(page).toHaveURL(/\/signup$/);
-  if(process.env.CAPTURE_SIGNUP_EVIDENCE)await page.screenshot({path:'factory/evidence/hosted-signup-0924/after.png'});
+  // Older links to /signup land on the same single entry.
+  await page.goto(app.url+'/signup');await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByRole('heading',{name:'Welcome to openBacky'})).toBeVisible();
   await page.getByLabel('Email').fill('person@example.test');
-  await page.getByRole('button',{name:'Email me a verification code'}).click();
+  await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('If this address');
-  await page.getByRole('button',{name:'Sign in'}).click();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('status')).toContainText('We sent a message to person@example.test. It has your code, or tells you what to do next.');
+  await expect(page.getByText('If this address')).toHaveCount(0);
+});
+
+test('a likely email-domain typo is offered once before sending, and nothing is sent until the person continues',async({page,app})=>{
+  const sent:any[]=[];
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
+  await page.route('**/api/auth/code',route=>{sent.push(route.request().postDataJSON());return route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}});});
+  await page.goto(app.url+'/login');
+  await page.getByLabel('Email').fill('alex@gmial.com');
+  await expect(page.getByText('Did you mean')).toHaveCount(0);
+  await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('status')).toContainText('Did you mean alex@gmail.com?');expect(sent).toHaveLength(0);
+  await expect(page.getByLabel('Email')).toHaveValue('alex@gmial.com');
+  await page.getByRole('button',{name:'Use this address'}).click();await expect(page.getByLabel('Email')).toHaveValue('alex@gmail.com');
+  await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();expect(sent.map(body=>body.email)).toEqual(['alex@gmail.com']);
+  // Ignoring the hint, by Enter this time, still sends to the address as typed on the second try.
+  await page.getByRole('button',{name:'Use another email',exact:true}).click();
+  await page.getByLabel('Email').fill('sam@yaho.com');await page.getByLabel('Email').blur();
+  await expect(page.getByText('Did you mean')).toHaveCount(0);
+  await page.getByLabel('Email').press('Enter');
+  await expect(page.getByRole('status')).toContainText('Did you mean sam@yahoo.com?');expect(sent).toHaveLength(1);
+  await expect(page.getByLabel('Email')).toHaveValue('sam@yaho.com');
+  await page.getByLabel('Email').press('Enter');
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();expect(sent.map(body=>body.email)).toEqual(['alex@gmail.com','sam@yaho.com']);
+});
+
+test('a hidden Turnstile check runs only when a code is sent, and a failed check still sends',async({page,app})=>{
+  await page.clock.install();
+  const sent:any[]=[];
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null,turnstileSiteKey:'1x00000000000000000000BB'}}));
+  await page.route('**/api/auth/code',route=>{sent.push(route.request().postDataJSON());return route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}});});
+  await page.route('https://challenges.cloudflare.com/**',route=>route.abort());
+  await page.addInitScript(()=>{const w=window as any;w.turnstileCalls=[];let options:any,count=0;w.turnstileFail=false;
+    w.turnstile={render(_holder:HTMLElement,value:any){options=value;w.turnstileCalls.push(['render',value.sitekey,value.action,value.execution]);return 'widget';},
+      reset(){w.turnstileCalls.push(['reset']);},remove(){},
+      execute(){w.turnstileCalls.push(['execute']);setTimeout(()=>w.turnstileFail?options['error-callback']():options.callback(`token-${++count}`),0);}};});
+  await page.goto(app.url+'/login');
+  await page.getByLabel('Email').fill('alex@gmial.com');await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('status')).toContainText('Did you mean alex@gmail.com?');
+  expect(await page.evaluate(()=>(window as any).turnstileCalls)).toEqual([]);expect(sent).toHaveLength(0);
+  await page.getByRole('button',{name:'Use this address'}).click();await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
+  expect(sent.map(body=>body.turnstile)).toEqual(['token-1']);
+  await page.clock.fastForward(61000);await page.getByRole('button',{name:'Send a new code',exact:true}).click();
+  await expect.poll(()=>sent.length).toBe(2);expect(sent[1].turnstile).toBe('token-2');
+  expect(await page.evaluate(()=>(window as any).turnstileCalls)).toEqual([['render','1x00000000000000000000BB','email-code','execute'],['execute'],['reset'],['execute']]);
+  // A blocked or failing check never stops sign-in: the request goes without a token.
+  await page.evaluate(()=>{(window as any).turnstileFail=true;});
+  await page.clock.fastForward(61000);await page.getByRole('button',{name:'Send a new code',exact:true}).click();
+  await expect.poll(()=>sent.length).toBe(3);expect(sent[2]).not.toHaveProperty('turnstile');expect(sent[2].email).toBe('alex@gmail.com');
+});
+
+test('after a minute without a code, the check-email screen offers the usual fixes and Google',async({page,app})=>{
+  await page.clock.install();
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
+  await page.route('**/api/auth/google/status',route=>route.fulfill({json:{clientId:'123-test.apps.googleusercontent.com'}}));
+  await page.route('**/api/auth/google/challenge',route=>route.fulfill({json:{nonce:'N'.repeat(43)}}));
+  await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
+  await page.addInitScript(()=>{(window as any).google={accounts:{id:{initialize(){},renderButton(holder:HTMLElement){const b=document.createElement('button');b.textContent='Continue with Google';holder.append(b);}}}};});
+  await page.goto(app.url+'/login');await page.getByLabel('Email').fill('person@example.test');
+  await page.getByRole('button',{name:'Continue with email'}).click();
+  await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
+  await expect(page.getByText('Nothing yet?')).toHaveCount(0);await expect(page.getByRole('button',{name:'Continue with Google'})).toHaveCount(0);
+  await page.clock.fastForward(61000);
+  await expect(page.getByText('Nothing yet?')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Send a new code',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Continue with Google'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Use another email',exact:true})).toBeVisible();
 });
 
 test('adaptive video plays segments without adding video bytes to persistent preview storage',async({page,app},testInfo)=>{
@@ -723,30 +827,32 @@ test('hosted welcome requests a private email sign-in code', async ({ page, app 
   await page.route('**/api/auth/status', route => route.fulfill({ json: { authProvider: 'magic', setupRequired: false, user: null } }));
   await page.route('**/api/auth/code', route => route.fulfill({ status: 202, json: { ok: true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60 } }));
   await page.goto(app.url);
-  await expect(page.getByRole('button', { name: 'Email me a sign-in code' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Setup key')).toHaveCount(0);
   await expect(page.locator('.auth-intro')).toContainText('No password needed.');
   await page.screenshot({path:testInfo.outputPath('magic-link-entry.png'),fullPage:true});
   await page.getByLabel('Email').fill('owner@example.test');
-  await page.getByRole('button', { name: 'Email me a sign-in code' }).click();
+  await page.getByRole('button', { name: 'Continue with email' }).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('If this address');
+  await expect(page.getByRole('status')).toContainText('We sent a message to');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('.auth-intro')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('magic-link-welcome.png'), fullPage: true });
   await page.getByRole('button',{name:'Use another email',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Welcome back',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Email me a sign-in code',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Welcome to openBacky',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue with email',exact:true})).toBeVisible();
 });
 
-test('email OTP verifies signup before showing profile onboarding',async({page,app})=>{
+test('a new-account code shows the new space before profile onboarding',async({page,app})=>{
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
   await page.route('**/api/auth/code',route=>{expect(route.request().postDataJSON()).toMatchObject({email:'new@example.test',purpose:'signup'});return route.fulfill({status:202,json:{ok:true,challenge:'S'.repeat(43),expiresIn:600,resendAfter:60}});});
-  await page.route('**/api/auth/code/verify',route=>{expect(route.request().postDataJSON()).toEqual({challenge:'S'.repeat(43),code:'012345'});return route.fulfill({status:201,json:{user:{id:'new-user',email:'new@example.test',displayName:'New',username:'new.user',role:'ADMIN',onboardingComplete:false,mustChangePassword:false,avatarVersion:0},returnTo:'/'}});});
-  await page.goto(app.url+'/signup');await page.getByLabel('Email',{exact:true}).fill('new@example.test');await page.getByRole('button',{name:'Email me a verification code'}).click();
-  await page.getByLabel('Email code',{exact:true}).fill('012345');await page.getByRole('button',{name:'Verify email',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Make this space yours'})).toBeVisible();expect(await page.evaluate(()=>sessionStorage.getItem('openbacky_email_code'))).toBeNull();
+  await page.route('**/api/auth/code/verify',route=>{expect(route.request().postDataJSON()).toEqual({challenge:'S'.repeat(43),code:'012345'});return route.fulfill({status:201,json:{user:{id:'new-user',email:'new@example.test',displayName:'New',username:'new.user',role:'ADMIN',onboardingComplete:false,mustChangePassword:false,avatarVersion:0},returnTo:'/',created:true}});});
+  await page.goto(app.url+'/signup');await page.getByLabel('Email',{exact:true}).fill('new@example.test');await page.getByRole('button',{name:'Continue with email'}).click();
+  await page.getByLabel('Email code',{exact:true}).fill('012345');await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Make this space yours'})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'Your new space is ready for new@example.test.'})).toBeVisible();
+  await expect(page.getByText('Not what you meant? Sign out and use another email.')).toBeVisible();expect(await page.evaluate(()=>sessionStorage.getItem('openbacky_email_code'))).toBeNull();
 });
 
 for(const native of [false,true])test(`email OTP signs in ${native?'inside the open Android app':'in the requesting browser'}`,async({page,app},testInfo)=>{
@@ -758,12 +864,12 @@ for(const native of [false,true])test(`email OTP signs in ${native?'inside the o
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:signedIn?user:null}}));
   await page.route('**/api/auth/code',route=>{expect(route.request().postDataJSON()).toEqual({email:'code@example.test',purpose:'signin',returnTo:'/'});challenge=String(++sends).repeat(43);return route.fulfill({status:202,json:{ok:true,challenge,expiresIn:600,resendAfter:60}});});
   await page.route('**/api/auth/code/verify',route=>{verifies++;const body=route.request().postDataJSON();expect(body.challenge).toBe(challenge);if(body.code!=='012345')return route.fulfill({status:410,json:{error:'That code is incorrect or expired. Request a new code if needed.'}});signedIn=true;return route.fulfill({json:{user,returnTo:'/'}});});
-  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Email me a sign-in code',exact:true}).click();
+  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Continue with email',exact:true}).click();
   const code=page.getByLabel('Email code',{exact:true});await expect(code).toBeFocused();await expect(code).toHaveAttribute('autocomplete','one-time-code');
   await expect(page.getByRole('button',{name:'Send a new code in 60s'})).toBeDisabled();
   await page.screenshot({path:testInfo.outputPath(native?'otp-android.png':'otp-desktop.png')});
   await page.setViewportSize({width:320,height:740});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath('otp-mobile.png')});
-  await code.fill('000000');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('alert')).toContainText('incorrect or expired');
+  await code.fill('000000');await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByRole('alert')).toContainText('incorrect or expired');
   await page.reload();await expect(code).toBeVisible();expect(sends).toBe(1);await expect(code).toHaveValue('');
   await page.clock.fastForward(61000);await page.getByRole('button',{name:'Send a new code',exact:true}).click();expect(sends).toBe(2);await expect(code).toBeFocused();
   await code.fill('0 12345');await expect(code).toHaveValue('012345');await code.press('Enter');await expect(page).toHaveURL(app.url+'/library');expect(verifies).toBe(2);
@@ -776,7 +882,7 @@ test('email OTP boxes preserve editing, paste, focus and busy feedback',async({p
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authProvider:'magic',signupEnabled:true,setupRequired:false,user:null}}));
   await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
   await page.route('**/api/auth/code/verify',async route=>{verifies++;expect(route.request().postDataJSON().code).toBe('012345');await pendingVerification;await route.fulfill({status:410,json:{error:'That code is incorrect or expired. Request a new code if needed.'}});});
-  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Email me a sign-in code',exact:true}).click();
+  await page.goto(app.url+'/login');await page.getByLabel('Email',{exact:true}).fill('code@example.test');await page.getByRole('button',{name:'Continue with email',exact:true}).click();
   const code=page.getByLabel('Email code',{exact:true}),cells=page.locator('.code-cell');
   await expect(cells).toHaveCount(6);await expect(code).toBeFocused();await expect(cells.nth(0)).toHaveClass(/active/);
   await code.pressSequentially('01a2');await expect(code).toHaveValue('012');await expect(cells.nth(3)).toHaveClass(/active/);
@@ -810,7 +916,7 @@ for(const client of ['', '&client=android'])test(`open Android app still accepts
   await page.route('**/api/auth/code',route=>route.fulfill({status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60}}));
   await page.route('**/api/auth/magic/verify',route=>{verifyCount++;expect(new URL(page.url()).hash).toBe('');expect(route.request().postDataJSON()).toEqual({token});if(fail)return route.fulfill({status:401,json:{error:'This sign-in link has expired.'}});signedIn=true;return route.fulfill({json:{user}});});
   await page.goto(app.url+'/login');
-  await page.getByLabel('Email').fill('warm@example.test');await page.getByRole('button',{name:'Email me a sign-in code'}).click();
+  await page.getByLabel('Email').fill('warm@example.test');await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
   const boot=await page.evaluate(()=>(window as any).signinBoot);
   // MainActivity.loadUrl changes only the fragment when /login is already open.
@@ -819,7 +925,7 @@ for(const client of ['', '&client=android'])test(`open Android app still accepts
   await expect.poll(()=>verifyCount).toBe(1);
   await expect(page.getByRole('alert')).toContainText('This sign-in link has expired.');
   expect(verifyCount).toBe(1);
-  await page.getByRole('button',{name:'Email me a sign-in code'}).click();
+  await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
   fail=false;token='A'.repeat(43);await page.evaluate(hash=>{location.hash=hash;},'#magic='+token+client);
   // The Android app opens on Photos.
@@ -852,7 +958,7 @@ test('hosted Google Play review email reveals the password sign-in', async ({ pa
   expect(magicRequests).toBe(0);
   await page.getByLabel('Email').fill('owner@example.test');
   await expect(page.getByLabel('Google Play review password')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Email me a sign-in code' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
 });
 
 test('private recipient destination survives the email-code request', async ({ page, app }) => {
@@ -862,9 +968,9 @@ test('private recipient destination survives the email-code request', async ({ p
   await page.route('**/api/auth/code', async route => { submitted=route.request().postDataJSON();await route.fulfill({ status:202,json:{ok:true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60} }); });
   await page.goto(app.url+'/received/'+grant);
   await page.getByLabel('Email').fill('recipient@example.test');
-  await page.getByRole('button',{name:'Email me a sign-in code'}).click();
+  await page.getByRole('button',{name:'Continue with email'}).click();
   await expect(page.getByRole('heading',{name:'Check your email',exact:true})).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('If this address');
+  await expect(page.getByRole('status')).toContainText('We sent a message to');
   expect(submitted).toEqual({email:'recipient@example.test',purpose:'signin',returnTo:'/received/'+grant});
   expect(new URL(page.url()).pathname).toBe('/received/'+grant);
 });
@@ -1012,6 +1118,25 @@ test('preview size recovers from a temporary provider denial without reopening t
 
 test.describe('image capture date in a non-UTC browser',()=>{
  test.use({timezoneId:'Pacific/Auckland'});
+ test('mixed captures show the latest item on the first Photos page',async({page,app},info)=>{
+  await setup(page,app);
+  const photo=await sharp({create:{width:120,height:80,channels:3,background:'#7b8790'}}).jpeg().withExif({IFD2:{DateTimeOriginal:'2025:07:09 16:10:00'}}).toBuffer();
+  const video=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','color=s=120x80:d=1','-c:v','libx264','-metadata','creation_time=2025-07-09T04:15:00Z','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
+  for(const [name,mime,data] of [['earlier.jpg','image/jpeg',photo],['later.mp4','video/mp4',video]] as const){
+   const response=await page.request.put(app.url+'/api/upload?name='+name,{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':mime},data});
+   expect(response.status()).toBe(201);
+   const id=(await response.json()).entry.id;
+   await expect.poll(async()=>(await (await page.request.get(app.url+'/api/entries/'+id+'/media')).json()).captureTime,{timeout:20000}).toBeTruthy();
+  }
+  await page.route(url=>url.pathname==='/api/library-feed',route=>{const url=new URL(route.request().url());url.searchParams.set('limit','1');return route.continue({url:url.href});});
+  await page.goto(app.url+'/library');
+  const cards=page.locator('.media-grid .media-preview');
+  await expect(cards).toHaveCount(1);
+  await page.screenshot({animations:'disabled',path:info.outputPath('mixed-first-page.png')});
+  await expect(cards.first()).toHaveAccessibleName('Preview later.mp4');
+  await page.getByRole('button',{name:'Load more media'}).click();
+  await expect(cards).toHaveCount(2);await expect(cards.last()).toHaveAccessibleName('Preview earlier.jpg');
+ });
  test('viewer keeps the EXIF wall time when detailed metadata arrives',async({page,app},testInfo)=>{
   await setup(page,app);
   const response=await page.request.put(app.url+'/api/upload?name=exif-wall-time.jpg',{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/jpeg'},data:await sharp({create:{width:640,height:480,channels:3,background:'#507762'}}).jpeg().toBuffer()});
@@ -1034,6 +1159,49 @@ test.describe('image capture date in a non-UTC browser',()=>{
   await viewer.getByText('Technical details').click();await expect(viewer.getByText('Uploaded at',{exact:true})).toBeVisible();
  });
 });
+test('Photos date range finds earlier captures and puts the afternoon first',async({page,app},info)=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await setup(page,app);
+ // The camera edit timestamps reverse the actual capture order, and both uploads happen this year.
+ for(const [name,time,edited,color] of [['Afternoon.jpg','16:15:00','08:00:00','#d78846'],['Morning.jpg','08:30:00','18:00:00','#598999']]){
+  const data=await sharp({create:{width:120,height:100,channels:3,background:color}}).jpeg().withExif({IFD0:{DateTime:'2025:07:09 '+edited},IFD2:{DateTimeOriginal:'2025:07:09 '+time}}).toBuffer();
+  const upload=await page.request.put(app.url+'/api/upload?name='+name,{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/jpeg'},data});
+  expect(upload.status()).toBe(201);
+  const id=(await upload.json()).entry.id;
+  await expect.poll(async()=>(await (await page.request.get(app.url+'/api/entries/'+id+'/media')).json()).captureTime,{timeout:15000}).toBeTruthy();
+ }
+ await page.goto(app.url+'/library');
+ const cards=page.locator('.media-grid .media-preview');
+ await expect(cards).toHaveCount(2);
+ const unfiltered=await cards.evaluateAll(items=>items.map(item=>item.getAttribute('aria-label')));
+ await page.getByRole('button',{name:'View options'}).click();
+ const dialog=page.getByRole('dialog',{name:'View options'});
+ await openFilter(dialog,'Date taken');
+ const taken=dialog.getByRole('group',{name:'Date taken',exact:true});
+ await taken.getByLabel('From',{exact:true}).fill('2025-01-01');
+ await taken.getByLabel('To',{exact:true}).fill('2025-12-31');
+ await dialog.getByRole('button',{name:'Done'}).click();
+ await expect(dialog).toHaveCount(0);
+ await page.screenshot({path:info.outputPath('photos-date-range.png')});
+ expect.soft(unfiltered).toEqual(['Preview Afternoon.jpg','Preview Morning.jpg']);
+ await expect(cards).toHaveCount(2);
+ await expect(cards.first()).toHaveAccessibleName('Preview Afternoon.jpg');
+ await expect(cards.last()).toHaveAccessibleName('Preview Morning.jpg');
+ await page.getByRole('button',{name:'View options'}).click();
+ await openFilter(dialog,'Date added');
+ const added=dialog.getByRole('group',{name:'Date added',exact:true});
+ await added.scrollIntoViewIfNeeded();
+ await page.screenshot({animations:'disabled',path:info.outputPath('photos-date-options.png')});
+ await added.getByLabel('To',{exact:true}).fill('2025-12-31');
+ await chooseSort(dialog,'Date added','Newest first');
+ await dialog.getByRole('button',{name:'Done'}).click();
+ await expect(page.getByRole('heading',{name:'No media matches these filters.'})).toBeVisible();
+ await page.reload();
+ await page.getByRole('button',{name:'Remove date added filter'}).click();
+ await expect(cards).toHaveCount(2);
+ await expect(cards.first()).toHaveAccessibleName('Preview Morning.jpg');
+ await expect(page.getByRole('button',{name:'Remove date taken filter'})).toBeVisible();
+});
 test('Library date jump loads the target page and sort controls reset pagination',async({page,app},testInfo)=>{
  await setup(page,app);
  const recent={id:randomUUID(),name:'recent.png',size:10,kind:'file',mime:'image/png',preview_kind:'image',created:new Date(2026,8,21).getTime(),modified:1,parent:null,connector_id:null},older={...recent,id:randomUUID(),name:'older.png',created:new Date(2026,0,20).getTime()};
@@ -1053,7 +1221,7 @@ test('Library date jump loads the target page and sort controls reset pagination
  await jump.getByLabel('Or pick a day').fill('2026-01-20');await expect(jump).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Preview older.png',exact:true})).toBeVisible();
  expect(queries.some(query=>query.includes('cursor=older-page'))).toBe(true);
- await page.getByRole('button',{name:'View options'}).click();await page.getByRole('dialog',{name:'View options'}).getByRole('button',{name:'Name: A–Z',exact:true}).click();await page.getByRole('button',{name:'Done'}).click();
+ await page.getByRole('button',{name:'View options'}).click();await chooseSort(page.getByRole('dialog',{name:'View options'}),'Name','A–Z');await page.getByRole('button',{name:'Done'}).click();
  await expect.poll(()=>queries.at(-1)).toContain('sort=name');
  await expect(page.getByRole('button',{name:'Preview older.png',exact:true})).toHaveCount(0);
 });
@@ -1063,17 +1231,30 @@ test('mobile Library opens a bottom sheet with sort, group and filters',async({p
  const item={id:randomUUID(),name:'sample.png',size:10,kind:'file',mime:'image/png',preview_kind:'image',created:Date.now(),modified:1,parent:null,connector_id:null};
  const queries:string[]=[];
  await page.route(/\/api\/(?:entries|library-feed)\?/,route=>{queries.push(new URL(route.request().url()).search);return route.fulfill({json:{entries:[item],nextCursor:null,breadcrumbs:[],limit:100}});});
+ await page.route('**/api/organization/tags*',route=>route.fulfill({status:500,json:{error:'Unavailable'}}));
  await page.goto(app.url+'/library?mode=media');
  await page.getByRole('button',{name:'View options'}).click();
  const panel=page.getByRole('dialog',{name:'View options'});
  await expect(panel).toBeVisible();
  const box=await panel.boundingBox();expect(box!.y).toBeGreaterThan(0);expect(box!.y+box!.height).toBeGreaterThan(790);
+ // A tag failure shows while the Tags row is folded.
+ await expect(panel.getByRole('status').filter({hasText:'Tags could not be loaded.'})).toBeVisible();
+ await expect(panel.locator('summary',{hasText:'Tags'})).toContainText('Unavailable');
  await page.waitForTimeout(380);
  await page.screenshot({path:testInfo.outputPath('library-sort-sheet-mobile.png')});
- await panel.getByRole('button',{name:'No grouping'}).click();
+ await groupBy(panel).getByRole('button',{name:'None',exact:true}).click();
  await expect(page.locator('.media-group-heading')).toHaveCount(0);
- await panel.getByRole('button',{name:'Oldest content'}).click();
+ await chooseSort(panel,'Date taken','Oldest first');
  await expect.poll(()=>queries.at(-1)).toContain('sort=created&direction=asc');
+ // A field starts in its natural order; moving between the two dates keeps the order.
+ await chooseSort(panel,'Date added');await expectSort(panel,'Date added','Oldest first');await expect.poll(()=>queries.at(-1)).toContain('sort=uploaded&direction=asc');
+ await chooseSort(panel,'Size');await expectSort(panel,'Size','Largest first');await expect(groupBy(panel)).toHaveCount(0);await expect.poll(()=>queries.at(-1)).toContain('sort=size&direction=desc');
+ await chooseSort(panel,'Name');await expectSort(panel,'Name','A–Z');await expect.poll(()=>queries.at(-1)).toContain('sort=name&direction=asc');
+ await chooseSort(panel,'Type');await expectSort(panel,'Type','A–Z');await expect.poll(()=>queries.at(-1)).toContain('sort=type&direction=asc');
+ await chooseSort(panel,'Date taken');await expectSort(panel,'Date taken','Newest first');await expect.poll(()=>queries.at(-1)).toContain('sort=created&direction=desc');
+ // Choosing the order already in place loads nothing.
+ const settled=queries.length;await panel.getByRole('radiogroup',{name:'Sort order',exact:true}).getByRole('radio',{name:'Newest first',exact:true}).click();
+ await page.waitForTimeout(400);expect(queries.length).toBe(settled);
  await panel.getByRole('searchbox',{name:'Filter by name'}).fill('sample');
  await expect.poll(()=>queries.at(-1)).toContain('filterName=sample');
  await panel.getByRole('button',{name:'Done'}).click();
@@ -1101,9 +1282,8 @@ test('Library and Album sort by size and filter file formats before loading more
  const picker=panel.getByRole('combobox',{name:'File types'});
  async function selectOptions(sort:string,done:string,capture:string){
   await open();
-  await panel.getByRole('button',{name:sort,exact:true}).click();
-  await expect(panel.getByRole('button',{name:'No grouping'})).toHaveAttribute('aria-pressed','true');
-  await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeDisabled();
+  await chooseSort(panel,'Size',sort);
+  await expect(groupBy(panel)).toHaveCount(0);
   await page.screenshot({path:testInfo.outputPath(capture+'-sort.png'),animations:'disabled',scale:'css'});
   await expect(picker.locator('optgroup[label="Photos"] option[value="jpeg"]')).toHaveCount(1);
   await expect(picker.locator('optgroup[label="Videos"] option[value="mp4"]')).toHaveCount(1);
@@ -1127,7 +1307,7 @@ test('Library and Album sort by size and filter file formats before loading more
  await expect(preview('largest.png')).toBeVisible();
  await open();
  await expect(picker).toHaveValue('png');
- await expect(panel.getByRole('button',{name:'Largest first'})).toHaveAttribute('aria-pressed','true');
+ await expectSort(panel,'Size','Largest first');
  await panel.getByRole('button',{name:'Done',exact:true}).click();
  await page.getByRole('button',{name:'Remove file type filter'}).click();
  await expect(page).not.toHaveURL(/fileType=/);
@@ -1135,8 +1315,8 @@ test('Library and Album sort by size and filter file formats before loading more
  await page.goto(app.url+'/albums/'+album.id);
  // Albums choose Photos or Videos under Show (option B); the format list stays in Library and hidden collections.
  await open();
- await panel.getByRole('button',{name:'Smallest first',exact:true}).click();
- await expect(panel.getByRole('button',{name:'No grouping'})).toHaveAttribute('aria-pressed','true');
+ await chooseSort(panel,'Size','Smallest first');
+ await expect(groupBy(panel)).toHaveCount(0);
  await expect(picker).toHaveCount(0);
  const show=panel.getByRole('group',{name:'Show',exact:true});
  await show.getByRole('button',{name:'Photos',exact:true}).click();await expect(show.getByRole('button',{name:'Photos',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -1151,7 +1331,7 @@ test('Library and Album sort by size and filter file formats before loading more
  await open();
  await panel.getByRole('button',{name:'Clear filters'}).click();
  await expect(show.getByRole('button',{name:'All',exact:true})).toHaveAttribute('aria-pressed','true');
- await expect(panel.getByRole('button',{name:'Smallest first'})).toHaveAttribute('aria-pressed','true');
+ await expectSort(panel,'Size','Smallest first');
  await panel.getByRole('button',{name:'Show results'}).click();
  await expect(page.locator('.album-type-chip')).toHaveCount(0);
 });
@@ -1228,8 +1408,8 @@ test('Albums list offers sorting and date grouping',async({page,app})=>{
  await page.getByRole('button',{name:'View options'}).click();
  const panel=page.getByRole('dialog',{name:'View options'});
  await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeVisible();
- await panel.getByRole('button',{name:'Name: Z–A'}).click();
- await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeDisabled();
+ await chooseSort(panel,'Name','Z–A');
+ await expect(panel.getByRole('button',{name:'Month',exact:true})).toHaveCount(0);
  await panel.getByRole('button',{name:'Show results'}).click();
  await expect(page.locator('.album-name')).toHaveText(['Zulu','Alpha']);
 });
@@ -1245,8 +1425,8 @@ test('Shared links sorts, groups and filters in the collection panel',async({pag
  await page.screenshot({path:testInfo.outputPath('shares-sort-panel-open.png')});
  await panel.getByRole('button',{name:'Month',exact:true}).click();
  await expect(page.locator('.share-date-group h3')).toHaveCount(2);
- await panel.getByRole('button',{name:'Name: A–Z'}).click();
- await expect(panel.getByRole('button',{name:'Month',exact:true})).toBeDisabled();
+ await chooseSort(panel,'Name','A–Z');
+ await expect(panel.getByRole('button',{name:'Month',exact:true})).toHaveCount(0);
  await panel.getByRole('searchbox',{name:'Filter by name'}).fill('family');
  await expect.poll(()=>queries.at(-1)).toContain('filterName=family');
  await panel.getByRole('button',{name:'Favourites'}).click();
@@ -1324,6 +1504,24 @@ test('view-only shares have no quality or download controls',async({page,app})=>
  await page.goto(app.url+'/s/'+token);
  await page.getByRole('button',{name:'Preview',exact:true}).click();
  await expect(page.locator('.quality-actions')).toHaveCount(0);await expect(page.getByRole('link',{name:'Original',exact:true})).toHaveCount(0);
+});
+test('a shared collection that is still filling says so and shows new photos as they arrive',async({page,app})=>{
+ const token='a'.repeat(43),first=randomUUID(),second=randomUUID(),photo=(id:string,name:string)=>({id,name,size:100,type:'file',kind:'image',created:Date.now()});
+ let stage=0;
+ await page.route('**/api/public/**',route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname!=='/api/public/'+token)return route.fulfill({status:202,json:{status:'pending'}});
+  const entries=[[],[photo(first,'first.jpg')],[photo(first,'first.jpg'),photo(second,'second.jpg')]][stage];
+  return route.fulfill({json:{id:'collection',name:'Shared by Sam',type:'album',allowDownload:true,arriving:stage<2,entries,nextCursor:null}});
+ });
+ await page.goto(app.url+'/s/'+token);
+ await expect(page.getByText('Photos are on the way. This page updates by itself.',{exact:true})).toBeVisible();
+ stage=1;
+ await expect(page.getByRole('status').filter({hasText:'More photos are on the way. This page updates by itself.'})).toBeVisible({timeout:12000});
+ await expect(page.getByRole('button',{name:/first\.jpg/}).first()).toBeVisible();
+ stage=2;
+ await expect(page.getByRole('button',{name:/second\.jpg/}).first()).toBeVisible({timeout:12000});
+ await expect(page.getByText('More photos are on the way.',{exact:false})).toHaveCount(0);
 });
 test('public media groups offer a date picker beside the heading',async({page,app})=>{
  const token='p'.repeat(43),photo=randomUUID();
@@ -1415,13 +1613,13 @@ test('album sharing opens active quick-link controls',async({page,app},testInfo)
   const quick=await page.request.post(app.url+'/api/albums/'+album.id+'/links',{headers:{'X-Openbacky':'1'},data:{minutes:30,allowDownload:false}});expect(quick.status()).toBe(201);
   await page.goto(app.url+'/albums/'+album.id);const summary=page.getByRole('button',{name:'Share album',exact:true});await expect(summary).toBeVisible();await summary.click();
   // Active quick links are rows in People with access (Phase 6); the Link tab makes new ones.
-  const dialog=page.getByRole('dialog',{name:/^Share /}),people=dialog.getByRole('region',{name:'People with access'}),quickRows=people.getByRole('listitem').filter({hasText:'Quick link'});await expect(dialog.getByRole('tab',{name:'Household'})).toHaveAttribute('aria-selected','true');
+  const dialog=page.getByRole('dialog',{name:/^Share /}),people=dialog.getByRole('region',{name:'People with access'}),quickRows=people.getByRole('listitem').filter({hasText:/^Link/});await expect(dialog.getByRole('tab',{name:'Household'})).toHaveAttribute('aria-selected','true');
   await expect(quickRows).toHaveCount(1);await expect(quickRows).toContainText('View only');await expect(quickRows.getByText(/Expires in (?:30m 0s|29m \d{1,2}s) · Downloads off/)).toBeVisible();await expect(dialog.getByText('Until '+new Date((await quick.json()).expires).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))).toHaveCount(0);
-  await dialog.getByRole('button',{name:'Edit access for Quick link'}).click();await expect(dialog.getByRole('button',{name:'Replace and copy this quick link'})).toBeVisible();await expect(dialog.getByRole('button',{name:'Revoke link',exact:true})).toBeVisible();
-  await dialog.getByRole('tab',{name:'Link',exact:true}).click();await expect(dialog.getByRole('tabpanel',{name:'Link'})).toContainText('Anyone with a quick link can open the album until its timer ends.');
-  await dialog.getByLabel('Quick-link duration').click();await expect(page.getByRole('option',{name:'5 minutes',exact:true})).toBeVisible();const thirtyDays=page.getByRole('option',{name:'30 days',exact:true});await expect(thirtyDays).toBeVisible();await thirtyDays.click();await expect(dialog.getByLabel('Quick-link duration')).toContainText('30 days');
-  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}));const createdLong=page.waitForResponse(response=>response.url().endsWith('/api/albums/'+album.id+'/links')&&response.request().method()==='POST');await dialog.getByRole('button',{name:'Create and copy'}).click();const longResponse=await createdLong;expect(longResponse.status()).toBe(201);expect((await longResponse.json()).expires-Date.now()).toBeGreaterThan(43_199*60_000);await expect(quickRows).toHaveCount(2);await expect(people.getByText(/Expires in (?:30d 0h|29d 23h)/)).toBeVisible();
-  await page.setViewportSize({width:390,height:844});await dialog.getByRole('button',{name:'Edit access for Quick link'}).first().click();const copy=await dialog.getByRole('button',{name:'Replace and copy this quick link'}).first().boundingBox(),revoke=await dialog.getByRole('button',{name:'Revoke link',exact:true}).first().boundingBox();expect(copy).not.toBeNull();expect(revoke).not.toBeNull();
+  await dialog.getByRole('button',{name:'Edit access for Link'}).click();await expect(dialog.getByRole('button',{name:'Replace and copy this link'})).toBeVisible();await expect(dialog.getByRole('button',{name:'Revoke link',exact:true})).toBeVisible();
+  await dialog.getByRole('tab',{name:'Link',exact:true}).click();await expect(dialog.getByRole('radio',{name:/People with access/})).toBeChecked();await dialog.getByRole('radio',{name:/Anyone can view/}).check();await expect(dialog.getByRole('tabpanel',{name:'Link'})).toContainText('Anyone with the link can open this album');
+  await dialog.getByLabel('Link expires',{exact:true}).click();await expect(page.getByRole('option',{name:'5 minutes',exact:true})).toBeVisible();const thirtyDays=page.getByRole('option',{name:'30 days',exact:true});await expect(thirtyDays).toBeVisible();await thirtyDays.click();await expect(dialog.getByLabel('Link expires',{exact:true})).toContainText('30 days');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}));const createdLong=page.waitForResponse(response=>response.url().endsWith('/api/albums/'+album.id+'/links')&&response.request().method()==='POST');await dialog.getByRole('button',{name:'Create link',exact:true}).click();const longResponse=await createdLong;expect(longResponse.status()).toBe(201);expect((await longResponse.json()).expires-Date.now()).toBeGreaterThan(43_199*60_000);await expect(quickRows).toHaveCount(2);await expect(people.getByText(/Expires in (?:30d 0h|29d 23h)/)).toBeVisible();
+  await page.setViewportSize({width:390,height:844});await dialog.getByRole('button',{name:'Edit access for Link'}).first().click();const copy=await dialog.getByRole('button',{name:'Replace and copy this link'}).first().boundingBox(),revoke=await dialog.getByRole('button',{name:'Revoke link',exact:true}).first().boundingBox();expect(copy).not.toBeNull();expect(revoke).not.toBeNull();
   // Copy and Revoke never overlap on a phone, and the sheet never scrolls sideways.
   expect(revoke!.y>=copy!.y+copy!.height||revoke!.x>=copy!.x+copy!.width).toBe(true);expect(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath('album-sharing-tabs.png'),fullPage:true});
 });
@@ -1435,8 +1633,8 @@ test('Library file sharing uses the album-style people and direct-link flow',asy
   await dialog.getByLabel('Find a person',{exact:true}).fill('friend@example.test');await dialog.getByText('Library friend').click();await dialog.getByLabel('Access duration').click();await page.getByRole('option',{name:'Until revoked'}).click();await dialog.getByRole('button',{name:'Share file'}).click();expect(submitted).toEqual({entryId:entry.id,recipientId:recipient,permission:'VIEW',allowDownload:true,hours:0});await expect(dialog.getByText('View · Until revoked · Downloads & copies on')).toBeVisible();await dialog.getByRole('button',{name:'Edit access for library.friend'}).click();
   await dialog.getByLabel('Duration for library.friend').click();await page.getByRole('option',{name:'30 days',exact:true}).click();await expect.poll(()=>updated).toEqual({permission:'VIEW',allowDownload:true,hours:720});await expect(dialog.getByLabel('Duration for library.friend')).toContainText('30 days');updated=null;// The downloads switch hides its checkbox behind a drawn track, so press the switch itself.
   const downloads=dialog.getByRole('group',{name:'Access settings for Library friend'}).locator('.download-switch');await downloads.click();await expect.poll(()=>updated).toEqual({permission:'VIEW',allowDownload:false});
-  await dialog.getByRole('tab',{name:'Link',exact:true}).click();await dialog.getByLabel('Link expires in').click();await page.getByRole('option',{name:'30 days',exact:true}).click();await dialog.getByLabel('Password (optional)').fill('library-link-password');await dialog.getByLabel('Allow downloads',{exact:true}).uncheck();await dialog.getByRole('button',{name:'Create link',exact:true}).click();await expect(dialog.getByLabel('Your new share link')).toHaveValue(/\/s\//);const linkRow=dialog.getByRole('region',{name:'People with access'}).getByRole('listitem').filter({hasText:'Share link'});await expect(linkRow).toContainText('View only · Password protected');await expect(linkRow).toContainText(/Until .* · Downloads off/);
-  await page.setViewportSize({width:390,height:844});expect(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath('library-file-sharing.png'),fullPage:true});await dialog.getByRole('button',{name:'Edit access for Share link'}).click();await dialog.getByRole('button',{name:'Revoke link',exact:true}).click();await dialog.getByRole('button',{name:'Revoke',exact:true}).click();await expect(dialog.getByLabel('Your new share link')).toHaveCount(0);await expect(linkRow).toHaveCount(0);
+  await dialog.getByRole('tab',{name:'Link',exact:true}).click();await dialog.getByLabel('Link expires',{exact:true}).click();await page.getByRole('option',{name:'30 days',exact:true}).click();await dialog.getByLabel('Password (optional)').fill('library-link-password');await dialog.getByLabel('Allow downloads',{exact:true}).uncheck();await dialog.getByRole('button',{name:'Create link',exact:true}).click();await expect(dialog.getByLabel('Your link',{exact:true})).toHaveValue(/\/s\//);const linkRow=dialog.getByRole('region',{name:'People with access'}).getByRole('listitem').filter({hasText:/^Link/});await expect(linkRow).toContainText('View only · Password protected');await expect(linkRow).toContainText(/Until .* · Downloads off/);
+  await page.setViewportSize({width:390,height:844});expect(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath('library-file-sharing.png'),fullPage:true});await dialog.getByRole('button',{name:'Edit access for Link'}).click();await dialog.getByRole('button',{name:'Revoke link',exact:true}).click();await dialog.getByRole('button',{name:'Revoke',exact:true}).click();await expect(dialog.getByLabel('Your link',{exact:true})).toHaveCount(0);await expect(linkRow).toHaveCount(0);
 });
 
 test('file sharing shows inherited folder access without offering a duplicate account grant',async({page,app},testInfo)=>{
@@ -1452,7 +1650,7 @@ test('file sharing shows inherited folder access without offering a duplicate ac
  // Inherited access is a row in People with access (Phase 6), changed only on the folder.
  await expect(people.getByRole('listitem').filter({hasText:'Ada'})).toContainText('Via Shared root');await expect(people.getByText('View · Until revoked · Downloads off')).toBeVisible();await expect(people.getByText('Change this on the shared folder.')).toBeVisible();await expect(people.getByRole('button',{name:/^Edit access for/})).toHaveCount(0);await expect(dialog.getByRole('group',{name:'Household members'}).getByRole('button',{name:'Ada'})).toHaveCount(0);
  await page.setViewportSize({width:390,height:844});expect(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath('inherited-file-access-mobile.png')});
- await dialog.getByRole('tab',{name:'Link',exact:true}).click();await expect(dialog.getByText(/Anyone with the link can view this file/)).toBeVisible();await expect(dialog.getByLabel('Your new share link')).toHaveCount(0);
+ await dialog.getByRole('tab',{name:'Link',exact:true}).click();await expect(dialog.getByText(/Anyone with the link can open this file/)).toBeVisible();await expect(dialog.getByLabel('Your link',{exact:true})).toHaveCount(0);
  await dialog.getByRole('button',{name:'Done'}).click();
  await page.route(`**/api/files/${fileId}/inherited-access`,route=>route.fulfill({json:{shares:[{share_id:randomUUID(),recipient:member,permission:'VIEW',allow_download:0,expires_at:null,folder_name:'Shared root',display_name:'Ada',username:'ada',household:false}]}}));
  await page.route('**/api/recipients?q=*',route=>route.fulfill({json:{recipients:[{id:member,display_name:'Ada',username:'ada',household:false,hasAccount:true}],guests:[],guestSupported:true}}));
@@ -1698,7 +1896,7 @@ test('Library uses Media and Files across a location and folder path', async ({ 
   await expect(noBackgroundThumbnail.locator('svg')).toHaveClass(/lucide-folder/);
   if(process.env.CAPTURE_FOLDER_CARD_EVIDENCE)await page.screenshot({path:`factory/evidence/folder-card-overlay-0929a/after/${testInfo.project.name}.png`});
   if(process.env.CAPTURE_SKELETON_FOLDER_EVIDENCE)await page.screenshot({path:`factory/evidence/skeleton-folder-ui/after/root-${testInfo.project.name}.png`});
-  await page.getByRole('button',{name:'View options'}).click();await page.getByRole('dialog',{name:'View options'}).getByRole('button',{name:'Oldest added',exact:true}).click();await page.getByRole('button',{name:'Done'}).click();
+  await page.getByRole('button',{name:'View options'}).click();await chooseSort(page.getByRole('dialog',{name:'View options'}),'Date added','Oldest first');await page.getByRole('button',{name:'Done'}).click();
   await expect(page.getByRole('dialog',{name:'View options'})).toBeHidden();
   await expect(page.locator('.file-list .file-row').first()).toContainText('Family photos');
   if(process.env.CAPTURE_LIBRARY_FOLLOWUP_EVIDENCE)await page.screenshot({path:`factory/evidence/library-folder-first-0925a/after/root-${testInfo.project.name}.png`});
@@ -1805,7 +2003,7 @@ test('Library storage picker wraps long names, scrolls vertically and preserves 
   await options.getByRole('button',{name:'Storage location 11',exact:true}).scrollIntoViewIfNeeded();await expect(options.getByRole('button',{name:'Storage location 11',exact:true})).toBeInViewport();if(width<=720)await expect(panel.getByRole('button',{name:'Close storage picker'})).toBeInViewport();
   await page.keyboard.press('Escape');await expect(panel).toHaveCount(0);await expect(page.locator('.library-select')).toHaveText('Done');if(width<=720)await expect(trigger).toBeFocused();
   await trigger.click();await options.getByRole('button',{name:longName,exact:true}).click();await expect(trigger).toContainText(longName);await expect(panel).toHaveCount(0);
-  await expect(page).toHaveURL(/storage=location-0/);await expect(page).toHaveURL(/filterName=trip/);await expect(page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'All files',exact:true})).toHaveAttribute('aria-selected','true');await expectLibrarySort(page,'Name: A–Z');
+  await expect(page).toHaveURL(/storage=location-0/);await expect(page).toHaveURL(/filterName=trip/);await expect(page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'All files',exact:true})).toHaveAttribute('aria-selected','true');await expectLibrarySort(page,'Name','A–Z');
   await page.reload();await trigger.click();await expect(options.getByRole('button',{name:longName,exact:true})).toHaveAttribute('aria-pressed','true');await page.keyboard.press('Escape');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
@@ -1848,7 +2046,7 @@ test('bulk actions keep a selection-wash hover background', async ({ page, app }
   }
   const move = page.getByRole('region', { name: 'Selected file actions' }).getByRole('button', { name: 'Move', exact: true });
   await move.hover();
-  await expect(move).toHaveCSS('background-color', 'rgb(219, 239, 235)');
+  await expect(move).toHaveCSS('background-color', 'rgb(250, 230, 223)');
 });
 
 test('a touch long press selects at once, and long press then drag selects', async ({ page, app }) => {
@@ -2058,9 +2256,9 @@ test('Library keeps folder sharing and restores sort, filters and layout after r
  await page.goto(app.url+'/library/'+folder.id+'?storage=managed');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toHaveCount(1);
  await page.getByRole('button',{name:'Folder settings',exact:true}).click();await page.getByRole('button',{name:'Share folder',exact:true}).click();await expect(page.getByRole('dialog',{name:/^Share /})).toBeVisible();await page.getByRole('button',{name:'Close sharing',exact:true}).click();
  await page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'All files',exact:true}).click();await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toHaveCount(1);
- const panel=await openViewOptions(page);await panel.getByRole('radio',{name:'List',exact:true}).click();await panel.getByRole('button',{name:'Name: A–Z',exact:true}).click();await panel.getByRole('button',{name:'Favourites',exact:true}).click();await panel.getByRole('searchbox',{name:'Filter by name'}).fill('persistent');await panel.getByRole('button',{name:'Done',exact:true}).click();
+ const panel=await openViewOptions(page);await panel.getByRole('radio',{name:'List',exact:true}).click();await chooseSort(panel,'Name','A–Z');await panel.getByRole('button',{name:'Favourites',exact:true}).click();await panel.getByRole('searchbox',{name:'Filter by name'}).fill('persistent');await panel.getByRole('button',{name:'Done',exact:true}).click();
  await expect(page).toHaveURL(/filterName=persistent/);await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Favourites');
- const saved=page.url();await page.reload();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('persistent');const restored=await openViewOptions(page);await expect(restored.getByRole('radio',{name:'List',exact:true})).toHaveAttribute('aria-checked','true');await expect(restored.getByRole('button',{name:'Name: A–Z',exact:true})).toHaveAttribute('aria-pressed','true');await expect(restored.locator('.shell-sheet-description')).toContainText('Name: A–Z');await restored.getByRole('button',{name:'Done',exact:true}).click();await expect(restored).toHaveCount(0);
+ const saved=page.url();await page.reload();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('persistent');const restored=await openViewOptions(page);await expect(restored.getByRole('radio',{name:'List',exact:true})).toHaveAttribute('aria-checked','true');await expectSort(restored,'Name','A–Z');await expect(restored.locator('.shell-sheet-description')).toContainText('Name, A–Z');await restored.getByRole('button',{name:'Done',exact:true}).click();await expect(restored).toHaveCount(0);
  await page.getByRole('tablist',{name:'Files views'}).getByRole('tab',{name:'Documents',exact:true}).click();await page.goBack();await expect(page).toHaveURL(saved);await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Favourites');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toHaveCount(1);
  await page.getByRole('button',{name:'Remove favourites filter'}).click();await expect(page).not.toHaveURL(/favourite=1/);await expect(page.getByRole('button',{name:'Remove name filter'})).toBeVisible();await page.getByRole('button',{name:'Remove name filter'}).click();await expect(page.getByLabel('Active filters',{exact:true})).toHaveCount(0);await page.reload();await expect(page.getByLabel('Active filters',{exact:true})).toHaveCount(0);
 });
@@ -2068,7 +2266,7 @@ test('Library keeps folder sharing and restores sort, filters and layout after r
 async function setup(page, app) {
   await page.goto(app.url);
   await expect(page.locator('img.brand-whale')).toBeVisible();
-  expect(await page.locator('img.brand-whale').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator('img.brand-whale').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /\/icons\/web\/apple-touch-icon\.png\?v=ink$/);
   await page.getByLabel('Setup key').fill('browser-setup-long-enough-key');
   await page.getByLabel('Email', { exact: true }).fill('browser@example.com');
@@ -2394,11 +2592,11 @@ test('password folder link, public browsing, revocation and trash restore work i
   await page.getByRole('button', { name: 'Folder settings for Family memories' }).click();
   await page.getByRole('button', { name: 'Share folder', exact: true }).click();
   await page.getByRole('tab', { name: 'Link', exact: true }).click();
-  await page.getByLabel('Link expires in').click();
+  await page.getByLabel('Link expires',{exact:true}).click();
   await page.getByRole('option', { name: 'Until revoked' }).click();
   await page.getByLabel('Password (optional)').fill('family-link-password');
   await page.getByRole('button', { name: 'Create link', exact: true }).click();
-  const link = await page.getByLabel('Your new share link').inputValue();
+  const link = await page.getByLabel('Your link',{exact:true}).inputValue();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const visitor = await browser.newContext({ viewport: page.viewportSize()! });
   try {
@@ -2470,7 +2668,7 @@ test('album header and media type filters include later pages',async({page,app},
  await page.getByRole('button',{name:'View options'}).click();
  let panel=page.getByRole('dialog',{name:'View options'});
  await panel.getByRole('button',{name:'Month',exact:true}).click();await page.screenshot({path:testInfo.outputPath('album-group-panel.png')});
- await panel.getByRole('button',{name:'No grouping'}).click();
+ await groupBy(panel).getByRole('button',{name:'None',exact:true}).click();
  await expect(page.locator('.album-group-heading')).toHaveCount(0);
  await panel.getByRole('button',{name:'Show results'}).click();
  await page.setViewportSize({width:375,height:800});
@@ -2481,7 +2679,7 @@ test('album header and media type filters include later pages',async({page,app},
  await panel.getByRole('button',{name:'Show results'}).click();
  await page.setViewportSize({width:1280,height:720});
  await page.getByRole('button',{name:'View options',exact:true}).click();panel=page.getByRole('dialog',{name:'View options'});
- await panel.getByRole('button',{name:'Oldest content'}).click();
+ await chooseSort(panel,'Date taken','Oldest first');
  await expect.poll(()=>albumQueries.at(-1)).toContain('sort=created&direction=asc');
  await panel.getByRole('button',{name:'Show results'}).click();
  await expect(page.getByRole('navigation',{name:'Album media actions'})).toHaveCount(0);
@@ -2809,7 +3007,7 @@ test('Library category tabs preserve folder, storage, filters and separate layou
   const toolbar=await page.locator('.library-collection-toolbar').boundingBox(),bar=await tabs.boundingBox();expect(toolbar!.y).toBeGreaterThanOrEqual(bar!.y+bar!.height-1);
   for(const tab of [documents,all]){const icon=await tab.locator('svg').boundingBox(),label=await tab.locator('span').boundingBox();expect(icon!.x+icon!.width).toBeLessThanOrEqual(label!.x);expect(Math.abs(icon!.y+icon!.height/2-label!.y-label!.height/2)).toBeLessThan(2);expect(await tab.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);}
   await all.focus();await page.keyboard.press('ArrowRight');await expect(documents).toBeFocused();await expect(documents).toHaveAttribute('aria-selected','true');await expect(page).toHaveURL(/mode=documents/);await expect(page.locator('.file-row')).toHaveCount(2);await expect(page.locator('.file-list')).not.toHaveClass(/grid/);await expect(page.getByRole('tabpanel',{name:'Documents',exact:true})).toBeVisible();
-  await expect(page.getByRole('navigation',{name:'Folder path'})).toContainText('Family records');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toBeVisible();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Family');await expectLibrarySort(page,'Name: A–Z');
+  await expect(page.getByRole('navigation',{name:'Folder path'})).toContainText('Family records');await expect(page.getByRole('button',{name:'Folder settings',exact:true})).toBeVisible();await expect(page.getByLabel('Active filters',{exact:true})).toContainText('Family');await expectLibrarySort(page,'Name','A–Z');
   await page.locator('.library-select').click();await page.locator('.library-select-loaded').click();await expect(page.getByRole('region',{name:'Selected file actions'})).toContainText('2 selected');await expect(page.getByRole('button',{name:'Add to album',exact:true})).toHaveCount(0);
   if(width<=720)for(const button of [documents,page.locator('.file-row>.item-selector').first(),page.locator('.file-row .row-menu .icon-button').first()]){const box=await button.boundingBox();expect(box!.width).toBeGreaterThanOrEqual(44);expect(box!.height).toBeGreaterThanOrEqual(44);}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`library-documents-selected-${width}.png`)});
@@ -2894,14 +3092,14 @@ for(const signup of [false,true])test(`Google ${signup?'signup':'signin'} preser
  await page.route('**/api/auth/passkeys/status',r=>r.fulfill({json:{enabled:false}}));
  await page.addInitScript(()=>{(window as any).google={accounts:{id:{initialize(options:any){(window as any).googleOptions=options;},renderButton(holder:HTMLElement){const b=document.createElement('button');b.textContent='Continue with Google';b.onclick=()=>{(window as any).googleOptions.callback({credential:'synthetic-google-token'});};holder.append(b);},disableAutoSelect(){}}}};});
  await page.goto(app.url+(signup?'/signup':'/login'));
- await expect(page.getByRole('button',{name:signup?'Email me a verification code':'Email me a sign-in code',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Continue with email',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Continue with Google'})).toHaveCount(0);
  await page.screenshot({path:testInfo.outputPath('google-before.png')});
  enabled=true;await page.reload();
  await expect(page.getByRole('button',{name:'Continue with Google'})).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('google-after.png')});
  await page.getByRole('button',{name:'Continue with Google'}).click();
- await expect(page.getByRole('heading',{name:signup?'Create your space':'Welcome back',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Welcome to openBacky',exact:true})).toHaveCount(0);
  expect(signedIn).toBe(true);
 });
 test('Google verification failure keeps email login usable',async({page,app})=>{
@@ -2912,7 +3110,7 @@ test('Google verification failure keeps email login usable',async({page,app})=>{
  await page.addInitScript(()=>{(window as any).google={accounts:{id:{initialize(options:any){(window as any).googleOptions=options;},renderButton(holder:HTMLElement){const b=document.createElement('button');b.textContent='Continue with Google';b.onclick=()=>{(window as any).googleOptions.callback({credential:'invalid'});};holder.append(b);}}}};});
  await page.goto(app.url+'/login');await page.getByRole('button',{name:'Continue with Google'}).click();
  await expect(page.getByRole('alert')).toContainText('could not be verified');
- await expect(page.getByRole('button',{name:'Email me a sign-in code',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Continue with email',exact:true})).toBeEnabled();
 });
 
 test('Google signin keeps its challenge stable while the picker is open',async({page,app})=>{

@@ -57,6 +57,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -85,6 +86,7 @@ dependencies {
     implementation(project(":capacitor-app"))
     implementation(project(":capacitor-sync-plugin"))
     implementation(project(":sync-core"))
+    testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("junit:junit:${extStr("junitVersion")}")
     androidTestImplementation("androidx.test.ext:junit:${extStr("androidxJunitVersion")}")
     androidTestImplementation("androidx.test.espresso:espresso-core:${extStr("androidxEspressoCoreVersion")}")

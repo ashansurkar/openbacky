@@ -43,7 +43,9 @@ test('Library and Album grids and toolbar controls retain approved geometry; arc
  const layout=await openViewOptions(page);await expect(layout.getByRole('radio',{name:'List',exact:true})).toBeVisible();await layout.getByRole('button',{name:'Done',exact:true}).click();await expect(layout).toHaveCount(0);
  await page.goto(app+'/albums');await page.getByRole('button',{name:'View options',exact:true}).click();
  const panel=page.getByRole('dialog',{name:'View options'});await expect(panel).toBeVisible();// View options is a Sheet everywhere (Phase 3); on desktop it settles centred and fully on screen.
- await expect.poll(()=>panel.evaluate(n=>{const r=n.getBoundingClientRect();return Math.round(r.left+r.width/2);})).toBe(640);await expect(panel).toBeInViewport({ratio:1});await page.screenshot({path:join(evidence,phase,'album-filters.png')});
+ await expect.poll(()=>panel.evaluate(n=>{const r=n.getBoundingClientRect();return Math.round(r.left+r.width/2);})).toBe(640);
+ // A sheet shorter than the window has a fractional height; the intersection ratio then rounds just under 1 although it is fully on screen.
+ await expect(panel).toBeInViewport({ratio:.999});await page.screenshot({path:join(evidence,phase,'album-filters.png')});
  await testInfo.attach('layout measurements',{body:JSON.stringify({metrics,toolbar},null,2),contentType:'application/json'});
  for(const {width,library,album,controls} of metrics){
   expect(library.columns).toBe(album.columns);expect(library.gap).toBe(album.gap);expect(library.radius).toBe(album.radius);expect(library.width).toBeCloseTo(library.height,0);expect(library.font).toBe(width<=720?'17px':'20px');expect(album.font).toBe(library.font);expect(library.dateHeight).toBe(album.dateHeight);
@@ -61,7 +63,7 @@ test('selected View options choices share Search mint and teal colors',async({pa
  const colors=await page.locator('.filter-chips button.active').first().evaluate(n=>{const s=getComputedStyle(n);return{color:s.color,background:s.backgroundColor};});
  await page.goto(app+'/library');await page.getByRole('button',{name:'View options',exact:true}).click();
  const panel=page.getByRole('dialog',{name:'View options'});await panel.getByRole('button',{name:'Favourites',exact:true}).click();
- for(const selector of ['.choice-list button.chosen','.group-choices button.chosen','.filter-chip.chosen'])for(const node of await panel.locator(selector).all()){
+ for(const selector of ['.group-choices button.chosen','.filter-chip.chosen'])for(const node of await panel.locator(selector).all()){
   await expect(node).toHaveCSS('color',colors.color);await expect(node).toHaveCSS('background-color',colors.background);await expect(node).toHaveCSS('border-top-color',colors.color);await expect(node).toHaveCSS('border-top-width','1px');
  }
 });

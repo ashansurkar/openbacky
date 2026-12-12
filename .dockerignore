@@ -16,6 +16,13 @@
 !licenses/bun/**
 !scripts/
 !scripts/runtime-notices.ts
+!editor/
+!editor/*.ts
+!editor/*.svelte
+!editor/tsconfig.json
+!editor/lib/
+!editor/lib/*.ts
+!editor/lib/*.svelte
 !src/
 !src/**
 !server/
@@ -26,5 +33,8 @@
 !static/**
 !media-container/
 !media-container/*.ts
+!media-container/happy-loop.ogg
+!media-container/photo-edit/
+!media-container/photo-edit/*.ts
 !media-container/package.json
 !media-container/bun.lock

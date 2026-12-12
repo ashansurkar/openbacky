@@ -8,6 +8,9 @@ export type PaymentsStatus={environment:string|null;rolloutAvailable:boolean;liv
   household:PaymentsHousehold;checkout:{testHousehold:string|null;everyone:string|null}};
 export type ServiceStatus={id:string;label:string;detail:string;configured:boolean};
 export type ConfigResponse={entries:ConfigEntry[];payments?:PaymentsStatus;services?:ServiceStatus[]};
+/** A household's managed space as Admin → Storage edits it: the plan's base plus the extra (gifted) space. */
+export type SpaceAccount={accountId:string;email:string;householdId:string;householdName:string;baseBytes:number;giftBytes:number;limitBytes:number;usedBytes?:number;
+  lastChange?:{previousBytes:number;bytes:number;note:string|null;changed:number}|null};
 export type GiftSummary={householdId:string;householdName:string;email:string|null;giftBytes:number;baseBytes:number;limitBytes:number;updated:number};
 /** The live Paddle rollout settings, read by the Worker's checkout code and owned by the Payments panel. */
 export const liveCheckoutSetting='PADDLE_LIVE_CHECKOUT',liveScopeSetting='PADDLE_LIVE_TEST_HOUSEHOLD';

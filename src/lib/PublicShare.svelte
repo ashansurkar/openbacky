@@ -25,6 +25,9 @@
   let detail=$derived(locked?'Shared with you':collection?albumCountLine({count:items.length,more:!!data.nextCursor,received:true})+until:data?'Shared with you'+until:'');
   let parent=$derived(trail.at(-1));
   let position=$derived(preview?ordered.findIndex(item=>item.id===preview.id):-1);
+  // A collection that is still filling (Send as link): say so and look again every few seconds.
+  let arriving=$derived(!!data?.arriving&&data?.type==='album'&&!trail.length);
+  const ARRIVAL_POLL_MS=5000,ARRIVAL_POLL_LIMIT_MS=30*60*1000;
 
   async function load(id='',more=false){busy=true;error='';try{const response=await fetch(base+'?'+new URLSearchParams({...(id?{entry:id}:{}),...(more&&data?.nextCursor?{cursor:data.nextCursor}:{})}));const value=await response.json();locked=response.status===401;if(!response.ok){data=null;preview=null;trail=[];if(locked)return;throw Error(value.error);}data=more?{...value,entries:[...data.entries,...value.entries]}:value;entry=id;}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
   async function completeCollection(){if(busy||!data?.nextCursor)return;const previous=data;busy=true;try{const all=await remainingItems(base+'?entry='+encodeURIComponent(entry),data.entries,data.nextCursor);if(data===previous)data={...data,entries:all,nextCursor:null};}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
@@ -33,7 +36,20 @@
   function open(item:SharedItem){if(item.type==='folder'){trail=[...trail,{id:data.id,name:data.name}];void load(item.id);}else preview=item;}
   function up(){const previous=trail.at(-1);if(!previous||busy)return;trail=trail.slice(0,-1);void load(previous.id);}
   async function adjacentPreview(direction:-1|1){const current=preview?.id;let index=ordered.findIndex(item=>item.id===current),next=ordered[index+direction];while(!next&&direction===1&&data?.nextCursor){const cursor=data.nextCursor;await load(entry,true);await tick();index=ordered.findIndex(item=>item.id===current);next=ordered[index+1];if(cursor===data?.nextCursor)break;}if(next&&preview?.id===current)preview=next;}
-  onMount(()=>{native=Capacitor.isNativePlatform();void load();});
+  async function refreshArrivals(){
+    if(!arriving||busy||preview||document.visibilityState!=='visible')return;
+    try{
+      const response=await fetch(base);if(!response.ok)return;const value=await response.json();
+      // Replace only a listing that has not loaded further pages; a Send-as-link collection fits on one page.
+      if(!data||trail.length||entry)return;
+      data=data.entries.length<=value.entries.length?value:{...data,arriving:value.arriving};
+    }catch{/* the next look may succeed */}
+  }
+  onMount(()=>{
+    native=Capacitor.isNativePlatform();void load();
+    const started=Date.now(),timer=setInterval(()=>{if(Date.now()-started>ARRIVAL_POLL_LIMIT_MS)clearInterval(timer);else void refreshArrivals();},ARRIVAL_POLL_MS);
+    return ()=>clearInterval(timer);
+  });
 </script>
 
 <PublicPage {title} {detail} {cover} back={parent?{label:'Back to '+parent.name,onBack:up}:null} showAndroid={!!data&&!native} invitation={!!data}>
@@ -45,7 +61,8 @@
   </section>
   {:else if data&&collection}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-    <SharedCollection {items} thumbnail={item=>'/public/'+token+'/thumbnail?entry='+item.id} allowDownload={!!data.allowDownload} more={!!data.nextCursor} {busy} {downloading} suspended={!!preview} context={entry} label={data.type==='album'?'Shared album actions':'Shared folder actions'} empty={data.type==='album'?'This album has no shared items yet.':'This folder has no shared items.'} onOpen={open} onLoadMore={()=>load(entry,true)} onComplete={completeCollection} onDownload={download} bind:ordered/>
+    {#if arriving&&items.length}<p class="field-help public-note" role="status">More photos are on the way. This page updates by itself.</p>{/if}
+    <SharedCollection {items} thumbnail={item=>'/public/'+token+'/thumbnail?entry='+item.id} allowDownload={!!data.allowDownload} more={!!data.nextCursor} {busy} {downloading} suspended={!!preview} context={entry} label={data.type==='album'?'Shared album actions':'Shared folder actions'} empty={data.type==='album'?(arriving?'Photos are on the way. This page updates by itself.':'This album has no shared items yet.'):'This folder has no shared items.'} onOpen={open} onLoadMore={()=>load(entry,true)} onComplete={completeCollection} onDownload={download} bind:ordered/>
     {#if !data.allowDownload}<p class="field-help public-note">The owner has turned off downloads. Previewing still sends media to your browser.</p>{/if}
   {:else if data}
     <section class="public-state public-file">

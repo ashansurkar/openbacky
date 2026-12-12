@@ -2,14 +2,15 @@
 
 A self-hosted personal file manager. SvelteKit static PWA, a Bun API, SQLite metadata, local disk by default, and optional Backblaze B2 / Amazon S3 / S3-compatible connections. PostgreSQL and cloud accounts are not required for local storage.
 
-**Self-hosted beta preparation.** Application metadata is `0.3.0`. Public images and supported platforms are established by a published release, not by this branch. See the [release checklist](docs/SELF_HOSTED_RELEASE.md), [changelog](CHANGELOG.md) and [security policy](SECURITY.md).
+**Self-hosted release preparation.** Application metadata is `0.3.0`. Public images and supported platforms are established by a published release, not by this branch. See the [release checklist](docs/SELF_HOSTED_RELEASE.md), [changelog](CHANGELOG.md) and [security policy](SECURITY.md).
 
 ## Run with a published Docker image
 
-When a beta/release is published, download its `compose.release.yaml` as
-`compose.yaml`. Set `OPENBACKY_IMAGE` to the exact image tag/digest in that release
-(for example, `docker.io/<your-namespace>/openbacky:<version>`). No public namespace
-or image is implied by this placeholder. Set `SETUP_TOKEN` to a random value of at least
+When a release is published, download its `compose.release.yaml` as
+`compose.yaml`. Set `OPENBACKY_VERSION` to that release (for example `0.3.0`); to upgrade or
+go back, change it and redeploy. `OPENBACKY_IMAGE` instead sets the full image tag or digest, and
+the 0.3.0-rc.1 Compose file requires it. Published release images check GitHub twice a day and show
+administrators a notice when a newer release exists; `OPENBACKY_UPDATE_CHECK=0` turns that off. Set `SETUP_TOKEN` to a random value of at least
 24 characters (for example `openssl rand -base64 32`); you type it once to create the owner
 account. Then run:
 
@@ -57,7 +58,7 @@ Start it with `SETUP_TOKEN` set (at least 24 characters) and open http://localho
 
 Stop the old instance and take a verified backup of its entire data directory
 before replacing the application or image. Retain the same volume and encryption
-key, then start one process. Current self-hosted SQLite schema is **43**. Forward
+key, then start one process. Current self-hosted SQLite schema is **48**. Forward
 migrations run at startup. Never run an older application against a migrated
 volume. Rollback requires both the older image and the complete pre-upgrade
 snapshot. See [recovery and upgrade](docs/RECOVERY.md).
@@ -86,6 +87,10 @@ bun run build
 bun test
 ```
 
+Open an owned JPEG or PNG in Library and select the pencil to edit it. **Save** changes the photo for everyone who sees it while keeping the original file, which **More → Revert to original** restores; **Save as a copy** adds a separate photo instead. **More → Make a card** turns a photo you may download into a birthday card, invitation or thank-you card and saves it as a new photo in the album or your Photos.
+
+For the standalone photo editor, run `bun run editor:dev`. Open a local JPEG or PNG, drag and resize a crop, rotate, flip or straighten the horizon, try adjustable filters or correct light and colour, then download a new copy. See the [editor interaction study](docs/PHOTO_EDITOR_INTERACTIONS.md) for the researched behaviours and staged integration plan. The editor runs entirely in the browser. `bun run editor:build` writes its static build to `.preview/editor/`.
+
 For layout review without a database, API or login, use `bun run preview:build`
 and open `.preview/index.html`. `bun run preview:watch` rebuilds that standalone
 sample app after frontend changes. See [Static visual preview](docs/VISUAL_PREVIEW.md).
@@ -98,6 +103,7 @@ sample app after frontend changes. See [Static visual preview](docs/VISUAL_PREVI
   favourites, private tags, albums, reactions, Inbox and activity.
 - Streamed resumable uploads with durable checked offsets, original-file
   reselection after reload, idempotent completion and invisible incomplete files.
+- Album highlights as photo stories from everyone's favourites, shared with album members, plus on-demand MP4 videos from favourites or a custom photo order. [Highlights and videos guide](docs/MEDIA_AND_USERS.md#album-highlights-and-videos)
 - Original downloads and byte ranges; asynchronous image, video-poster and PDF
   previews. Library images use 420px derivatives; current photo viewers fit within
   1440px. See [media and users](docs/MEDIA_AND_USERS.md).
@@ -114,7 +120,7 @@ Use one API process per data directory. Multiple replicas/shared SQLite volumes
 are unsupported. Keep enough disk for originals, unfinished uploads, derivatives
 and backups; logical quota does not measure physical free space.
 
-Local disk is the first beta target. S3-compatible connectors are implemented and
+Local disk is the first supported storage target. S3-compatible connectors are implemented and
 covered by a versioned local fixture; advertise AWS/B2 or another provider as
 qualified only after the final candidate passes live-provider acceptance. Never
 use a public bucket. Existing bucket contents are not imported automatically.
@@ -149,6 +155,8 @@ server and storage, use HTTPS for remote access, and test your own backups.
 | `MAX_CONNECTORS` | `5` | Maximum storage connections |
 | `MAX_PRIVATE_SHARES` | `1000` | Maximum private (recipient) shares |
 | `OPENBACKY_TRACE_MEDIA` | unset | Set to `1` to emit privacy-safe JSON timings for preview queue and processing stages |
+| `OPENBACKY_UPDATE_CHECK` | on for published release images, off for source checkouts and self-built images | `0` stops the twice-daily GitHub latest-release check; `1` runs it anywhere |
+| `OPENBACKY_RELEASES_URL` | the openBacky GitHub latest-release API | Latest-release address in GitHub's format, for a fork; `https` only (plain `http` only on loopback) |
 | `OPENBACKY_ADAPTIVE_VIDEO` | unset (off) | Set to `1` to prepare HLS playback on request; otherwise play the authorized original without starting the video encoder. Set this Worker variable in `wrangler.jsonc` for hosted deployments. |
 | `MIN_FREE_BYTES` | `16777216` | Minimum free bytes required at startup |
 | `TRASH_RETENTION_DAYS` | `30` | Trash retention, 1–365 days |
@@ -176,7 +184,7 @@ HTTPS makes the session cookie Secure. The application enforces a custom request
 
 ## Backup and restore
 
-Back up the **whole data directory**, including `openbacky.sqlite`, any `-wal`/`-shm` files, and `blobs/`, as a consistent unit. Preserve `connector-key` too (or the separately configured encryption key); the matching key decrypts connector credentials and saved share addresses. Filenames live in SQLite; blobs use UUIDs. Copying only blobs loses the folder/name mapping. Remote file bytes live at the provider and need a separate backup strategy. Restoring SQLite cannot restore already-deleted remote objects. A restored pending-deletion queue resumes on startup: test old backups in an isolated instance without provider write/delete access.
+Back up the **whole data directory**, including `openbacky.sqlite`, any `-wal`/`-shm` files, `blobs/` and `edits/` (edited versions of photos), as a consistent unit. Preserve `connector-key` too (or the separately configured encryption key); the matching key decrypts connector credentials and saved share addresses. Filenames live in SQLite; blobs use UUIDs. Copying only blobs loses the folder/name mapping. Remote file bytes live at the provider and need a separate backup strategy. Restoring SQLite cannot restore already-deleted remote objects. A restored pending-deletion queue resumes on startup: test old backups in an isolated instance without provider write/delete access.
 
 The simplest consistent backup is to stop the app, copy the volume or data directory, then start it again. Do not copy a live SQLite database file by itself. On restore, use an empty volume, restore the complete backup, ensure user `bun` (UID 1000 in this image) owns the files, and then start one instance. Regularly test restoration on a separate instance.
 
@@ -209,7 +217,7 @@ See [recovery](docs/RECOVERY.md) for the transaction and interruption behavior.
 
 SQLite is a good fit for this single-server release: metadata writes are short, WAL allows concurrent readers, and streamed file bytes never enter the database. PostgreSQL becomes worth considering if the product adds multiple API replicas, high write concurrency, or a distributed deployment—not simply because there are many files.
 
-The schema uses `PRAGMA user_version=43`. Future schema changes need explicit migrations before deployment; do not downgrade a future database into this version.
+The schema uses `PRAGMA user_version=48`. Future schema changes need explicit migrations before deployment; do not downgrade a future database into this version.
 
 ## Validation and release status
 

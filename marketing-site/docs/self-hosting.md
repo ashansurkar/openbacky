@@ -2,20 +2,20 @@
 
 Run your own openBacky for your household on a home server, a NAS or a small cloud server. Free and open source under the MIT licence.
 
-Release 0.3.0-rc.1 (beta). Web version: https://openbacky.com/docs/. Source: https://github.com/ashansurkar/openbacky.
+Release 0.3.0-rc.2. Web version: https://openbacky.com/docs/. Source: https://github.com/ashansurkar/openbacky.
 
 ## Set up with a coding agent
 
 Copy this prompt into an AI coding agent that can run commands on your server.
 
 ```text
-Install openBacky 0.3.0-rc.1 on this server with Docker Compose. Follow the official guide: https://openbacky.com/docs/self-hosting.md
+Install openBacky 0.3.0-rc.2 on this server with Docker Compose. Follow the official guide: https://openbacky.com/docs/self-hosting.md
 
 1. Check that Docker and Docker Compose v2 are installed. Ask me before installing or upgrading anything.
-2. Create a folder named openbacky and download https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.1/compose.release.yaml into it as compose.yaml.
+2. Create a folder named openbacky and download https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.2/compose.release.yaml into it as compose.yaml.
 3. Ask me which address people will use to reach openBacky. Use http://localhost:8080 until I have an HTTPS address. This is PUBLIC_ORIGIN, with no trailing slash.
 4. Create .env next to compose.yaml with:
-   OPENBACKY_IMAGE=docker.io/ashishansurkar/openbacky:0.3.0-rc.1
+   OPENBACKY_VERSION=0.3.0-rc.2
    PUBLIC_ORIGIN=<the address from step 3>
    SETUP_TOKEN=<the output of: openssl rand -base64 32>
    Never print SETUP_TOKEN or copy it into this conversation. Tell me to read it from .env myself.
@@ -71,14 +71,14 @@ privately to [privacy@openbacky.com](mailto:privacy@openbacky.com).
 
 Start openBacky on your server in a few minutes, create the administrator account and invite your household.
 
-These steps install openBacky **0.3.0-rc.1**, a release candidate of the first beta. Every command runs
+These steps install openBacky **0.3.0-rc.2**, a release candidate. Every command runs
 on the server.
 
 ### 1. Create a folder and download the Compose file
 
 ```sh
 mkdir openbacky && cd openbacky
-curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.1/compose.release.yaml
+curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.2/compose.release.yaml
 ```
 
 The Compose file runs the container with a read-only filesystem, no extra privileges and a named volume,
@@ -90,13 +90,13 @@ Create a file named `.env` next to `compose.yaml`:
 
 ```sh
 cat > .env <<EOF
-OPENBACKY_IMAGE=docker.io/ashishansurkar/openbacky:0.3.0-rc.1
+OPENBACKY_VERSION=0.3.0-rc.2
 PUBLIC_ORIGIN=http://localhost:8080
 SETUP_TOKEN=$(openssl rand -base64 32)
 EOF
 ```
 
-- `OPENBACKY_IMAGE` pins the exact version. Change it only when you choose to upgrade.
+- `OPENBACKY_VERSION` pins the exact release. Change it only when you choose to upgrade.
 - `PUBLIC_ORIGIN` is the address people type into their browser, with no trailing slash. Keep
   `http://localhost:8080` for now; when you put openBacky behind HTTPS, set it to that address, for
   example `https://files.example.com`.
@@ -155,10 +155,14 @@ they also work through proxies that limit request size, such as Cloudflare.
 
 ### Updating to a new version
 
+When a newer release is published on GitHub, administrators see a notice on the You and Account
+pages, with a link to its release notes. The server never updates itself.
+
 1. Read the release notes for the new version.
 2. Stop openBacky and back up the whole `openbacky_data` volume.
-3. Change `OPENBACKY_IMAGE` in `.env` to the new version, then run `docker compose pull` and
-   `docker compose up -d`.
+3. Change the version in `.env`, then run `docker compose pull` and `docker compose up -d`. Compose
+   files from releases after 0.3.0-rc.1 read `OPENBACKY_VERSION`, such as `OPENBACKY_VERSION=0.3.0`;
+   the 0.3.0-rc.1 file reads the full `OPENBACKY_IMAGE`.
 
 openBacky upgrades its database automatically when it starts. An older version refuses to start on a
 newer database, so keep your backup until you are happy with the new version.
@@ -196,7 +200,8 @@ default. Sizes are in **bytes**.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `OPENBACKY_IMAGE` | none | The image and version to run, for example `docker.io/ashishansurkar/openbacky:0.3.0-rc.1`. Used by Compose only. |
+| `OPENBACKY_VERSION` | none | The release to run, such as `0.3.0`. Change it and redeploy to upgrade or go back to a version. Read by Compose files from releases after 0.3.0-rc.1. |
+| `OPENBACKY_IMAGE` | none | The full image instead, for example `docker.io/ashishansurkar/openbacky:0.3.0-rc.1` or an image digest. When set, it replaces `OPENBACKY_VERSION`, and the 0.3.0-rc.1 Compose file requires it. Used by Compose only. |
 | `PUBLIC_ORIGIN` | `http://localhost:8080` | The exact address people use, with no trailing slash, such as `https://files.example.com`. Sign-in checks, secure cookies and passkeys depend on it. |
 | `SETUP_TOKEN` | none | One-time key for creating the administrator account; at least 24 characters. Ignored once the administrator exists, so remove it afterwards. |
 
@@ -244,6 +249,10 @@ default. Sizes are in **bytes**.
 |---|---|---|
 | `OPENBACKY_ADAPTIVE_VIDEO` | `0` (off) | Set to `1` to prepare adaptive streaming for large videos. It uses more CPU and disk; normal playback works without it. |
 | `OPENBACKY_TRACE_MEDIA` | `0` (off) | Set to `1` to log timings for preview processing, for troubleshooting. Logs contain no file names. |
+| `OPENBACKY_UPDATE_CHECK` | on for published images | Twice a day the server asks GitHub for the latest openBacky release and shows administrators a notice when it is newer. Set to `0` to turn this off, or `1` to turn it on for an image you build yourself. |
+| `OPENBACKY_RELEASES_URL` | the openBacky GitHub repository | Where the update check reads the latest release, in GitHub's release format. Change it only for a fork. It must be an `https` address. |
+
+The update check sends one request to GitHub, which sees your server's IP address. It sends no account or library information, and it never installs anything: you choose when to change `OPENBACKY_VERSION`.
 
 ### Common changes
 

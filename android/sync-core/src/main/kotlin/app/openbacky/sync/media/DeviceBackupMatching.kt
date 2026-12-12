@@ -179,12 +179,15 @@ internal class DeviceMatchingApi(private val client: DeviceApiClient):BackupMatc
         }
         return none
     }
-    private suspend fun read(copy:BackupCopy,kind:String):JSONObject? = try {
-        JSONObject(client.json("GET","/api/device-sync/matches/${copy.id}/$kind").body)
+    private suspend fun read(entryId:String,kind:String):JSONObject? = try {
+        JSONObject(client.json("GET","/api/device-sync/matches/$entryId/$kind").body)
     }catch(error:ApiException){if(error.status==404)null else throw error}
-    override suspend fun available(entry:BackupCopy):BackupCopy?=read(entry,"status")?.getJSONObject("entry")?.let(::parseCopy)
-    override suspend fun fingerprint(entry:BackupCopy):BackupCopyFingerprint? {
-        val body=read(entry,"fingerprint")?:return null;val current=parseCopy(body.getJSONObject("entry"));val digests=body.getJSONArray("digests")
+    override suspend fun available(entry:BackupCopy):BackupCopy?=read(entry.id,"status")?.getJSONObject("entry")?.let(::parseCopy)
+    override suspend fun fingerprint(entry:BackupCopy):BackupCopyFingerprint? = fingerprint(entry.id)
+
+    suspend fun fingerprint(entryId: String): BackupCopyFingerprint? {
+        if (!entryId.matches(Regex("[a-f0-9-]{36}"))) return null
+        val body=read(entryId,"fingerprint")?:return null;val current=parseCopy(body.getJSONObject("entry"));val digests=body.getJSONArray("digests")
         require(body.getString("algorithm")=="sha256-8m-v1"&&body.getInt("chunkSize")==8*1024*1024&&body.getLong("size")==current.size&&
             digests.length()<=4096&&digests.length().toLong()==(current.size+8*1024*1024-1)/(8*1024*1024))
         return BackupCopyFingerprint(current,(0 until digests.length()).map { digests.getString(it).also { digest -> require(digest.matches(Regex("[a-f0-9]{64}"))) } })

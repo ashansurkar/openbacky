@@ -1,4 +1,4 @@
-# Self-hosted beta release
+# Self-hosted release
 
 This is the distribution checklist for the Bun/SQLite edition. Hosted Cloudflare
 deployment, Android store publishing and remote migrations have separate gates.
@@ -33,7 +33,7 @@ Use one exact reviewed commit and preserve its evidence privately under
 - [ ] Supported browsers/platforms, known issues, changelog, HTTPS/proxy guidance,
   backup/upgrade instructions and private security contact are published.
 - [ ] Third-party source materials and notices below are complete and reviewed.
-- [ ] Registry namespace, public source destination and beta support scope are
+- [ ] Registry namespace, public source destination and release support scope are
   selected by the operator. Test anonymous image pulls before announcement.
 
 ## Build and distribute
@@ -60,7 +60,7 @@ Example build commands, after choosing the namespace and a final commit:
 
 ```sh
 docker buildx build --pull --no-cache --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION="$RELEASE_VERSION" --build-arg REVISION="$RELEASE_COMMIT" \
+  --build-arg VERSION="$RELEASE_VERSION" --build-arg REVISION="$RELEASE_COMMIT" --build-arg CHANNEL=release \
   --tag "$RELEASE_IMAGE:$RELEASE_VERSION" --sbom=true --provenance=mode=min \
   --output type=oci,dest=candidate.oci.tar .
 ```
@@ -77,8 +77,52 @@ operator actions after acceptance. Publishing uses a token restricted to the
 selected image repository. Never put a token in a command, URL, source file or log.
 Do not reuse application provider keys or a personal Git credential for CI.
 
-After publication, replace `OPENBACKY_IMAGE` in the installation example with the
-exact published version/digest. Distribute `compose.release.yaml` as `compose.yaml`:
+## Automatic publishing after production
+
+The `publish-self-hosted` job in `.gitea/workflows/production.yml` publishes the version named in
+`self-hosted-release.json`, and only after production has deployed that exact commit from `main`.
+Changing that file is the release decision: a PR that changes it, the publishing or verify scripts,
+the public-source export, the Dockerfile or `.dockerignore` never merges automatically. Most production deploys keep the version, so the job finds it already
+published and stops. Otherwise it follows the order below. It scans the public tree for secrets before
+pushing anything, image included; publishes the GitHub release as a draft until `compose.release.yaml`
+is attached; and pushes GitHub `main` and the tag atomically. Its steps are skipped once finished, so a
+failed run can be repeated (a leftover draft is finished), and it refuses a version that Docker Hub already has from another commit.
+A version with a hyphen, such as `0.3.1-rc.1`, is published as a GitHub pre-release and is not announced.
+
+One-time setup in the Gitea repository settings:
+
+- Secret `DOCKERHUB_TOKEN`: a Docker Hub access token with read and write access to
+  `ashishansurkar/openbacky` only. Variable `DOCKERHUB_USERNAME`: its Docker Hub user name.
+- Secret `GHUB_PUBLISH_TOKEN` (Gitea rejects secret names that start with `GITHUB_`; the job passes it to its steps as `GITHUB_PUBLISH_TOKEN`): a fine-grained GitHub token for `ashansurkar/openbacky` only,
+  with Contents read and write.
+- Variable `SELF_HOSTED_PUBLISH_ENABLED=true`. Without it the job never runs.
+
+To release: add a `## <version>` section to `CHANGELOG.md` (it becomes the release notes), set
+`self-hosted-release.json` to the new version, and take it through staging to production. Update
+`RELEASE` in `scripts/build-docs.ts` and the install guide in the same PR.
+
+## Publish order and update notices
+
+Release images ask GitHub's latest-release API twice a day and show administrators a notice
+when a newer release exists (`OPENBACKY_UPDATE_CHECK=0` turns this off). Only images built with
+`--build-arg CHANNEL=release` count as release images; one built from source with `compose.yaml`
+does not check unless `OPENBACKY_UPDATE_CHECK=1`. Pre-releases and drafts
+are never announced. Publish in this order, so a notice never points at a missing image:
+
+1. Push the multi-platform image to Docker Hub as `ashishansurkar/openbacky:<version>`, built
+   with `--build-arg CHANNEL=release`.
+2. Push the public source to GitHub and tag it `v<version>`, with `compose.release.yaml` attached.
+3. Run `bun scripts/verify-release.ts <version>`. It hashes the source files inside the amd64 and
+   arm64 images and compares them with the GitHub tag, plus the image labels and `build-info.json`.
+   It must report that Docker Hub matches GitHub. The prebuilt web app is not compared.
+4. Publish the GitHub release. Publish it as a normal release when running servers should
+   announce it; a pre-release is not announced.
+
+Operators choose a version with `OPENBACKY_VERSION` (or a full `OPENBACKY_IMAGE`), with or
+without Dokploy, and change it to upgrade or go back. The 0.3.0-rc.1 Compose file reads only
+`OPENBACKY_IMAGE`; once a release ships the Compose file that reads `OPENBACKY_VERSION`, switch the
+installation example in `docs/self-hosting/install.md` to it. Distribute `compose.release.yaml`
+as `compose.yaml`:
 
 ```sh
 docker compose pull
@@ -232,7 +276,7 @@ Rebuild with `--pull --no-cache` on release day and rescan before publishing.
 Keep a versioned image reference; do not silently change a published version tag.
 Stop the application, take and verify a complete recovery point, then change the
 image and start it. Never run two APIs against the same volume. Current self-hosted
-schema is **43**, enforced by `server/core.ts`. Migrations run forward at startup.
+schema is **48**, enforced by `server/core.ts`. Migrations run forward at startup.
 Rollback requires both the old image and a pre-upgrade data snapshot. Never boot
 an older image against a database already migrated by a newer release.
 
@@ -242,8 +286,8 @@ material and encryption keys; keep them private and encrypted at rest. Remote
 provider bytes need their own backup/retention policy. Do not use `down -v` as an
 update command: it deletes the persistent volume.
 
-After the beta period, repeat candidate acceptance on the final fixes and promote
-the tested digest to the stable version. A beta test is not V1 acceptance.
+After the release candidate period, repeat candidate acceptance on the final fixes and promote
+the tested digest to the stable version. A release candidate test is not V1 acceptance.
 
 ## Known browser limitations
 

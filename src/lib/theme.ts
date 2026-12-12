@@ -1,7 +1,7 @@
 // Colour themes (docs/UI_UPGRADE_PLAN.md, Phase 11). The tokens live in src/daylight.css;
 // this module names the themes, stores the choice on the device and applies it to <html>.
 // src/app.html applies the stored choice before first paint with the same key and colours.
-import {sharedTransition} from './animation';
+import {writable} from 'svelte/store';
 import {refreshSystemBars,type SystemBarsSurface} from './system-bars';
 
 export type ThemeId='harbour'|'cobalt'|'coral'|'plum'|'ink';
@@ -18,43 +18,45 @@ export const themes:readonly Theme[]=[
   {id:'plum',name:'Plum and tangerine',character:'Warmer and playful; feels like a family app',shell:'#4b1e78',accent:'#5a2a93',signal:'#ff7b2e',bg:'#f7f4fa',shellSurface:'dark',pageSurface:'light'},
   {id:'ink',name:'Dark ink and coral',character:'The only dark theme; photos glow against ink',shell:'#161b25',accent:'#ff8566',signal:'#ffb59c',bg:'#0e1016',shellSurface:'dark',pageSurface:'dark'},
 ];
-export const defaultTheme:ThemeId='harbour';
-/** Kept on the device only, and kept on sign-out. */
+export type AppearanceMode='system'|'light'|'dark';
 export const themeStorageKey='openbacky.theme';
+export const appearance=writable<AppearanceMode>('system');
 
-export const themeById=(id:ThemeId)=>themes.find(theme=>theme.id===id)!;
-export const isThemeId=(value:unknown):value is ThemeId=>themes.some(theme=>theme.id===value);
-
-type ThemeStorage=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
-const deviceStorage=():ThemeStorage|null=>{try{return typeof localStorage==='undefined'?null:localStorage;}catch{return null;}};
-
-/** The stored theme; blocked storage, nothing stored or an unknown value all mean harbour. */
-export function readTheme(storage:ThemeStorage|null=deviceStorage()):ThemeId{
-  try{const value=storage?.getItem(themeStorageKey);return isThemeId(value)?value:defaultTheme;}catch{return defaultTheme;}
-}
-/** Stores the choice; harbour removes the key. Returns false when storage is unavailable. */
-export function saveTheme(id:ThemeId,storage:ThemeStorage|null=deviceStorage()){
-  try{if(!storage)return false;if(id===defaultTheme)storage.removeItem(themeStorageKey);else storage.setItem(themeStorageKey,id);return true;}catch{return false;}
+export function readTheme():AppearanceMode{
+  try{
+    const value=localStorage.getItem(themeStorageKey);
+    if(value==='light'||value==='coral')return 'light';
+    if(value==='dark'||value==='ink')return 'dark';
+  }catch{/* Storage may be unavailable. */}
+  return 'system';
 }
 
-/** Sets `data-theme` (absent for harbour), the browser's theme-color and the Android bar style. */
-export function applyTheme(id:ThemeId,root:HTMLElement=document.documentElement){
-  if(id===defaultTheme)delete root.dataset.theme;else root.dataset.theme=id;
-  root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content',themeById(id).bg);
-  refreshSystemBars(themeById(id).shellSurface,themeById(id).pageSurface);
-}
-export const currentTheme=(root:HTMLElement=document.documentElement):ThemeId=>isThemeId(root.dataset.theme)?root.dataset.theme:defaultTheme;
-/** The Android status bar surface under the shell header for the theme on screen. */
-export const shellBarsSurface=()=>typeof document==='undefined'?'dark':themeById(currentTheme()).shellSurface;
-/** The Android bar surface over the page itself (sign-in, public pages, the navigation bar) for the theme on screen. */
-export const pageBarsSurface=()=>typeof document==='undefined'?'light':themeById(currentTheme()).pageSurface;
-
-/** Applies a choice at once with a soft crossfade (instant with reduced motion) and stores it. */
-export function chooseTheme(id:ThemeId){
-  saveTheme(id);
-  if(id===currentTheme())return;
-  sharedTransition(()=>applyTheme(id),{direction:'none'});
+const themeById=(id:ThemeId)=>themes.find(theme=>theme.id===id)!;
+const darkQuery='(prefers-color-scheme: dark)';
+function applyTheme(mode:AppearanceMode){
+  const theme=themeById(mode==='dark'||(mode==='system'&&matchMedia(darkQuery).matches)?'ink':'coral');
+  document.documentElement.dataset.theme=theme.id;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme.bg);
+  refreshSystemBars(theme.shellSurface,theme.pageSurface);
 }
 
-/** Startup: the inline script in app.html has usually applied it already; the static preview has no such script. */
-export function restoreTheme(){if(typeof document!=='undefined')applyTheme(readTheme());}
+const currentTheme=()=>themeById(typeof document!=='undefined'&&document.documentElement.dataset.theme==='ink'?'ink':'coral');
+export const shellBarsSurface=()=>currentTheme().shellSurface;
+export const pageBarsSurface=()=>currentTheme().pageSurface;
+
+export function chooseTheme(mode:AppearanceMode){
+  try{if(mode==='system')localStorage.removeItem(themeStorageKey);else localStorage.setItem(themeStorageKey,mode);}catch{/* The choice still applies in this window. */}
+  appearance.set(mode);
+}
+
+export function restoreTheme(){
+  const query=matchMedia(darkQuery);
+  let mode=readTheme();
+  appearance.set(mode);
+  const unsubscribe=appearance.subscribe(value=>{mode=value;applyTheme(mode);});
+  const systemChanged=()=>{if(mode==='system')applyTheme(mode);};
+  const storageChanged=(event:StorageEvent)=>{if(event.key===themeStorageKey||event.key===null)appearance.set(readTheme());};
+  query.addEventListener('change',systemChanged);
+  window.addEventListener('storage',storageChanged);
+  return ()=>{unsubscribe();query.removeEventListener('change',systemChanged);window.removeEventListener('storage',storageChanged);};
+}

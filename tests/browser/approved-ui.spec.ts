@@ -47,7 +47,7 @@ test('approved Library and Albums layouts retain controls and mobile geometry',a
     if(mode!=='media'){await setLibraryLayout(page,'Grid');await expect(page.locator('.file-list')).toHaveClass(/grid/);await setLibraryLayout(page,'List');await expect(page.locator('.file-list')).not.toHaveClass(/grid/);}
    }
 
-   if(!before){await expect(page.locator('body')).toHaveCSS('background-color','rgb(242, 246, 245)');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);if(mode==='media'&&width===390){const boxes=await page.locator('.media-card').evaluateAll(nodes=>nodes.slice(0,2).map(n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height};}));expect(new Set(boxes.map(b=>b.y)).size).toBe(1);expect(Math.abs(boxes[0].w-boxes[0].h)).toBeLessThan(1);}}
+   if(!before){await expect(page.locator('body')).toHaveCSS('background-color','rgb(246, 244, 241)');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);if(mode==='media'&&width===390){const boxes=await page.locator('.media-card').evaluateAll(nodes=>nodes.slice(0,2).map(n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height};}));expect(new Set(boxes.map(b=>b.y)).size).toBe(1);expect(Math.abs(boxes[0].w-boxes[0].h)).toBeLessThan(1);}}
   }
   await page.goto(app+'/albums');await expect(page.locator('.album-grid article')).toHaveCount(2);await capture(page,info.project.name+'-'+width+'-albums');
   if(!before&&width===390){const covers=await page.locator('.album-cover').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return{y:r.y,w:r.width,h:r.height};}));expect(covers[0].y).toBe(covers[1].y);expect(covers[0].w/covers[0].h).toBeCloseTo(4/3,1);}

@@ -1,14 +1,21 @@
+import {photoPage} from './photo-page';
+import {contentDateSQL} from '../src/lib/collection-query';
+
 /** The SQL each sort orders by. Inputs used as SQL are internal constants only. */
 export function orderFields({album=false,fileSize=false}:{album?:boolean;fileSize?:boolean}={}):Record<string,string>{
-  return album?{uploaded:'created',created:'created',name:'lower(title)',type:"'album'"}:{uploaded:'created',created:'COALESCE(capture_time,created)',name:'lower(name)',type:"COALESCE(mime,kind)",...(fileSize?{size:'COALESCE(size,0)'}:{})};
+  return album?{uploaded:'created',created:'created',name:'lower(title)',type:"'album'"}:{uploaded:'created',created:contentDateSQL,name:'lower(name)',type:"COALESCE(mime,kind)",...(fileSize?{size:'COALESCE(size,0)'}:{})};
 }
 
 /** Shared SQLite/D1 keyset ordering. Inputs used as SQL are internal constants only. */
-export function orderedPage({table,where,params=[],url,scope,columns='*',album=false,foldersFirst=false,fileSize=table==='entries'}:{table:string;where:string;params?:any[];url:URL;scope:string;columns?:string;album?:boolean;foldersFirst?:boolean;fileSize?:boolean}){
+export function orderedPage({table,where,params=[],url,scope,columns='*',album=false,foldersFirst=false,fileSize=table==='entries',photoRuntime}:{table:string;where:string;params?:any[];url:URL;scope:string;columns?:string;album?:boolean;foldersFirst?:boolean;fileSize?:boolean;photoRuntime?:'hosted'|'self-hosted'}){
   const sort=url.searchParams.get('sort')||'uploaded',direction=url.searchParams.get('direction')||'desc',limit=Number(url.searchParams.get('limit')||100);
   const fields=orderFields({album,fileSize});
   const fail=()=>Object.assign(Error('Invalid sorting or page cursor. Refresh the list.'),{status:400});
   if(!Object.hasOwn(fields,sort)||!['asc','desc'].includes(direction)||!Number.isInteger(limit)||limit<1||limit>200)throw fail();
+  if(photoRuntime&&sort==='created'){
+    const page=photoPage(table,where,params,url,scope,limit,direction,photoRuntime==='hosted');
+    if(page)return page;
+  }
   const uploadTie=sort==='created'&&!album,key=fields[sort],op=direction==='asc'?'>':'<',rank=foldersFirst?"CASE WHEN kind='folder' THEN 0 ELSE 1 END":null;
   const context=JSON.stringify([scope,sort,direction,...(foldersFirst?['folders-first']:[]),...(uploadTie?['upload-tie']:[])]);
   let cursor:any=null;

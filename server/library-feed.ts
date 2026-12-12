@@ -1,15 +1,16 @@
+import {photoTimeZone} from './photo-page';
 import {fileTypeSQL} from '../src/lib/file-type-filter';
 import {entryAvailableSQL} from './policy';
 import type {OrganizationDB} from './organization';
 import {orderFields,orderedPage} from './list-order';
-import {collectionFilters} from '../src/lib/collection-query';
+import {cameraClockSQL,libraryDateConditions,collectionFilters} from '../src/lib/collection-query';
 import {documentFilesSQL} from '../src/lib/document-files';
 import {hostedMediaSQL,libraryMediaSQL} from '../src/lib/library-listing';
 import {receivedItemAccess} from '../src/lib/library-access';
 
 /** The originals the Library feed may show this member, narrowed by its view, location and filters. */
 function feedSource(actor:{id:string;household_id?:string},url:URL,hosted:boolean){
- const view=url.searchParams.get('view')||'media',location=url.searchParams.get('connector')||'',filters=collectionFilters(url);
+ const view=url.searchParams.get('view')||'media',location=url.searchParams.get('connector')||'',filters=collectionFilters(url,view==='media');
  if(!['media','documents'].includes(view)||location!=='all'&&location!==''&&!/^[0-9a-f-]{36}$/.test(location)||url.searchParams.get('parent'))throw Object.assign(Error('Choose a Library view and storage location.'),{status:400});
  // Folders kept out of Photos hide their subtree for every viewer; the Favourites filter still shows them.
  const keepOut=!filters.favourite;
@@ -37,8 +38,7 @@ function feedSource(actor:{id:string;household_id?:string},url:URL,hosted:boolea
  if(filters.name){where.push('instr(lower(name),lower(?))>0');params.push(filters.name);}
  if(filters.favourite){where.push('EXISTS(SELECT 1 FROM entry_favourites f WHERE f.user_id=? AND f.entry_id=entries.id)');params.push(actor.id);}
  if(filters.tag){where.push('EXISTS(SELECT 1 FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE et.entry_id=entries.id AND t.id=? AND t.owner=? AND t.album_id IS NULL)');params.push(filters.tag,actor.id);}
- if(filters.from!==null){where.push('created>=?');params.push(filters.from);}
- if(filters.to!==null){where.push('created<?');params.push(filters.to+86400000);}
+ libraryDateConditions(filters,where,params,hosted);
  return {table,where:where.join(' AND '),params,scope:JSON.stringify(['library-feed',actor.id,actor.household_id,view,location,filters])};
 }
 
@@ -47,29 +47,48 @@ export async function libraryFeed(db:OrganizationDB,actor:{id:string;household_i
  const {table,where,params,scope}=feedSource(actor,url,hosted);
  let diagnosticStage='page_query';
  try{
- const query=orderedPage({table,fileSize:true,where,params,url,scope}),result=query.finish(await db.all(query.sql,query.params));
+ const query=orderedPage({table,fileSize:true,where,params,url,scope,photoRuntime:(url.searchParams.get('view')||'media')==='media'?(hosted?'hosted':'self-hosted'):undefined}),result=query.finish(await db.all(query.sql,query.params));
  diagnosticStage='favourites';
  const ids=result.items.map(item=>item.id),favourites=new Set<string>();
  // D1 permits 100 bound parameters, including the viewer ID.
  for(let offset=0;offset<ids.length;offset+=80){const batch=ids.slice(offset,offset+80);for(const row of await db.all(`SELECT entry_id FROM entry_favourites WHERE user_id=? AND entry_id IN (${batch.map(()=>'?').join(',')})`,[actor.id,...batch]))favourites.add(row.entry_id);}
  diagnosticStage='serialize';
  const entries=result.items.map(item=>{
-  const {id,parent,name,kind,size,mime,created,modified,connector_id,capture_time,media_width,media_height,focal_x,focal_y,focal_auto_x,focal_auto_y,focal_manual,focal_refresh_pending,thumbnail_uncropped,duration_ms,orientation,codec,container}=item;
-  return {id,parent,name,kind,size,mime,created,modified,connector_id,capture_time,media_width,media_height,focal_x,focal_y,focal_auto_x,focal_auto_y,focal_manual,focal_refresh_pending,thumbnail_uncropped,duration_ms,orientation,codec,container,favourite:favourites.has(id),
+  const {id,parent,name,kind,size,mime,created,modified,connector_id,capture_time,media_width,media_height,focal_x,focal_y,focal_auto_x,focal_auto_y,focal_manual,edited,edit_size,focal_refresh_pending,thumbnail_uncropped,duration_ms,orientation,codec,container}=item;
+  return {id,parent,name,kind,size,mime,created,modified,connector_id,capture_time,media_width,media_height,focal_x,focal_y,focal_auto_x,focal_auto_y,focal_manual,edited,edit_size,focal_refresh_pending,thumbnail_uncropped,duration_ms,orientation,codec,container,favourite:favourites.has(id),
    ...(item.feed_share_id?{libraryShare:{id:item.feed_share_id,downloadId:item.feed_download_id||item.feed_share_id,permission:item.feed_permission,allowDownload:!!item.feed_download_id,person:{id:item.owner,display_name:item.feed_name,username:item.feed_username,avatar_version:item.feed_avatar}},...receivedItemAccess(item,{permission:item.feed_permission,entry_id:item.feed_root},actor.id,'folder')}:{})};
  });
  return {entries,breadcrumbs:[],limit:result.limit,nextCursor:result.nextCursor};
  }catch(error){if(error&&typeof error==='object')try{Object.assign(error,{diagnosticStage});}catch{/* Preserve non-extensible errors. */}throw error;}
 }
 
-/** How many feed items fall in each of the viewer's calendar months under a date sort, so Jump to a
- *  date knows years the loaded pages have not reached. `offset` is the viewer's getTimezoneOffset();
- *  one fixed offset can count an item within an hour of a month edge in the neighbouring month when
- *  daylight saving differs, which the sheet tolerates. */
+/** Count calendar months under the same clock used to order the feed. */
 export async function libraryFeedMonths(db:OrganizationDB,actor:{id:string;household_id?:string},url:URL,hosted=false){
  const sort=url.searchParams.get('sort')||'uploaded',offset=Number(url.searchParams.get('offset')||0);
  if(!['uploaded','created'].includes(sort)||!Number.isInteger(offset)||Math.abs(offset)>840)throw Object.assign(Error('Choose a date sort and time zone.'),{status:400});
  const {table,where,params}=feedSource(actor,url,hosted),key=orderFields()[sort];
- const rows=await db.all(`SELECT strftime('%Y-%m',(${key}-?)/1000,'unixepoch') AS month,COUNT(*) AS count FROM ${table} WHERE (${where}) GROUP BY month ORDER BY month DESC`,[offset*60000,...params]);
+ const zone=url.searchParams.get('timeZone'),camera=sort==='created'&&(url.searchParams.get('view')||'media')==='media'?cameraClockSQL(hosted):'0';
+ let source=`WITH visible AS (SELECT ${key} AS stamp, (${camera}) AS camera FROM ${table} WHERE (${where}))`;
+ let clockTable='visible',localStamp='stamp+?',zoneParam:string|number=zone?0:-offset*60000;
+ if(zone&&zone!=='UTC'){
+  const {offsetAt}=photoTimeZone(zone);
+  // Only the first and last UTC day can move to a different calendar month.
+  const day="date(stamp/1000.0,'unixepoch')";
+  const days=await db.all(`${source} SELECT DISTINCT ${day} AS day FROM visible WHERE camera IS NOT TRUE
+   AND (strftime('%d',stamp/1000.0,'unixepoch')='01' OR strftime('%d',stamp/1000.0,'unixepoch','+1 day')='01')`,params);
+  const rules:Record<string,[number,number,number]>={};
+  for(const row of days){
+   const start=Date.parse(row.day+'T00:00:00Z'),end=start+86400000-1;
+   const before=offsetAt(start),after=offsetAt(end);
+   // A midnight rollback can briefly put the viewer back in the previous month.
+   let lo=start,hi=end;
+   if(before!==after)while(hi-lo>1){const mid=lo+Math.floor((hi-lo)/2);if(offsetAt(mid)===before)lo=mid;else hi=mid;}
+   rules[row.day]=[hi,before,after];
+  }
+  source+=', rules AS MATERIALIZED (SELECT key AS day,value AS rule FROM json_each(?))';
+  clockTable='visible LEFT JOIN rules ON rules.day='+day;zoneParam=JSON.stringify(rules);
+  localStamp='stamp+COALESCE(CASE WHEN stamp<(rule->>0) THEN rule->>1 ELSE rule->>2 END,0)';
+ }
+ const rows=await db.all(`${source} SELECT strftime('%Y-%m',(CASE WHEN camera THEN stamp ELSE ${localStamp} END)/1000.0,'unixepoch') AS month,COUNT(*) AS count FROM ${clockTable} GROUP BY month ORDER BY month DESC`,[...params,zoneParam]);
  return {months:rows.filter(row=>typeof row.month==='string').map(row=>({month:row.month as string,count:Number(row.count)}))};
 }

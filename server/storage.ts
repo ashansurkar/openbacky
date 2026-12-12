@@ -151,10 +151,10 @@ export function createStorage(db,dataDirectory) {
     },
     complete(id){db.prepare('DELETE FROM pending_objects WHERE id=?').run(id);activeJobs.delete(id);},
     abandon(id){activeJobs.delete(id);void cleanup();},
-    async get(entry,range) {
+    async get(entry,range,signal?:AbortSignal) {
       const release=acquire(entry.connector_id),store=remote(entry.connector_id);
       try {
-        const result=await store.get(entry.object_key,entry.version_id,range);
+        const result=await store.get(entry.object_key,entry.version_id,range,signal);
         let closed=false;const close=()=>{if(closed)return;closed=true;store.close();release();};
         result.Body.once('close',close);result.Body.once('error',close);result.Body.once('end',close);
         return result;

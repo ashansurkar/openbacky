@@ -57,6 +57,8 @@ Priority runs from highest to lowest, based on customer impact and the cost of d
 - [ ] Bound concurrent preview requests for visible grids.
 - [ ] Resolve compact candidate/cover presentation against the current design; Album covers still use 4:3 frames.
 
+The album video worktree implements private, FFmpeg-rendered MP4s from eligible album photos, an automatic cut from the owner’s and members’ favourites and additional individually named cuts. Production device and hosted load qualification remain open. Highlights now play as photo stories and MP4s are made on demand. See [album highlights and videos](MEDIA_AND_USERS.md#album-highlights-and-videos).
+
 ## 9. Cache administration
 
 - [ ] Add provider-aware derivative-cache usage reporting and configurable budgets.

@@ -11,7 +11,7 @@
   import Sheet from './shell/Sheet.svelte';
   import {dateGrid,monthTarget} from './date-grid';
   import {bubbleLabel,pressKind,stampAt} from './timeline-bubble';
-  let {target,items,context,hasMore=false,busy=false,suspended=false,chronological=true,direction='desc',months=null,onJump}:{target:string;items:{id:string;stamp:number}[];context:string;hasMore?:boolean;busy?:boolean;suspended?:boolean;chronological?:boolean;direction?:'asc'|'desc';months?:Set<number>|null;onJump:(date:string,signal:AbortSignal,month?:boolean)=>Promise<boolean>}=$props();
+  let {target,items,stampForOffset,context,hasMore=false,busy=false,suspended=false,chronological=true,direction='desc',months=null,unindexed=false,dateBasis,onJump}:{target:string;items:{id:string;stamp:number}[];stampForOffset?:(y:number)=>number|undefined;context:string;hasMore?:boolean;busy?:boolean;suspended?:boolean;chronological?:boolean;direction?:'asc'|'desc';months?:Set<number>|null;unindexed?:boolean;dateBasis?:'taken'|'added';onJump:(date:string,signal:AbortSignal,month?:boolean)=>Promise<boolean>}=$props();
   let position=$state(0),scrollable=$state(false),inView=$state(false),revealed=$state(false),active=$state(false),jumping=$state(false),status=$state(''),stamp=$state<number|undefined>();
   let controller:AbortController|undefined,timer:ReturnType<typeof setTimeout>,idleTimer:ReturnType<typeof setTimeout>,statusTimer:ReturnType<typeof setTimeout>|undefined,refresh=()=>{};
   let lift=$state(0),rail=$state<HTMLElement|null>(null),dragging=$state(false),keyboardFocus=$state(false),sheetOpen=$state(false),year=$state(0),track=$state<HTMLElement|null>(null),bubble=$state<HTMLButtonElement|null>(null),opener=$state<HTMLElement|null>(null);
@@ -19,7 +19,7 @@
   let visible=$derived((revealed||dragging||keyboardFocus||jumping||sheetOpen)&&inView&&!suspended);
   let start=0,end=0,lastScroll=0,points:{top:number;stamp:number}[]=[];
   const monthNames=Array.from({length:12},(_,index)=>new Intl.DateTimeFormat(undefined,{month:'short'}).format(new Date(2026,index,1)));
-  let grid=$derived(dateGrid(items.map(item=>item.stamp),{hasMore,direction,known:months}));
+  let grid=$derived(dateGrid(items.map(item=>item.stamp),{hasMore,direction,known:months,unindexed}));
   let shownYear=$derived(grid.years.includes(year)?year:grid.years[0]);
   let label=$derived(bubbleLabel(stamp));
   const idle=1600;
@@ -71,20 +71,21 @@
   function chooseMonth(index:number){sheetOpen=false;void go(monthTarget(shownYear,index,direction),true);}
   function chooseDay(event:Event){const input=event.currentTarget as HTMLInputElement,date=input.value;input.value='';if(!date)return;sheetOpen=false;void go(date);}
   /** Opens Jump to a date, growing out of `from` (the month bubble by default, while it shows). */
-  export function openJump(from:HTMLElement|null=null){opener=from||(visible?bubble:null);year=new Date(points.length?currentStamp():items[0]?.stamp||Date.now()).getFullYear();sheetOpen=true;}
+  export function openJump(from:HTMLElement|null=null){opener=from||(visible?bubble:null);year=new Date(currentStamp()??items[0]?.stamp??Date.now()).getFullYear();sheetOpen=true;}
   let sheetWasOpen=false;
   $effect(()=>{if(sheetOpen)sheetWasOpen=true;else if(sheetWasOpen){sheetWasOpen=false;untrack(showRail);}});
   // The section at the top of the view, just under the page header.
-  function currentStamp(){return stampAt(points,window.scrollY+112)||Date.now();}
+  function currentStamp(){const y=window.scrollY+112;return stampForOffset?.(y)??stampAt(points,y);}
   $effect(()=>{context;controller?.abort();controller=undefined;clearTimeout(timer);clearTimeout(idleTimer);jumping=false;status='';active=false;revealed=false;dragging=false;keyboardFocus=false;lastScroll=window.scrollY;});
-  $effect(()=>{items;target;queueMicrotask(()=>refresh());});
+  $effect(()=>{items;target;stampForOffset;queueMicrotask(()=>refresh());});
   onMount(()=>{
     const mobile=matchMedia('(max-width:720px)');let frame=0,root:HTMLElement|null=null,observer:ResizeObserver|undefined;
     function measure(){
       const next=document.querySelector<HTMLElement>(target);
       if(root!==next){observer?.disconnect();root=next;if(root){observer=new ResizeObserver(schedule);observer.observe(root);}}
-      const stamps=new Map(items.map(item=>[item.id,item.stamp])),top=window.scrollY;
-      points=root?Array.from(root.querySelectorAll<HTMLElement>('[data-entry-id]')).map(node=>({top:node.getBoundingClientRect().top+top,stamp:stamps.get(node.dataset.entryId!)||0})):[];
+      const top=window.scrollY;
+      const stamps=root&&!stampForOffset?new Map(items.map(item=>[item.id,item.stamp])):null;
+      points=root&&stamps?Array.from(root.querySelectorAll<HTMLElement>('[data-entry-id]')).flatMap(node=>{const stamp=stamps.get(node.dataset.entryId!);return stamp===undefined?[]:[{top:node.getBoundingClientRect().top+top,stamp}];}):[];
       if(!mobile.matches||!root){scrollable=false;inView=false;return;}
       const rect=root.getBoundingClientRect();
       start=Math.max(0,rect.top+top-96);end=Math.max(start,rect.bottom+top-window.innerHeight+112);
@@ -93,7 +94,7 @@
       position=end>start?Math.max(0,Math.min(1000,(top-start)/(end-start)*1000)):0;
       updateMonth();updateLift(rect);
     }
-    function updateMonth(){stamp=points.length?currentStamp():undefined;}
+    function updateMonth(){stamp=currentStamp();}
     // The rail starts no higher than the collection, so the bubble never covers the controls above it (held while dragging).
     function updateLift(rect:DOMRect){if(dragging||!rail)return;const box=rail.getBoundingClientRect();lift=Math.max(0,Math.min(Math.round(rect.top-(box.top-lift)),Math.round(box.height+lift-200)));}
     function scroll(){if(!mobile.matches)return;
@@ -121,7 +122,7 @@
 {/if}
 
 {#if chronological}
-  <Sheet bind:open={sheetOpen} title="Jump to a date" description={hasMore?'Months not loaded yet stay available; the jump loads them.':''} origin={opener} className="jump-date-sheet" closeLabel="Close Jump to a date">
+  <Sheet bind:open={sheetOpen} title="Jump to a date" description={dateBasis==='taken'?'Jump by date taken.':dateBasis==='added'?'Jump by date added to openBacky.':hasMore?'Choose a month to load its items.':''} origin={opener} className="jump-date-sheet" closeLabel="Close Jump to a date">
     <div class="jump-years" role="group" aria-label="Year">{#each grid.years as value (value)}<button type="button" class="jump-year" aria-pressed={value===shownYear} onclick={()=>year=value}>{value}</button>{/each}</div>
     <div class="jump-months" role="group" aria-label={'Months in '+shownYear}>
       {#each grid.months.get(shownYear)||[] as state,index (index)}<button type="button" class="jump-month" class:has={state==='has'} disabled={state==='empty'||busy||jumping} aria-label={monthNames[index]+' '+shownYear+(state==='empty'?', nothing here':'')} onclick={()=>chooseMonth(index)}>{monthNames[index]}</button>{/each}
@@ -159,12 +160,12 @@
     .timeline-range:focus{outline:none}
     .timeline-range:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:10px}
     .timeline-label{position:absolute;right:38px;display:block;width:max-content;max-width:170px;padding:8px 14px;border-radius:var(--radius-pill);background:var(--ink);color:var(--on-accent);font-size:.875rem;font-weight:650;line-height:1.25;pointer-events:none;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px rgb(255 255 255 / .35),0 4px 14px rgb(0 0 0 / .3);opacity:0;transform:translate(8px,-50%) scale(.9);transform-origin:right center;transition:opacity var(--spring-fade-fast-duration,.15s) var(--spring-fade-fast,ease),transform var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
-    .expanded .timeline-label,.timeline-track:focus-within .timeline-label{opacity:1;transform:translate(0,-50%)}.timeline-label small{display:block;margin-top:2px;color:var(--shell-muted);font-size:.75rem;font-weight:500}
+    .expanded .timeline-label,.timeline-track:focus-within .timeline-label{opacity:1;transform:translate(0,-50%)}.timeline-label small{display:block;margin-top:2px;color:inherit;font-size:.75rem;font-weight:500}
     /* The month bubble: a 44px-tall target around a dark pill that reads over any photo. It shows
        whenever the rail does and rides beside the handle. */
     .rail-bubble{position:absolute;right:30px;display:flex;align-items:center;width:max-content;max-width:190px;height:auto;min-height:44px!important;padding:0;border:0;border-radius:var(--radius-pill);background:transparent!important;box-shadow:none;color:var(--on-accent);touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;transform:translateY(-50%)}
     .bubble-pill{display:flex;align-items:center;gap:6px;min-height:34px;padding:6px 10px 6px 14px;border-radius:var(--radius-pill);background:var(--ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--on-accent) 35%,transparent),0 4px 14px color-mix(in srgb,var(--shade) 40%,transparent);font-size:.875rem;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;transform-origin:right center;transition:transform var(--spring-space-fast-duration,.35s) var(--spring-space-fast,ease-out)}
-    .bubble-text small{display:block;margin-top:1px;color:var(--shell-muted);font-size:.75rem;font-weight:500}
+    .bubble-text small{display:block;margin-top:1px;color:inherit;font-size:.75rem;font-weight:500}
     .mobile-timeline:not(.expanded) .bubble-text small{display:none}
     .grabbed .bubble-pill{transform:scale(1.04)}
     .rail-bubble[aria-disabled=true]{cursor:default}.rail-bubble[aria-disabled=true] :global(svg){opacity:.5}
@@ -176,7 +177,7 @@
     .mobile-timeline:not(.expanded) .timeline-status{clip-path:inset(50%);width:1px;height:1px;padding:0;border:0;overflow:hidden}
     /* Hidden or suspended rails must not lift page controls above open menus. */
     :global(.workspace:has(.mobile-timeline.in-view) :is(.album-share-icon,.album-media-select,.library-select,.library-select-loaded,.controls-trigger,.uploader-trigger)){position:relative;z-index:24}
-    :global(.workspace:has(.mobile-timeline) [data-entry-id]){scroll-margin-top:96px;scroll-margin-bottom:112px}
+    :global(.workspace:has(.mobile-timeline) :is([data-entry-id],.photo-window)){scroll-margin-top:96px;scroll-margin-bottom:112px}
     /* The month bubble stands in for the headings' calendars while the rail shows. */
     :global(.workspace:has(.mobile-timeline.in-view) :is(.group-date-jump,.album-group-heading>input[type=date])){display:none}
   }

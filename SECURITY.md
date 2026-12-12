@@ -16,7 +16,7 @@ the maintainer so a fix and upgrade instructions can be prepared first.
 
 ## Supported deployment
 
-Use the newest published self-hosted beta/release and read its known limitations.
+Use the newest published self-hosted release and read its known limitations.
 Development branches and older images are not promised backported security fixes.
 Do not assume a candidate or successful test run establishes a stable release.
 

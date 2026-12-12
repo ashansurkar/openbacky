@@ -1,7 +1,7 @@
 import {describe,expect,test} from 'bun:test';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {albumHeroCover,albumHeroExtent,albumHeroExtentCss,retiredCoverCard} from '../src/lib/album-hero';
+import {albumHeroCover,albumHeroExtent,albumHeroExtentCss,albumFilmHeroExtentCss,retiredCoverCard} from '../src/lib/album-hero';
 import {themes} from '../src/lib/theme';
 
 const root=join(import.meta.dir,'..');
@@ -33,7 +33,9 @@ describe('album hero height parity',()=>{
     expect(css).toContain('padding-bottom:calc(var(--header-pad-bottom) + 8px + var(--backdrop-extent-phone,0px))');
     expect(css).toContain('padding-bottom:calc(var(--header-pad-bottom) + var(--backdrop-extent-phone,0px))');
     expect(css).toContain('calc(18px + var(--backdrop-extent-wide,0px))');
-    expect(page).toContain('backdropExtent={albumHeroExtentCss}');
+    // A ready highlight grows the hero; without one the cover keeps the cover card's room.
+    expect(page).toContain('backdropExtent={heroFilm?albumFilmHeroExtentCss:albumHeroExtentCss}');
+    expect(albumFilmHeroExtentCss.phone).toBe('max(150px, calc(60vh - 96px))');
   });
 });
 

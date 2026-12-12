@@ -50,6 +50,11 @@ async function nativeFixture(page:Page,options:{otherAccount?:boolean;limited?:b
     return route.fulfill({json:{deviceSessions:claimed&&id?[{id}]:[],nativePush:{}}});
   });
 }
+/** Folder uploads now start from a phone album page on Albums. */
+async function openAlbum(page:Page,url:string,folder='external_primary:DCIM/Camera'){
+  await page.goto(url+'/albums/phone?folder='+encodeURIComponent(folder));
+  await expect(page.getByRole('region',{name:'Phone album backup'})).toBeVisible();
+}
 async function open(page:Page,url:string,options:{displayName?:string}={}){
   const prepares:any[]=[];
   await page.request.post(url+'/api/auth/setup',{headers:{'X-Openbacky':'1'},data:{email:'backup-ui@example.test',password:'test-backup-password',setupToken:'backup-ui-fixture-long-enough-key'}});
@@ -139,125 +144,26 @@ test('paused camera upload keeps checking thumbnails and previews for saved phot
   await expect(tile).toContainText('Unfinished upload');
 });
 
-test('On this phone names each way to send files and fits on a phone',async({page,app})=>{
-  await page.setViewportSize({width:390,height:844});await nativeFixture(page);await open(page,app);
-  await page.getByRole('tab',{name:'On this phone'}).click();
-  await expect(page.getByRole('heading',{name:'Photos and videos on this phone'})).toBeVisible();
-  await expect(page.getByText('Automatic backup is off',{exact:false})).toBeVisible();
-  const once=page.getByRole('region',{name:'Send something once'});
-  await expect(once.getByRole('button')).toHaveCount(3);
-  await capture(page,'phone-landing');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('region',{name:'On this phone files'})).toHaveCount(0);
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  const files=once.getByRole('button',{name:/^Pick files/});
-  await files.click();
-  await expect(page.getByRole('dialog',{name:'Upload setup'}).getByRole('heading',{name:'What to back up'})).toBeVisible();await capture(page,'upload-entry');
-  await page.getByRole('dialog').getByRole('button',{name:'Close backup setup'}).click();
-  await expect(files).toBeFocused();
-  const picker=once.getByRole('button',{name:/^Pick photos and videos/});
-  await picker.click();
-  await expect(page.getByRole('button',{name:'Choose photos'})).toBeVisible();
-  await page.getByRole('button',{name:'Go back'}).click();
-  await expect(picker).toBeFocused();
-  await picker.click();
-  await expect(page.getByRole('button',{name:'Choose photos'})).toBeVisible();
-  await page.evaluate(()=>(window as any).backupFixture.pressBack());
-  await expect(once).toBeVisible();
-  await page.getByRole('tab',{name:'Auto Backup',exact:true}).click();
-  await page.getByRole('tab',{name:'On this phone',exact:true}).click();
-  await page.evaluate(()=>(window as any).backupFixture.pressBack());
-  await expect(page.getByRole('tab',{name:'Auto Backup',exact:true})).toHaveAttribute('aria-selected','true');
-});
-
-test('On this phone counts what has not been uploaded and opens the gallery on those files',async({page,app})=>{
-  await page.setViewportSize({width:1280,height:900});
-  await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session',background:true,library:true});await open(page,app);
-  await page.getByRole('tab',{name:'On this phone'}).click();
-  await expect(page.getByRole('heading',{name:'80 photos and videos have not been uploaded yet'})).toBeVisible();
-  await expect(page.getByText('The other 84 were uploaded from this phone.',{exact:true})).toBeVisible();
-  await expect(page.getByText('Auto Backup uploads new photos and videos by itself',{exact:false})).toBeVisible();
-  await capture(page,'phone-landing-counts');
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  const review=page.getByRole('button',{name:'Review the 80',exact:true});
-  await review.click();
-  await expect(page.getByRole('radiogroup',{name:'Backup status filter'}).getByRole('radio',{name:'Not uploaded',exact:true})).toHaveAttribute('aria-checked','true');
-  await page.getByRole('button',{name:'Back to On this phone'}).click();
-  await expect(review).toBeFocused();
-});
-
 for(const dismissal of ['back','close','escape','outside'] as const)test(`upload setup opens only on request and returns to its opener on ${dismissal}`,async({page,app},testInfo)=>{
   await page.setViewportSize({width:testInfo.project.name==='mobile-webkit'?390:1280,height:900});
-  await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});await open(page,app);
-  // Links saved before the landing replaced the upload screen still open On this phone.
-  await page.goto(app+'/device-backup?tab=phone&task=upload');
-  const opener=page.getByRole('button',{name:'Set up uploads',exact:true}),dialog=page.getByRole('dialog',{name:'Upload setup'});
+  await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});
+  await page.route('**/api/device-sync/destinations*',route=>route.fulfill({json:{destinations:[{id:'managed',name:'openBacky storage',kind:'managed',connectorId:null,writable:true}],folders:[{id:'fixture-phone',name:'My phone',parentId:null,connectorId:null}],nextCursor:null}}));
+  await open(page,app);
+  // Without a saved destination, Back up album asks where uploads go first.
+  await openAlbum(page,app);
+  const opener=page.getByRole('button',{name:'Back up album',exact:true}),dialog=page.getByRole('dialog',{name:'Upload setup'});
   await expect(opener).toBeVisible();await expect(dialog).toHaveCount(0);
   await opener.click();
-  await expect(dialog.getByRole('heading',{name:'What to back up'})).toBeFocused();
-  // The dialog cannot be dismissed while it is still loading folders.
+  await expect(dialog.getByRole('heading',{name:'Where to save'})).toBeFocused();
   await expect(dialog.getByRole('button',{name:'Next',exact:true})).toBeEnabled();
   await capture(page,'direct-upload-'+testInfo.project.name+'-'+dismissal);
   if(dismissal==='escape')await page.keyboard.press('Escape');
   else if(dismissal==='outside')await page.locator('.modal-backdrop').click({position:{x:5,y:5},force:true});
   else await dialog.getByRole('button',{name:dismissal==='back'?'Go back':'Close backup setup',exact:true}).click();
   await expect(opener).toBeFocused();
-  expect(await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>['updateSettings','pickUploads','uploadFolder'].includes(call.method)))).toEqual([]);
-  await opener.click();await expect(dialog.getByRole('heading',{name:'What to back up'})).toBeFocused();
+  expect(await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>['updateSettings','pickUploads','uploadFolder','previewFolderUpload'].includes(call.method)))).toEqual([]);
+  await opener.click();await expect(dialog.getByRole('heading',{name:'Where to save'})).toBeFocused();
 });
-
-test('Instant Backup saves independently, confirms folder uploads and reuses its setup',async({page,app})=>{
-  await page.setViewportSize({width:390,height:844});await nativeFixture(page);await open(page,app);
-  await page.getByRole('tab',{name:'On this phone'}).click();await expect(page.getByRole('button',{name:/^Pick photos and videos/})).toBeVisible();
-  expect(await page.getByRole('button',{name:/^Pick photos and videos/}).evaluate(node=>!!node.closest('details'))).toBe(false);
-  await page.getByRole('button',{name:'Set up uploads',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Upload setup'});
-  await expect(dialog.getByRole('heading',{name:'What to back up'})).toBeVisible();
-  await expect(dialog.getByRole('switch',{name:'Include existing items'})).toHaveCount(0);
-  for(let step=0;step<3;step++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
-  await expect(dialog.getByText('Automatic backup stays off.',{exact:false})).toBeVisible();
-  await dialog.getByRole('button',{name:'Save upload settings',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Upload settings saved');
-  expect(await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>call.method==='updateSettings'||call.method==='enqueueExisting'||call.method==='scanNow'))).toEqual([]);
-  const instant=page.locator('.phone-layout');
-  await expect(instant.getByRole('button',{name:/^Pick files/})).toBeVisible();
-  await expect(instant.getByRole('listitem')).toHaveCount(2);await instant.scrollIntoViewIfNeeded();await capture(page,'instant-ready-mobile');
-  await instant.getByRole('button',{name:'Upload DCIM/Camera',exact:true}).click();
-  const confirm=page.getByRole('dialog',{name:'Confirm folder upload'});
-  await expect(confirm).toContainText('128 files');await expect(confirm).toContainText('10 MB');await expect(confirm).toContainText('mobile data');
-  expect(await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>call.method==='uploadFolder'))).toHaveLength(0);
-  await capture(page,'instant-confirm-mobile');await confirm.getByRole('button',{name:'Cancel',exact:true}).click();
-  await instant.getByRole('button',{name:'Upload DCIM/Camera',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Upload folder',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('128 files queued');
-  const upload=await page.evaluate(()=>(window as any).backupFixture.calls.find((call:any)=>call.method==='uploadFolder').args);
-  expect(upload).toMatchObject({folderId:'external_primary:DCIM/Camera',revision:'fixture-revision',deviceSessionId:'fixture-session',preserveFolders:true});
-  await instant.getByRole('button',{name:/^Pick files/}).click();
-  expect(await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>call.method==='pickUploads').at(-1).args)).toEqual({destination:upload.destination,picker:'files'});
-  await page.reload();await expect(page.locator('.phone-layout').getByRole('button',{name:/^Pick files/})).toBeVisible();
-  await page.setViewportSize({width:1280,height:900});await page.locator('.phone-layout').scrollIntoViewIfNeeded();await capture(page,'instant-ready-desktop');
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-});
-
-for(const width of [390,1280])test('whole-folder upload includes folders outside saved selection at '+width,async({page,app})=>{
-  await page.setViewportSize({width,height:844});await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});
-  await page.addInitScript(()=>{
-    (window as any).backupFixture.documents=true;
-    localStorage.setItem('openbacky.instant-backup.fixture-session',JSON.stringify({destination:{connectorId:null,parentId:null},mediaTypes:['image','video'],sourceFolders:['external_primary:DCIM/Camera'],preserveFolders:true,createAlbums:false}));
-  });
-  await open(page,app);await page.getByRole('tab',{name:'On this phone'}).click();
-  const instant=page.locator('.phone-layout');
-  await capture(page,'whole-folder-list-'+width);
-  await expect(instant.getByRole('button',{name:'Upload Pictures/Screenshots',exact:true})).toBeVisible();
-  await expect(instant.getByRole('listitem')).toHaveCount(2);
-  await expect(instant.getByRole('button',{name:'Upload Documents',exact:true})).toHaveCount(0);
-  await instant.getByRole('button',{name:'Upload Pictures/Screenshots',exact:true}).click();
-  await page.getByRole('dialog',{name:'Confirm folder upload'}).getByRole('button',{name:'Upload folder',exact:true}).click();
-  const result=await page.evaluate(()=>{const w=window as any;return {upload:w.backupFixture.calls.find((call:any)=>call.method==='uploadFolder').args,automatic:w.backupFixture.state.settings.sourceFolders,instant:JSON.parse(localStorage.getItem('openbacky.instant-backup.fixture-session')!).sourceFolders};});
-  expect(result.upload).toMatchObject({folderId:'external_primary:Pictures/Screenshots',mediaTypes:['image','video'],destination:{connectorId:null,parentId:null}});
-  expect(result.automatic).toEqual(['external_primary:DCIM/Camera']);expect(result.instant).toEqual(['external_primary:DCIM/Camera']);
-});
-
 test('queue clearing confirms and preserves completed backups and automatic settings',async({page,app})=>{
   await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});
   await page.addInitScript(()=>{const w=window as any;w.backupFixture.state.jobs=Array.from({length:350},(_,i)=>({id:'job-'+i,state:i===349?'COMPLETE':i===0?'UPLOADING_PARTS':'QUEUED',mime:'image/jpeg',size:100,confirmedOffset:0}));Object.assign(w.backupFixture.state.counts,{queued:348,active:1,complete:1});});
@@ -287,24 +193,12 @@ test('file type controls handle document folder cancellation and keep automatic 
 test('a folder changed after confirmation stays recoverable without enabling automatic backup',async({page,app})=>{
   await nativeFixture(page,{deviceSessionId:'fixture-session'});
   await page.addInitScript(()=>localStorage.setItem('openbacky.instant-backup.fixture-session',JSON.stringify({destination:{connectorId:null,parentId:null},mediaTypes:['image','video'],sourceFolders:null,preserveFolders:true,createAlbums:false})));
-  await open(page,app);await page.getByRole('tab',{name:'On this phone'}).click();await page.getByRole('button',{name:'Upload DCIM/Camera',exact:true}).click();await page.evaluate(()=>(window as any).backupFixture.folderChanged=true);await page.getByRole('dialog').getByRole('button',{name:'Upload folder',exact:true}).click();
+  await open(page,app);await openAlbum(page,app);await page.getByRole('button',{name:'Back up album',exact:true}).click();await page.evaluate(()=>(window as any).backupFixture.folderChanged=true);await page.getByRole('dialog').getByRole('button',{name:'Upload folder',exact:true}).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('folder changed');await expect(page.getByRole('dialog').getByRole('button',{name:'Upload folder',exact:true})).toBeEnabled();
   expect(await page.evaluate(()=>(window as any).backupFixture.state.settings.enabled)).toBe(false);
 });
 
-for(const width of [390,1280])test(`backup additions visual evidence at ${width}`,async({page,app},testInfo)=>{
-  await page.setViewportSize({width,height:900});await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});
-  await page.addInitScript(()=>localStorage.setItem('openbacky.instant-backup.fixture-session',JSON.stringify({destination:{connectorId:null,parentId:null},mediaTypes:['image','video'],sourceFolders:null,preserveFolders:true,createAlbums:false})));
-  await open(page,app);await page.getByRole('tab',{name:'On this phone'}).click();await expect(page.getByRole('button',{name:'Upload DCIM/Camera',exact:true})).toBeVisible();
-  await page.evaluate(()=>scrollTo(0,0));
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  if(process.env.CAPTURE_BACKUP_EVIDENCE){mkdirSync(evidence,{recursive:true});await page.screenshot({path:join(evidence,`${testInfo.project.name}-${width}-full-page.png`),fullPage:true,animations:'disabled'});}
-  await page.getByRole('button',{name:'Upload DCIM/Camera',exact:true}).click();
-  if(process.env.CAPTURE_BACKUP_EVIDENCE)await page.screenshot({path:join(evidence,`${testInfo.project.name}-${width}-confirmation.png`),animations:'disabled'});
-  await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
-});
-
-test('guided setup preselects defaults, enrolls once, and keeps album import independent',async({page,app})=>{
+test('guided setup preselects defaults and enrolls once',async({page,app})=>{
   await page.setViewportSize({width:390,height:844});await nativeFixture(page);await open(page,app);await capture(page,'after-mobile-home');
   await page.getByRole('button',{name:'Set up automatic backup'}).click();await expect(page.getByRole('heading',{name:'What to back up'})).toBeVisible();
   await expect(page.getByLabel('All local folders')).toBeChecked();await page.getByLabel('Pictures/Screenshots',{exact:true}).uncheck();
@@ -319,21 +213,15 @@ test('guided setup preselects defaults, enrolls once, and keeps album import ind
   await capture(page,'after-mobile-access');
   const saved=await page.evaluate(()=>(window as any).backupFixture.state.settings);expect(saved).toMatchObject({enabled:true,sourceFolders:['external_primary:DCIM/Camera'],preserveFolders:true,createAlbums:true,constraints:['unmetered']});expect(saved.destination.parentId).toMatch(/^[a-f0-9-]{36}$/);
   const entries=await(await page.request.get(app+'/api/folders?connector=all')).json();expect(entries.folders.filter((f:any)=>f.name==="Alex's phone")).toHaveLength(1);
-  await page.getByRole('tab',{name:'On this phone'}).click();await page.getByRole('button',{name:/^Pick photos and videos/}).click();await page.getByRole('button',{name:'Choose photos'}).click();await expect(page.getByRole('status')).toContainText('2 files queued');
   expect(await page.evaluate(()=>(window as any).backupFixture.state.settings)).toEqual(saved);
-  const calls=await page.evaluate(()=>(window as any).backupFixture.calls);expect(calls.filter((c:any)=>c.method==='completeEnrollment')).toHaveLength(1);expect(calls.filter((c:any)=>c.method==='enqueueExisting')).toHaveLength(0);expect(calls.find((c:any)=>c.method==='pickUploads').args).toEqual({destination:saved.destination,picker:'photos',mimeTypes:['image/*','video/*']});
-  await page.getByRole('button',{name:'Go back'}).click();await capture(page,'after-mobile-running');await page.getByRole('tab',{name:'Auto Backup',exact:true}).click();await page.setViewportSize({width:1280,height:900});await page.mouse.move(1100,600);await expect(page.locator('.sidebar')).toHaveClass(/expanded/);await expect.poll(async()=>Math.round((await page.locator('.main-shell').boundingBox())!.x)).toBe(248);await capture(page,'after-desktop-running');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  const calls=await page.evaluate(()=>(window as any).backupFixture.calls);expect(calls.filter((c:any)=>c.method==='completeEnrollment')).toHaveLength(1);expect(calls.filter((c:any)=>c.method==='enqueueExisting')).toHaveLength(0);
+  await capture(page,'after-mobile-running');await page.setViewportSize({width:1280,height:900});await page.mouse.move(1100,600);await expect(page.locator('.sidebar')).toHaveClass(/expanded/);await expect.poll(async()=>Math.round((await page.locator('.main-shell').boundingBox())!.x)).toBe(248);await capture(page,'after-desktop-running');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.getByRole('button',{name:'Edit backup',exact:true}).click();await page.getByRole('button',{name:'Next',exact:true}).click();
   await expect(page.getByLabel('Phone folder',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Next',exact:true}).click();await page.getByRole('button',{name:'Next',exact:true}).click();
   await page.getByRole('dialog').getByRole('switch',{name:'Wi-Fi only'}).uncheck();await page.getByRole('button',{name:'Save changes',exact:true}).click();
   await expect(page.getByText('Backup settings saved.',{exact:true})).toBeVisible();
   const edited=await page.evaluate(()=>(window as any).backupFixture);expect(edited.state.settings.destination).toEqual(saved.destination);expect(edited.state.settings.constraints).toEqual([]);expect(edited.calls.filter((c:any)=>c.method==='completeEnrollment')).toHaveLength(1);
 
-});
-test('one-time import works with backup off and flat managed root is explicit',async({page,app})=>{
-  await nativeFixture(page);await open(page,app);await page.getByRole('tab',{name:'On this phone'}).click();await page.getByRole('button',{name:/^Pick photos and videos/}).click();await page.getByRole('switch',{name:'Create a folder for this phone'}).uncheck();await page.getByRole('button',{name:'Choose photos'}).click();
-  await expect(page.getByRole('status')).toContainText('2 files queued');
-  const fixture=await page.evaluate(()=>(window as any).backupFixture);expect(fixture.state.settings.enabled).toBe(false);expect(fixture.state.settings.destination).toBeNull();expect(fixture.calls.find((c:any)=>c.method==='pickUploads').args.destination).toEqual({connectorId:null,parentId:null});expect(fixture.calls.filter((c:any)=>c.method==='updateSettings')).toHaveLength(0);
 });
 test('partial access is explained and enrollment failure does not enable backup',async({page,app})=>{
   await nativeFixture(page,{limited:true,failEnrollment:true});await open(page,app);await page.getByRole('button',{name:'Set up automatic backup'}).click();await expect(page.getByText('Only selected photos and videos.')).toBeVisible();
@@ -454,8 +342,8 @@ test('backup overview keeps real progress and editable controls in two compact c
   expect((await page.evaluate(()=>(window as any).backupFixture.calls)).filter((call:any)=>call.method==='openMediaAccessSettings')).toHaveLength(0);
   await page.evaluate(()=>{const w=window as any;w.backupFixture.state.counts.active=0;w.backupFixture.state.counts.waiting=2;w.backupConnection.type='wifi';w.backupConnection.dispatchEvent(new Event('change'));});await expect(page.getByText('Waiting for Wi-Fi or device conditions',{exact:true}).and(page.locator(':not([role=status])'))).toBeVisible();await expect(page.getByRole('progressbar',{name:'Overall upload progress'})).toHaveAttribute('aria-valuenow','26');
   await page.setViewportSize({width:320,height:740});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await capture(page,'configured-narrow');
-  await page.getByRole('tab',{name:'On this phone',exact:true}).click();await page.getByRole('button',{name:/^Pick photos and videos/}).click();await expect(page.getByText('One-time upload',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Go back',exact:true}).click();
-  await page.getByRole('tab',{name:'Auto Backup',exact:true}).click();await page.setViewportSize({width:1280,height:900});await page.mouse.move(1100,600);await expect(page.locator('.sidebar')).toHaveClass(/expanded/);await expect.poll(async()=>Math.round((await page.locator('.main-shell').boundingBox())!.x)).toBe(248);await page.evaluate(()=>scrollTo(0,0));expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await capture(page,'configured-desktop');await expect(page.getByRole('button',{name:/^Back to /})).toHaveCount(0);await page.getByRole('link',{name:'Photos',exact:true}).click();await expect(page).toHaveURL(/\/library$/);
+  await expect(page.getByRole('tab',{name:'On this phone'})).toHaveCount(0);
+  await page.setViewportSize({width:1280,height:900});await page.mouse.move(1100,600);await expect(page.locator('.sidebar')).toHaveClass(/expanded/);await expect.poll(async()=>Math.round((await page.locator('.main-shell').boundingBox())!.x)).toBe(248);await page.evaluate(()=>scrollTo(0,0));expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await capture(page,'configured-desktop');await expect(page.getByRole('button',{name:/^Back to /})).toHaveCount(0);await page.getByRole('link',{name:'Photos',exact:true}).click();await expect(page).toHaveURL(/\/library$/);
 });
 
 test('backup shows the native queued size independently of the loaded transfer rows',async({page,app},testInfo)=>{
@@ -632,13 +520,12 @@ test('long folder lists use one scroller and keep counts and actions visible',as
   const summary=(await dialog.locator('.selection-summary').boundingBox())!,action=(await dialog.getByRole('button',{name:'Next',exact:true}).boundingBox())!;expect(summary.y+summary.height).toBeLessThanOrEqual(action.y);expect(action.y+action.height).toBeLessThanOrEqual(500);
 });
 
-for(const width of [390,1280])test('folder uploaded counts are shared by automatic and instant edit forms at '+width,async({page,app})=>{
+for(const width of [390,1280])test('folder uploaded counts are shared by the automatic edit form and the phone album at '+width,async({page,app})=>{
   await page.setViewportSize({width,height:900});await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});
   await page.route('**/api/device-sync/destinations*',route=>route.fulfill({json:{destinations:[{id:'managed',name:'openBacky storage',kind:'managed',connectorId:null,writable:true}],folders:[{id:'fixture-phone',name:'My phone',parentId:null,connectorId:null}],nextCursor:null}}));
   await page.addInitScript(()=>localStorage.setItem('openbacky.instant-backup.fixture-session',JSON.stringify({destination:{connectorId:null,parentId:'fixture-phone'},mediaTypes:['image','video'],sourceFolders:null,preserveFolders:true,createAlbums:false})));
   await open(page,app);await page.getByRole('button',{name:'Edit backup',exact:true}).click();const dialog=page.getByRole('dialog');await expect(dialog.locator('.local-folder').first()).toContainText('84 uploaded · 44 remaining');await expect(dialog.locator('.selection-summary')).toContainText('84 uploaded · 44 remaining');await dialog.getByRole('checkbox',{name:'Videos',exact:true}).uncheck();await expect(dialog.locator('.local-folder').first()).toContainText('80 uploaded · 40 remaining');await dialog.getByRole('checkbox',{name:'Videos',exact:true}).check();await dialog.getByRole('button',{name:'Close backup setup'}).click();
-  await page.getByRole('tab',{name:'On this phone'}).click();await expect(page.locator('.instant-folders').first()).toContainText('84 uploaded · 44 remaining');await page.getByRole('button',{name:/^Saved to/}).click();await expect(page.getByRole('dialog').locator('.local-folder').first()).toContainText('84 uploaded · 44 remaining');
-  mkdirSync('factory/evidence/backup-shared-ui-1020c/after',{recursive:true});await page.screenshot({animations:'disabled',path:'factory/evidence/backup-shared-ui-1020c/after/edit-counts-'+width+'.png'});await page.getByRole('button',{name:'Close backup setup'}).click();
+  await openAlbum(page,app);await expect(page.locator('.phone-album-card')).toContainText('84 uploaded · 44 remaining');
   await page.screenshot({animations:'disabled',path:'factory/evidence/backup-shared-ui-1020c/after/phone-'+width+'.png'});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
@@ -659,11 +546,10 @@ test('a native scan refreshes receipt counts even when folder and complete total
   await expect(row).toContainText('83 uploaded · 45 remaining');
 });
 
-test('legacy device Library links redirect outside the native shell too',async({page,app})=>{
-  await open(page,app);await page.goto(app+'/library?storage=device');await expect(page).toHaveURL(app+'/device-backup?tab=phone');await expect(page.getByRole('heading',{name:'Use the Android app'})).toBeVisible();
-  await page.goto(app+'/device-backup?tab=phone&task=upload');await expect(page.getByRole('heading',{name:'Use the Android app'})).toBeVisible();
+test('legacy device Library and On this phone links open Albums outside the native shell too',async({page,app})=>{
+  await open(page,app);
+  for(const old of ['/library?storage=device','/device-backup?tab=phone','/device-backup?tab=phone&task=upload']){await page.goto(app+old);await expect(page).toHaveURL(app+'/albums');await expect(page.getByRole('heading',{name:'Albums',level:1})).toBeVisible();}
 });
-
 
 for(const scenario of ['receipt','recovered','transient','new','changed','offline','mixed','legacy-server','cancel','submitting'] as const)test('Instant Backup matches gallery backups before folder upload: '+scenario,async({page,app})=>{
   await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session',background:scenario==='legacy-server'});
@@ -696,20 +582,17 @@ for(const scenario of ['receipt','recovered','transient','new','changed','offlin
   let fingerprints=0;
   await page.route('**/api/entries/existing-copy/fingerprint',route=>scenario==='transient'&&++fingerprints===1?route.abort('failed'):route.fulfill({json:{algorithm:'sha256-8m-v1',chunkSize:8*1024*1024,size:12,digests:['a'.repeat(64)]}}));
   await page.route('**/api/entries/existing-copy/download',route=>route.fulfill({status:scenario==='offline'?503:200,headers:{'Content-Length':'12'},body:''}));
-  await open(page,app);await page.getByRole('tab',{name:'On this phone'}).click();
-  const instant=page.locator('.phone-layout');
+  await open(page,app);await openAlbum(page,app);
+  const instant=page.locator('.phone-album-card');
   if(scenario==='receipt'||scenario==='recovered'||scenario==='transient'||scenario==='legacy-server'){
     await expect(instant.getByText('All 1 files uploaded')).toBeVisible();
-    if(scenario==='transient')expect(fingerprints).toBe(2);
+    // The failed fetch is retried; the album page's grid may also read the same fingerprint.
+    if(scenario==='transient')expect(fingerprints).toBeGreaterThanOrEqual(2);
     await capture(page,'instant-matched-'+scenario);
-    await instant.getByRole('button',{name:/^Saved to/}).click();
-    await expect(page.getByRole('dialog',{name:'Upload setup'}).getByText('All 1 files uploaded').first()).toBeVisible();
-    await capture(page,'instant-wizard-matched-'+scenario);
-    await page.getByRole('button',{name:'Close backup setup'}).click();
-  }else if(scenario==='mixed')await expect(instant.getByText('1 uploaded · 1 remaining')).toBeVisible();
+  }else if(scenario==='mixed')await expect(instant.getByText('All 1 files uploaded')).toBeVisible();
   else if(scenario==='offline')await expect(instant.getByText('Uploaded count unavailable')).toBeVisible();
   else await expect(instant.getByText(scenario==='new'?'0 uploaded · 125 remaining':'0 uploaded · 1 remaining')).toBeVisible();
-  await instant.getByRole('button',{name:'Upload DCIM/Camera',exact:true}).click();
+  await instant.getByRole('button',{name:'Back up album',exact:true}).click();
   await page.getByRole('dialog',{name:'Confirm folder upload'}).getByRole('button',{name:'Upload folder',exact:true}).click();
   if(scenario==='submitting'){
     const dialog=page.getByRole('dialog',{name:'Confirm folder upload'});
@@ -730,9 +613,10 @@ for(const scenario of ['receipt','recovered','transient','new','changed','offlin
     const uploads=await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>call.method==='uploadDeviceMedia'));
     expect(uploads.map((call:any)=>call.args.items.length)).toEqual([100,25]);expect(uploads[0].args).toMatchObject({deviceSessionId:'fixture-session',preserveFolders:true,destination:{connectorId:null,parentId:'fixture-phone'}});
   }else if(scenario==='mixed'){
-    await expect(page.getByRole('status')).toContainText('1 files queued');
-    const uploads=await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>call.method==='uploadFolder'||call.method==='uploadDeviceMedia'));
-    expect(uploads).toHaveLength(1);expect(uploads[0]).toMatchObject({method:'uploadFolder',args:{mediaTypes:['document'],count:1,size:17,revision:'document-snapshot',deviceSessionId:'fixture-session'}});
+    // A phone album backs up its photos and videos only; the document folder stays with Auto Backup.
+    await expect(page.getByRole('status')).toContainText('already have confirmed backups');
+    expect(await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>call.method==='uploadFolder'||call.method==='uploadDeviceMedia'))).toEqual([]);
+    expect((await page.evaluate(()=>(window as any).backupFixture.calls.filter((call:any)=>call.method==='previewFolderUpload'))).map((call:any)=>call.args.mediaTypes)).not.toContainEqual(['document']);
   }else{
     if(scenario==='offline')await expect(page.getByRole('alert')).toContainText('Could not confirm an existing backup');
     else if(scenario==='changed')await expect(page.getByRole('alert')).toContainText('This folder changed');
@@ -772,11 +656,13 @@ test('matching receipts do not cancel their own folder count check',async({page,
   await page.route('**/api/entries?*',route=>route.fulfill({json:{entries:[{id:'existing-copy',name:'fixture.jpg',size:12,created:1,parent:'fixture-phone',connector_id:null}],nextCursor:null}}));
   await page.route('**/api/entries/existing-copy/fingerprint',route=>route.fulfill({json:{algorithm:'sha256-8m-v1',chunkSize:8*1024*1024,size:12,digests:['a'.repeat(64)]}}));
   await page.route('**/api/entries/existing-copy/download',async route=>{await new Promise(resolve=>setTimeout(resolve,600));await route.fulfill({status:200,headers:{'Content-Length':'12'},body:''}).catch(()=>{});});
-  await open(page,app);await page.goto(app+'/device-backup?tab=phone&task=upload');
-  const instant=page.locator('.phone-layout');
+  await open(page,app);await openAlbum(page,app);
+  const instant=page.locator('.phone-album-card');
   await expect(instant.getByText('All 3 files uploaded')).toBeVisible({timeout:15000});
   const result=await page.evaluate(()=>{const f=(window as any).backupFixture;return {passes:f.catalogPasses,comparisons:f.comparisons};});
-  expect(result.comparisons).toBe(3);expect(result.passes).toBeLessThanOrEqual(2);
+  // The phone album page also verifies the same three files in its grid, so each file is compared once by the
+  // album card's count check and once by the grid; a restarted count check would add more passes and comparisons.
+  expect(result.comparisons).toBe(6);expect(result.passes).toBeLessThanOrEqual(3);
 });
 
 test('changing device session discards an in-flight folder count immediately',async({page,app})=>{
@@ -792,8 +678,8 @@ test('changing device session discards an in-flight folder count immediately',as
       return {...result,folders:result.folders.map((folder:any)=>({...folder,uploaded:{images:12,videos:0,documents:0}}))};
     };
   });
-  await open(page,app);await page.goto(app+'/device-backup?tab=phone&task=upload');
-  const instant=page.locator('.phone-layout');
+  await open(page,app);await openAlbum(page,app);
+  const instant=page.locator('.phone-album-card');
   await expect.poll(()=>page.evaluate(()=>(window as any).backupFixture.oldCounts.length)).toBeGreaterThan(0);
   await page.evaluate(()=>{const f=(window as any).backupFixture;f.state.deviceSessionId='replacement-session';document.dispatchEvent(new Event('visibilitychange'));});
   const first=instant.locator('.folder-upload-status').first();await expect(first).toHaveText('12 uploaded · 116 remaining');
@@ -824,7 +710,7 @@ test('background matching leaves unknown counts pending until native results arr
   await expect(row).toContainText('84 uploaded');
 });
 
-test('Upload setup shows live file check progress inside the folder step',async({page,app})=>{
+test('Backup setup shows live file check progress inside the folder step',async({page,app})=>{
   await page.setViewportSize({width:390,height:844});
   await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session',background:true});
   await page.addInitScript(()=>{
@@ -833,9 +719,8 @@ test('Upload setup shows live file check progress inside the folder step',async(
     f.state.matching={state:'queued',deviceSessionId:'fixture-session',origin:location.origin,total:0,checked:0,updatedAt:1};
   });
   await open(page,app);
-  await page.goto(app+'/device-backup?tab=phone&task=upload');
-  await page.getByRole('button',{name:'Set up uploads',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Upload setup'});
+  await page.getByRole('button',{name:'Edit backup',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Edit backup'});
   await expect(dialog.getByRole('heading',{name:'What to back up'})).toBeVisible();
   await capture(page,'upload-setup-check-progress');
   const progress=dialog.getByRole('status');

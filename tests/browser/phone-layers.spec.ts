@@ -9,18 +9,24 @@ import {pathToFileURL} from 'node:url';
 const file=pathToFileURL(resolve(process.env.VISUAL_PREVIEW_FILE||'.preview/index.html')).href;
 const preview=(page:Page,route:string,options='')=>page.goto(file+'?controls=hide'+(options?'&'+options:'')+'#'+route);
 
-async function phoneBridge(page:Page){
-  await page.addInitScript(()=>{
+async function phoneBridge(page:Page,withNavigationBar=false){
+  await page.addInitScript((withNavigationBar)=>{
     const w=window as any;w.phoneBack=[];w.phoneBars={};w.phoneExits=0;let capacitor:any;
     Object.defineProperty(w,'Capacitor',{configurable:true,get:()=>capacitor,set(value){
       if(value?.PluginHeaders&&!value.recorded){
+        if(withNavigationBar)value.PluginHeaders.push({name:'NavigationBar',methods:[{name:'setSurface',rtype:'promise'}]});
         value.recorded=true;const callback=value.nativeCallback,promise=value.nativePromise;
         value.nativeCallback=(plugin:string,method:string,options:any,listener:unknown)=>{if(plugin==='App'&&method==='addListener'&&options?.eventName==='backButton')w.phoneBack.push(listener);return callback?callback(plugin,method,options,listener):Promise.resolve('listener');};
-        value.nativePromise=(plugin:string,method:string,options:any)=>{if(plugin==='SystemBars'&&method==='setStyle'){w.phoneBars[options.bar]=options.style;return Promise.resolve({});}if(plugin==='App'){if(method==='exitApp')w.phoneExits=(w.phoneExits||0)+1;return Promise.resolve({});}return promise?promise(plugin,method,options):Promise.resolve({});};
+        value.nativePromise=(plugin:string,method:string,options:any)=>{
+          if(plugin==='NavigationBar'&&method==='setSurface'){w.darkNavigation=options.dark;return Promise.resolve({});}
+          if(plugin==='SystemBars'&&method==='setStyle'){w.phoneBars[options.bar]=options.style;return Promise.resolve({});}
+          if(plugin==='App'){if(method==='exitApp')w.phoneExits=(w.phoneExits||0)+1;return Promise.resolve({});}
+          return promise?promise(plugin,method,options):Promise.resolve({});
+        };
       }
       capacitor=value;
     }});
-  });
+  },withNavigationBar);
 }
 async function pressPhoneBack(page:Page){
   await expect.poll(()=>page.evaluate(()=>(window as any).phoneBack.length)).toBeGreaterThan(0);
@@ -137,6 +143,25 @@ test.describe('phone layers',()=>{
     await expect.poll(()=>bars(page)).toEqual({status:'LIGHT',navigation:'LIGHT'});
     await page.keyboard.press('Escape');
     await expect.poll(()=>bars(page)).toEqual({status:'DARK',navigation:'LIGHT'});
+  });
+
+  test('Android navigation follows System and explicit appearance, including open search',async({page})=>{
+    await phoneBridge(page,true);
+    await page.emulateMedia({colorScheme:'light'});
+    await preview(page,'/you','phone=1');
+    const modes=page.getByRole('group',{name:'Colour mode'});
+    const darkNavigation=()=>page.evaluate(()=>(window as any).darkNavigation);
+    await expect.poll(darkNavigation).toBe(false);
+    await modes.getByText('Dark',{exact:true}).click();
+    await expect.poll(darkNavigation).toBe(true);
+    await modes.getByText('System',{exact:true}).click();
+    await expect.poll(darkNavigation).toBe(false);
+    await page.getByRole('button',{name:'Search',exact:true}).click();
+    await page.emulateMedia({colorScheme:'dark'});
+    await expect.poll(darkNavigation).toBe(true);
+    await pressPhoneBack(page);
+    await modes.getByText('Light',{exact:true}).click();
+    await expect.poll(darkNavigation).toBe(false);
   });
 
   test('the Add sheet closes by a touch drag on its grip or title, and by a tap on the backdrop',async({page,context},info)=>{

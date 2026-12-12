@@ -540,6 +540,31 @@ class SyncRepository(
         return database.media().listAll().map { it.toModel() }
     }
 
+    suspend fun previousBackup(job: UploadJob): UploadJob? {
+        ensureOpen()
+        return database.jobs().previousBackup(job.mediaKey, job.size, job.mime)?.toModel()
+    }
+
+    /** Keep the original upload receipt when a new MediaStore revision has the same verified bytes. */
+    suspend fun reuseVerifiedBackup(claim: JobClaim, previous: UploadJob, sessionId: String): UploadJob = sessionLock.withLock {
+        ensureOpen()
+        database.withTransaction {
+            if (!hasSession(sessionId)) throw CancellationException("Device connection changed during verification.")
+            val pending = requireJob(claim.job.id)
+            if (pending.claimedBy != claim.workerId || pending.state != UploadJobState.CREATING_SESSION.name) {
+                return@withTransaction pending.toModel()
+            }
+            val receipt = requireJob(previous.id)
+            check(receipt.state == UploadJobState.COMPLETE.name && receipt.entryId == previous.entryId &&
+                receipt.mediaKey == pending.mediaKey && receipt.size == pending.size)
+            val updated = receipt.copy(sourceSignature = pending.sourceSignature,
+                localSourceSignature = pending.sourceSignature, updatedAt = clock.nowMillis())
+            database.jobs().update(updated)
+            database.jobs().delete(pending)
+            updated.toModel()
+        }
+    }
+
     suspend fun listActiveJobsForMedia(mediaKey: String): List<UploadJob> {
         ensureOpen()
         return database.jobs().listActiveByMediaKey(mediaKey).map { it.toModel() }

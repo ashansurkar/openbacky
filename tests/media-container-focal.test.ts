@@ -1,10 +1,34 @@
 import {test,expect} from 'bun:test';
 import sharp from 'sharp';
+import {photoCaptureTime} from '../media-container/photo-capture-time';
+
+test('photo capture dates read only bounded camera fields and skip invalid dates',async()=>{
+  const image=sharp({create:{width:2,height:2,channels:3,background:'white'}});
+  const tags={IFD0:{DateTime:'2020:06:01 07:30:00'},IFD2:{DateTimeOriginal:'2025:02:31 09:00:00',DateTimeDigitized:'2024:02:29 15:00:00',SubSecTimeDigitized:'123456789'}};
+  const {exif}=await sharp(await image.jpeg().withExif(tags).toBuffer()).metadata();
+  expect(photoCaptureTime(exif)).toBe(Date.UTC(2024,1,29,15,0,0,123));
+  expect(photoCaptureTime(exif!.subarray(0,12))).toBeNull();
+  // Bare big-endian TIFF with one ordinary image DateTime field.
+  const tiff=Buffer.alloc(46);
+  tiff.write('MM');tiff.writeUInt16BE(42,2);tiff.writeUInt32BE(8,4);tiff.writeUInt16BE(1,8);
+  tiff.writeUInt16BE(0x0132,10);tiff.writeUInt16BE(2,12);tiff.writeUInt32BE(20,14);tiff.writeUInt32BE(26,18);
+  tiff.write('1998:01:02 03:04:05',26);
+  expect(photoCaptureTime(tiff)).toBe(Date.UTC(1998,0,2,3,4,5));
+  for(const entries of [512,513]){
+    const dateAt=8+2+12*entries+4,directory=Buffer.alloc(dateAt+20);
+    tiff.copy(directory,0,0,22);directory.writeUInt16BE(entries,8);directory.writeUInt32BE(dateAt,18);
+    tiff.copy(directory,dateAt,26);
+    expect(photoCaptureTime(directory)).toBe(entries===512?Date.UTC(1998,0,2,3,4,5):null);
+  }
+
+  const oversized=await sharp(await image.jpeg().withExif({IFD2:{DateTimeOriginal:'2025:04:01 12:00:00',SubSecTimeOriginal:'5'.repeat(128)}}).toBuffer()).metadata();
+  expect(photoCaptureTime(oversized.exif)).toBe(Date.UTC(2025,3,1,12));
+});
 import {processJob,validJob,type Job} from '../media-container/processor';
 
 test('hosted processor stores an uncropped portrait and an attention suggestion',async()=>{
   const subject=await sharp({create:{width:180,height:180,channels:3,background:'#d69b75'}}).png().toBuffer();
-  const source=await sharp({create:{width:600,height:1000,channels:3,background:'#68746e'}}).composite([{input:subject,left:210,top:90}]).png().toBuffer();
+  const source=await sharp({create:{width:600,height:1000,channels:3,background:'#68746e'}}).composite([{input:subject,left:210,top:90}]).withExif({IFD0:{DateTime:'2026:03:11 07:00:00'},IFD2:{DateTimeOriginal:'2025:03:11 16:40:11',SubSecTimeOriginal:'125'}}).png().toBuffer();
   const job:Job={sourceUrl:'http://source.openbacky.internal/source.bin',mime:'image/png',outputs:[{variant:'library',width:420,height:768,fit:'inside',quality:82,url:'http://preview.openbacky.internal/library.webp'}]};
   expect(validJob(job)).toBe(true);
   const stored:Uint8Array[]=[],events:Record<string,unknown>[]=[];
@@ -16,6 +40,7 @@ test('hosted processor stores an uncropped portrait and an attention suggestion'
   expect(result.status).toBe(200);
   expect(stored).toHaveLength(1);
   const metadata=await sharp(stored[0]).metadata();expect([metadata.width,metadata.height]).toEqual([420,700]);
+  expect(events[0].captureTime).toBe(Date.UTC(2025,2,11,16,40,11,125));
   expect(Number(events[0].focalY)).toBeLessThan(.5);
 });
 

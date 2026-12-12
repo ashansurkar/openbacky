@@ -1,6 +1,7 @@
+import {receivedEntry} from '../src/lib/received';
 import {describe,expect,test} from 'bun:test';
 import {selectionShare,shareTitle} from '../src/lib/selection-share';
-import {addButtonLabel,addSummary,addToAlbums,addableAlbums,albumAddPlan,albumSheetTitle,failedItems,pickerAddLabel,pickerItemState,skippedNote} from '../src/lib/album-add';
+import {addButtonLabel,addSummary,addToAlbums,addableAlbums,albumAddPlan,albumSheetTitle,failedItems,pickerAddLabel,pickerItemState,skippedNote,transferButtonLabel,transferNote,transferSheetTitle,transferSummary} from '../src/lib/album-add';
 import {albumNames,deleteAlbumWording} from '../src/lib/delete-wording';
 import {guestRows,householdGrantRows,inheritedRows,linkRows,recipientRows,rowSummary} from '../src/lib/access-rows';
 
@@ -56,6 +57,19 @@ describe('adding to albums',()=>{
     expect(addSummary(results)).toBe('Added 2 photos to 2 albums. 1 photo could not be added everywhere and stay selected.');
     expect(addSummary([{album:albums[1],added:0,failed:['a']}])).toStartWith('None of the photos');
   });
+  test('copy or move to another album names the verb, the target and what stays behind',()=>{
+    expect(transferSheetTitle('copy',1)).toBe('Copy 1 photo to an album');expect(transferSheetTitle('move',3)).toBe('Move 3 photos to an album');
+    expect(transferButtonLabel([albums[1]],false,'move')).toBe('Move to Gran');expect(transferButtonLabel([albums[0],albums[1]],false,'copy')).toBe('Copy to 2 albums');
+    expect(transferButtonLabel([],true,'move')).toBe('Create and move');expect(transferButtonLabel([],false,'copy')).toBe('Choose an album');
+    expect(transferNote(2,0,'copy')).toBe('Only your own photos can be copied or moved. 2 photos added by other people stay here.');
+    expect(transferNote(0,1,'move')).toBe("1 photo can't be taken out of this album, so it is left out.");expect(transferNote(0,1,'copy')).toBe('');
+    const added=[{album:albums[1],added:2,failed:['c']}];
+    expect(transferSummary(added,'copy','Summer')).toBe('Copied 2 photos to Gran. 1 photo could not be copied and stays selected.');
+    expect(transferSummary(added,'move','Summer',{removed:2,failed:0})).toBe('Moved 2 photos to Gran. 1 photo could not be moved and stays selected.');
+    expect(transferSummary([{album:albums[1],added:2,failed:[]}],'move','Summer',{removed:1,failed:1})).toBe('Moved 1 photo to Gran. 1 photo is in Gran but still in Summer too.');
+    expect(transferSummary([{album:albums[1],added:2,failed:[]}],'move','Summer',{removed:0,failed:2})).toBe('Added 2 photos to Gran, but they could not be taken out of Summer.');
+    expect(transferSummary([{album:albums[1],added:0,failed:['a']}],'move','Summer')).toBe('None of the photos could be moved.');
+  });
   test('photos already in the album are dimmed, marked and can’t be picked',()=>{
     expect(pickerItemState({in_album:true},true)).toEqual({inAlbum:true,dimmed:true,selectable:false,selected:false,mark:'In album'});
     expect(pickerItemState({in_album:false},true)).toMatchObject({dimmed:false,selectable:true,selected:true,mark:''});
@@ -97,10 +111,22 @@ describe('share sheet rows',()=>{
     const [row]=guestRows([{id:'g',email:'guest@example.test',permission:'VIEW',status:'expired',access_expires:1,duration_hours:24,allow_download:1}],{copyInvitation:true});
     expect(row.durations.some(option=>option.value==='0')).toBe(false);expect(row.downloadsLabel).toBe('Downloads');expect(row.actions).toEqual(['copy','resend','renew']);
   });
+  test('household access to folders and files lasts until removed, like albums; older expiries stay editable',()=>{
+    const later=Date.now()+86_400_000;
+    const [lasting,expiring,outside]=recipientRows([{id:'a',household:true,permission:'VIEW',expires_at:null,allow_download:1},{id:'b',household:true,permission:'VIEW',expires_at:later,allow_download:1},{id:'c',household:false,permission:'VIEW',expires_at:null,allow_download:1}]);
+    expect(lasting).toMatchObject({expiry:'Until removed',hours:null});
+    expect(expiring.expiry).toMatch(/^Until /);expect(expiring.hours).not.toBeNull();
+    expect(outside).toMatchObject({expiry:'Until revoked',hours:'0'});
+  });
   test('links and inherited access are listed but not edited in place',()=>{
-    const [link]=linkRows([{id:'l',expires:0,allow_download:0,status:'active'}],{quick:true});
+    const [link]=linkRows([{id:'l',expires:0,allow_download:0,status:'active'}],{replaceable:true});
     expect(link).toMatchObject({kind:'link',role:null,expiry:'Until revoked',actions:['replace'],revoke:'Revoke',downloadsEditable:false});
     const [inherited]=inheritedRows([{share_id:'s',recipient:'p',display_name:'Ana',folder_name:'Trips',permission:'MANAGE',expires_at:null,allow_download:1}]);
     expect(inherited).toMatchObject({detail:'Via Trips',roles:[],revoke:'',downloadsEditable:false});
   });
+});
+
+test('received album rows keep your own file’s folder for Reveal in Files',()=>{
+  expect(receivedEntry({id:'a',type:'file',kind:'image',owner:'me',parent:'folder-1',connector_id:'c1'})).toMatchObject({parent:'folder-1',connector_id:'c1'});
+  expect(receivedEntry({id:'b',type:'file',kind:'image'})).toMatchObject({parent:null,connector_id:null});
 });

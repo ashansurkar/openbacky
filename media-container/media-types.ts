@@ -23,6 +23,12 @@ export function resolveMediaMime(name:string,mime:unknown){
   const inferred=GENERIC.has(type)||type==='image/tiff'&&isRawName(name)?mimeForName(name):null;
   return ((inferred||type||'application/octet-stream')+parameters).slice(0,200);
 }
+/** A camera RAW file, including legacy entries stored without a useful type. */
+export const isRawEntry=(entry:{name?:string|null;mime?:string|null})=>isRawMime(resolveMediaMime(entry.name||'',entry.mime));
+/** Photos the editor saves in place: JPEG and PNG. */
+export function supportsPhotoEdit(mime:unknown){return /^image\/(jpeg|jpg|png)$/i.test(String(mime||''));}
+/** Photos the editor opens and saves as a copy: JPEG, PNG and camera RAW (edited from a picture made from it, see rawEditSource). */
+export const supportsPhotoCopy=(entry:{name?:string|null;mime?:string|null})=>supportsPhotoEdit(entry.mime)||isRawEntry(entry);
 /** SQL `lower(name) GLOB` list for the media tabs, built from the same tables. */
 const globs=(extensions:string[])=>extensions.map(extension=>`lower(name) GLOB '*.${extension}'`).join(' OR ');
 // Legacy RAW entries may have no useful MIME. An explicit unrelated type takes precedence.

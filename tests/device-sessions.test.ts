@@ -132,6 +132,7 @@ test('device scopes exclude setup, users, connectors, shares, trash and contribu
   const scope=expected('scope-denied-trash');
   for(const [method,path,body] of [
     ['POST','/auth/setup',{email:'x@example.test',password:'long-test-password',setupToken:'device-setup-key-long-enough-key'}],
+    ['GET','/release'],
     ['GET','/users'],
     ['GET','/connectors'],
     ['GET','/search'],

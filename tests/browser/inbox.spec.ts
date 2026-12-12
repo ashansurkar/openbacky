@@ -101,3 +101,20 @@ for(const [name,viewport] of [['desktop',{width:1280,height:900}],['mobile',{wid
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:join(evidence,'after-copy-'+name+'.png'),animations:'disabled'});
 });
+
+test('a signed-out notification tap returns to Inbox after sign-in',async({page,app})=>{
+ // As the Android app, which otherwise opens Photos after sign-in.
+ await page.addInitScript(()=>{const w=window as any;w.androidBridge={};w.Capacitor={PluginHeaders:[],nativeCallback:()=>Promise.resolve('fixture'),nativePromise:async()=>({})};});
+ expect((await page.request.post(app+'/api/auth/setup',{headers:{'X-Openbacky':'1'},data:{email:'return@example.test',password:'return-test-password',setupToken:'inbox-synthetic-fixture-long-enough-key'}})).ok()).toBe(true);
+ await page.context().clearCookies();
+ // The phone notification opens /inbox; signed out, it shows sign-in first.
+ await page.goto(app+'/inbox');await expect(page).toHaveURL(app+'/login');
+ await page.getByLabel('Email',{exact:true}).fill('return@example.test');await page.getByLabel('Password',{exact:true}).fill('return-test-password');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page).toHaveURL(app+'/inbox');
+ // The return is used once: the next sign-in lands on the home view.
+ await page.context().clearCookies();await page.goto(app+'/login');
+ await page.getByLabel('Email',{exact:true}).fill('return@example.test');await page.getByLabel('Password',{exact:true}).fill('return-test-password');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page).not.toHaveURL(/\/(inbox|login)$/);
+});

@@ -20,7 +20,7 @@ async function hash(client:S3Client,bucket:string,key:string){
 }
 let copied=0,verified=0,bytes=0;
 try{
-  for(const prefix of ['managed/','openbacky/previews/','openbacky/avatars/']){
+  for(const prefix of ['managed/','openbacky/previews/','openbacky/avatars/','openbacky/album-films/']){
     let cursor:string|undefined;
     do{
       const page=await r2.send(new ListObjectsV2Command({Bucket:r2Bucket,Prefix:prefix,ContinuationToken:cursor,MaxKeys:100}));

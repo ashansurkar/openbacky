@@ -62,6 +62,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="app.openbacky.com" android:pathPrefix="/login" />
+                <!-- Album links open in the app for people with access (hosted only; AppLinkPolicy). -->
+                <data android:scheme="https" android:host="app.openbacky.com" android:pathPrefix="/a/" />
             </intent-filter>
 
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
@@ -92,5 +94,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver android:name=".HighlightsWidget" android:label="@string/highlights_widget_title" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/highlights_widget"/>
+        </receiver>
     </application>
 </manifest>

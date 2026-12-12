@@ -48,7 +48,7 @@ export function addressRoute(pathname:string,search=''):ShellRoute{
   if(path==='/'||path==='/library')return {view:'files',libraryMode:mode,parent:null};
   if(path===recentPath)return {view:'files',libraryMode:'media',parent:null};
   if(path==='/storage/free-up-space')return {view:'free-up-space'};
-  if(/^\/albums(\/[0-9a-f-]{36})?$/.test(path))return {view:'albums'};
+  if(/^\/albums(\/[0-9a-f-]{36}|\/phone)?$/.test(path))return {view:'albums'};
   if(/^\/received(\/[0-9a-f-]{36})?$/.test(path))return {view:'received'};
   if(path===sharedPath)return {view:sharedSideOf(params)==='links'?'shares':'received'};
   const page=/^\/([a-z-]+)$/.exec(path);
@@ -121,12 +121,11 @@ export const cleanupOrigin=(from:string):CleanupOrigin=>from==='free-up-space'||
 
 /**
  * The back arrow on Backup and phone cleanup. Opened as the Backup tab, Backup has none (the
- * tab is a home); reached from You or Storage, it leads back there. A phone task inside
- * Backup always returns to On this phone, and cleanup returns to where it was opened.
+ * tab is a home); reached from You or Storage, it leads back there, and cleanup returns to where
+ * it was opened.
  */
-export function backupBack(view:'device-backup'|'device-cleanup',from:BackupOrigin,phoneTask=false):{label:string;to:'phone'|'you'|'storage'|'free-up-space'|'device-backup'}|null{
+export function backupBack(view:'device-backup'|'device-cleanup',from:BackupOrigin):{label:string;to:'you'|'storage'|'free-up-space'|'device-backup'}|null{
   if(view==='device-backup'){
-    if(phoneTask)return {label:'Back to On this phone',to:'phone'};
     return from==='you'?{label:'Back to You',to:'you'}:from==='storage'?{label:'Back to Storage',to:'storage'}:null;
   }
   return from==='free-up-space'?{label:'Back to Free up space',to:'free-up-space'}:from==='you'?{label:'Back to You',to:'you'}:from==='storage'?{label:'Back to Storage',to:'storage'}:{label:'Back to Backup',to:'device-backup'};

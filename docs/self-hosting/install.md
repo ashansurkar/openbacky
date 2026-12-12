@@ -3,16 +3,17 @@ title: Install with Docker Compose
 description: Start openBacky on your server in a few minutes, create the administrator account and invite your household.
 slug: install
 order: 2
+updated: 12 December 2026
 ---
 
-These steps install openBacky **0.3.0-rc.1**, a release candidate of the first beta. Every command runs
+These steps install openBacky **0.3.0-rc.2**, a release candidate. Every command runs
 on the server.
 
 ## 1. Create a folder and download the Compose file
 
 ```sh
 mkdir openbacky && cd openbacky
-curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.1/compose.release.yaml
+curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.2/compose.release.yaml
 ```
 
 The Compose file runs the container with a read-only filesystem, no extra privileges and a named volume,
@@ -24,13 +25,13 @@ Create a file named `.env` next to `compose.yaml`:
 
 ```sh
 cat > .env <<EOF
-OPENBACKY_IMAGE=docker.io/ashishansurkar/openbacky:0.3.0-rc.1
+OPENBACKY_VERSION=0.3.0-rc.2
 PUBLIC_ORIGIN=http://localhost:8080
 SETUP_TOKEN=$(openssl rand -base64 32)
 EOF
 ```
 
-- `OPENBACKY_IMAGE` pins the exact version. Change it only when you choose to upgrade.
+- `OPENBACKY_VERSION` pins the exact release. Change it only when you choose to upgrade.
 - `PUBLIC_ORIGIN` is the address people type into their browser, with no trailing slash. Keep
   `http://localhost:8080` for now; when you put openBacky behind HTTPS, set it to that address, for
   example `https://files.example.com`.
@@ -89,10 +90,14 @@ they also work through proxies that limit request size, such as Cloudflare.
 
 ## Updating to a new version
 
+When a newer release is published on GitHub, administrators see a notice on the You and Account
+pages, with a link to its release notes. The server never updates itself.
+
 1. Read the release notes for the new version.
 2. Stop openBacky and back up the whole `openbacky_data` volume.
-3. Change `OPENBACKY_IMAGE` in `.env` to the new version, then run `docker compose pull` and
-   `docker compose up -d`.
+3. Change the version in `.env`, then run `docker compose pull` and `docker compose up -d`. Compose
+   files from releases after 0.3.0-rc.1 read `OPENBACKY_VERSION`, such as `OPENBACKY_VERSION=0.3.0`;
+   the 0.3.0-rc.1 file reads the full `OPENBACKY_IMAGE`.
 
 openBacky upgrades its database automatically when it starts. An older version refuses to start on a
 newer database, so keep your backup until you are happy with the new version.

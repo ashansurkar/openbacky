@@ -1,0 +1,4 @@
+# Downloaded music, photos, captures and renders stay local; credits are tracked in media-credits.md.
+media/
+out/
+.venv/

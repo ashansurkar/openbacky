@@ -115,7 +115,7 @@ export type MediaObservedState = (typeof MEDIA_OBSERVED_STATES)[number];
 export type ActorKind = 'browser' | 'device' | 'guest' | 'public';
 export type NativePlatform = 'android';
 export type PushProvider = 'webpush' | 'fcm';
-export const NATIVE_INBOX_KINDS=['contribution','album-access','album-shared','share-access','access-removed','reaction','album-updated','private-share'] as const;
+export const NATIVE_INBOX_KINDS=['contribution','album-access','album-shared','share-access','access-removed','reaction','album-updated','private-share','access-request'] as const;
 export type NativeInboxPushPayload={category:'inbox_changed';route:'/inbox';kind?:typeof NATIVE_INBOX_KINDS[number];count?:string;media?:'photos'|'videos'|'items';target?:'album'|'folder'};
 
 export type NativePushAvailability = 'hosted-fcm' | 'self-hosted-disabled' | 'unavailable';
@@ -239,6 +239,8 @@ export type Capabilities = {
   /** Absent on older Android builds, which would ignore album targets and upload to the Library instead. */
   albumUpload?: boolean;
   albumPersonalCopy?: boolean;
+  /** The ShareSheet plugin is safe to call. Absent on 0.4.32 and older, whose sheet crashed the app. */
+  shareSheet?: boolean;
   folderBackup: boolean;
   instantFolderBackup?: boolean;
   folderUploadCounts?: boolean;
@@ -251,6 +253,7 @@ export type Capabilities = {
   devicePhotoOriginal?: boolean;
   deviceVideoPlayback?: boolean;
   deviceMediaSort?: boolean;
+  deviceContentDates?: boolean;
   deviceStatusCache?: boolean;
   deviceTrash?: boolean;
   nativePush: NativePushCapability;
@@ -321,7 +324,7 @@ export type DeviceStatusCacheRequest = {accountId:string;origin:string;deviceSes
 export type DeviceMedia = DeviceMediaSelection & {name:string;kind:MediaKind;mime?:string|null;size:number;addedAt:number;takenAt?:number|null;modifiedAt:number;folderId:string;folderPath:string;backups:DeviceMediaBackup[];cachedStatus?:DeviceCachedStatus};
 export type DeviceMediaPage = {items:DeviceMedia[];total:number;deviceTotal?:number;snapshot?:string;nextCursor:string|null;limitedAccess:boolean;deviceSessionId:string|null;origin:string|null};
 export type DeviceMediaSort = 'newest'|'largest'|'smallest';
-export type DeviceMediaQuery = {ids?:string[];cursor?:string|null;limit?:number;folder?:string;search?:string;cacheAccountId?:string;sort?:DeviceMediaSort};
+export type DeviceMediaQuery = {ids?:string[];cursor?:string|null;limit?:number;folder?:string;search?:string;cacheAccountId?:string;sort?:DeviceMediaSort|'content';takenFromMs?:number;takenUntilMs?:number};
 export type DeviceUploadRequest = {items:DeviceMediaSelection[];destination:SyncDestination;preserveFolders:boolean;createAlbums:boolean;deviceSessionId:string};
 export type DeviceUploadResult = {jobs:{id:string;state:UploadJobState}[];skipped:number};
 
@@ -486,6 +489,11 @@ export type SharedImportPlugin = {
 };
 
 export type PickUploadsResult = CommandResult & { skipped: number };
+
+/** Android's share sheet for a link: plain text only, never files or URI grants. Older apps lack it; callers fall back. */
+export type ShareSheetPlugin = {
+  sendText(input:{text:string;title?:string}):Promise<Record<string,never>>;
+};
 
 export type CommandResult = {
   status: SyncCommandStatus;

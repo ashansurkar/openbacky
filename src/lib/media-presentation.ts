@@ -1,4 +1,5 @@
 import type {Entry} from './api';
+import {cameraInstant} from './photo-calendar';
 
 export type MediaSort='uploaded'|'created'|'name'|'type'|'size';
 export const isDateSort=(sort:MediaSort)=>sort==='created'||sort==='uploaded';
@@ -20,6 +21,18 @@ export function relativeTime(value:number,now=Date.now()){
 export function cappedList<T>(items:T[],cap:number,expanded=false){const shown=expanded||items.length<=cap+1?items:items.slice(0,cap);return{shown,more:items.length-shown.length};}
 
 export function mediaDate(entry:Pick<Entry,'capture_time'|'created'>){return entry.capture_time??entry.created??0;}
+
+type CalendarEntry=Pick<Entry,'created'|'capture_time'|'preview_kind'>;
+/** Convert stored camera wall time to the local calendar once. Videos and upload times already represent instants. */
+export function photoCalendarTime(entry:CalendarEntry){
+  if(entry.capture_time==null||entry.preview_kind!=='image')return mediaDate(entry);
+  return cameraInstant(entry.capture_time,instant=>{
+    const local=new Date(instant),wall=new Date(instant);
+    wall.setUTCFullYear(local.getFullYear(),local.getMonth(),local.getDate());
+    wall.setUTCHours(local.getHours(),local.getMinutes(),local.getSeconds(),local.getMilliseconds());
+    return wall.getTime()-instant;
+  });
+}
 
 /** Image EXIF dates have no timezone; the decoder stores their wall-clock fields in UTC slots. */
 export function formatCaptureTime(value:number,image:boolean,options:Intl.DateTimeFormatOptions){return new Date(value).toLocaleString(undefined,{...options,...(image?{timeZone:'UTC'}:{})});}
@@ -58,10 +71,10 @@ function groupLabel(stamp:number,grouping:DateGrouping,now=new Date()){
   if(grouping==='month')return value.toLocaleDateString(undefined,{month:'long',year:'numeric'});
   return String(value.getFullYear());
 }
-export function groupEntries<T extends Pick<Entry,'created'|'capture_time'>>(items:T[],grouping:DateGrouping='day',direction:SortDirection='desc',sort:MediaSort='uploaded'){
+export function groupEntries<T extends Pick<Entry,'created'|'capture_time'>>(items:T[],grouping:DateGrouping='day',direction:SortDirection='desc',sort:MediaSort='uploaded',contentTime:(entry:T)=>number=mediaDate){
   if(grouping==='none'||!isDateSort(sort))return[{key:'all',label:'All items',stamp:0,entries:items}];
   const groups=new Map<number,T[]>();
-  for(const entry of items){const stamp=groupStart(new Date(sort==='uploaded'?entry.created:mediaDate(entry)),grouping).getTime();const group=groups.get(stamp);if(group)group.push(entry);else groups.set(stamp,[entry]);}
+  for(const entry of items){const stamp=groupStart(new Date(sort==='uploaded'?entry.created:contentTime(entry)),grouping).getTime();const group=groups.get(stamp);if(group)group.push(entry);else groups.set(stamp,[entry]);}
   return[...groups].sort(([first],[second])=>(first-second)*(direction==='asc'?1:-1)).map(([stamp,entries])=>({key:String(stamp),label:groupLabel(stamp,grouping),stamp,entries}));
 }
 

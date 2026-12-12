@@ -40,6 +40,8 @@ internal object NativeSyncJson {
         put("pickedUpload", true)
         put("albumUpload", true)
         put("albumPersonalCopy", true)
+        // The ShareSheet plugin opens from the main thread; 0.4.32 and older crashed, so the web only uses it here.
+        put("shareSheet", true)
         put("folderBackup", true)
         put("instantFolderBackup", true)
         put("folderUploadCounts", true)
@@ -51,6 +53,7 @@ internal object NativeSyncJson {
         put("devicePhotoOriginal", true)
         put("deviceVideoPlayback", true)
         put("deviceMediaSort", true)
+        put("deviceContentDates", true)
         put("deviceStatusCache", true)
         put("deviceTrash", Build.VERSION.SDK_INT >= 30)
         put("nativePush", pushCapability(nativePush))

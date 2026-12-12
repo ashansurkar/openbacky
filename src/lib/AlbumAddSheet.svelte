@@ -1,5 +1,6 @@
 <script lang="ts">
-  import {Images,FolderOpen,ChevronRight} from '@lucide/svelte';
+  import {Images,FolderOpen,ChevronRight,Film} from '@lucide/svelte';
+  import AlbumVideos from './AlbumVideos.svelte';
   import Sheet from './shell/Sheet.svelte';
   import CollectionUpload from './CollectionUpload.svelte';
 
@@ -7,11 +8,13 @@
     open?:boolean;albumId:string;albumTitle:string;shareId?:string;folder?:string;canChange?:boolean;origin?:HTMLElement|null;
     onLibrary:()=>void;onChange:()=>void;onQueued:(text:string)=>void;onComplete:()=>void;
   }=$props();
+  let videos=$state(false);
 </script>
 
 <Sheet bind:open title={'Add to '+albumTitle} description={canChange?'Choose photos from your library or upload new ones.':'Choose photos from your library or upload to this shared album.'} {origin} className="album-add-sheet" closeLabel="Close add options">
   <div class="album-add-options">
     <button type="button" class="album-add-option lead" onclick={()=>{open=false;onLibrary();}}><span class="option-icon" aria-hidden="true"><Images size={24}/></span><span><strong>From your library</strong><small>Choose existing photos. They stay in your Library.</small></span><ChevronRight size={20} aria-hidden="true"/></button>
+    {#if canChange&&!shareId}<button type="button" class="album-add-option" onclick={()=>{open=false;videos=true;}}><span class="option-icon" aria-hidden="true"><Film size={24}/></span><strong>Album videos</strong><ChevronRight size={20} aria-hidden="true"/></button>{/if}
     <div class="album-add-option upload">
       <span class="option-text"><strong>Upload new photos</strong><small>{!canChange?'New uploads go to the folder the album owner chose for this album.':'New uploads are saved in the album’s upload folder and appear in Photos too.'}</small></span>
       {#if !shareId}<div class="upload-folder"><FolderOpen size={18} aria-hidden="true"/><span><small>Saving to</small><strong>{folder||'openBacky storage'}</strong></span>{#if canChange}<button type="button" class="secondary small" onclick={()=>{open=false;onChange();}}>Change</button>{/if}</div>{/if}
@@ -19,6 +22,7 @@
     </div>
   </div>
 </Sheet>
+{#if videos&&canChange&&!shareId}{#key albumId}<AlbumVideos {albumId} {albumTitle} onClose={()=>videos=false}/>{/key}{/if}
 
 <style>
   .album-add-options{display:grid;gap:12px}

@@ -4,13 +4,21 @@
 export type Zoom={scale:number;x:number;y:number};
 export type Point={x:number;y:number};
 export const minZoom=1,maxZoom=4,doubleTapZoom=2.5;
+/** The scales a zoom may settle at. The viewer uses 1 to 4; the photo editor goes up to twice 100%. */
+export type ZoomLimits={min:number;max:number};
+const viewerLimits:ZoomLimits={min:minZoom,max:maxZoom};
+
+/** A wheel movement in pixels, whatever unit the browser reports (Firefox often reports lines). */
+export const wheelPixels=(delta:number,mode:number,page:number)=>mode===1?delta*16:mode===2?delta*page:delta;
+/** The zoom factor for a Ctrl or Cmd wheel or a trackpad pinch: about a quarter per mouse notch, capped per event. */
+export const wheelZoom=(pixels:number)=>2**(-Math.max(-120,Math.min(120,pixels))/240);
 
 /** How far a picture of `size` px can pan at `scale` before an edge comes inside the box. */
 export const panLimit=(size:number,scale:number)=>Math.max(0,size*(scale-1)/2);
 
-/** The zoom kept inside its limits: scale in [1, 4] and pans that keep the picture covering its box. */
-export function clampZoom(zoom:Zoom,box:{width:number;height:number}):Zoom{
-  const scale=Math.min(maxZoom,Math.max(minZoom,zoom.scale)),lx=panLimit(box.width,scale),ly=panLimit(box.height,scale);
+/** The zoom kept inside its limits (1 to 4 unless given) with pans that keep the picture covering its box. */
+export function clampZoom(zoom:Zoom,box:{width:number;height:number},limits=viewerLimits):Zoom{
+  const scale=Math.min(limits.max,Math.max(limits.min,zoom.scale)),lx=panLimit(box.width,scale),ly=panLimit(box.height,scale);
   return scale===1?{scale,x:0,y:0}:{scale,x:Math.max(-lx,Math.min(lx,zoom.x)),y:Math.max(-ly,Math.min(ly,zoom.y))};
 }
 
@@ -25,10 +33,10 @@ export function zoomAt(zoom:Zoom,scale:number,point:Point):Zoom{
  * under it as they spread and move. Points are relative to the box centre. Past the limits the
  * scale resists (a soft rubber band); the release springs it back with `clampZoom`.
  */
-export function pinchZoom(start:Zoom,startMid:Point,startDistance:number,mid:Point,distance:number):Zoom{
+export function pinchZoom(start:Zoom,startMid:Point,startDistance:number,mid:Point,distance:number,limits=viewerLimits):Zoom{
   let scale=start.scale*(startDistance>0?distance/startDistance:1);
-  if(scale<minZoom)scale=minZoom-(minZoom-scale)*.35;
-  else if(scale>maxZoom)scale=maxZoom+(scale-maxZoom)*.35;
+  if(scale<limits.min)scale=limits.min-(limits.min-scale)*.35;
+  else if(scale>limits.max)scale=limits.max+(scale-limits.max)*.35;
   const qx=(startMid.x-start.x)/start.scale,qy=(startMid.y-start.y)/start.scale;
   return {scale,x:mid.x-scale*qx,y:mid.y-scale*qy};
 }

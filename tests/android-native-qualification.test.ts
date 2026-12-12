@@ -15,6 +15,7 @@ describe('Android native Slice 9/10 hardening artifacts',()=>{
     expect(manifest).toContain('android:path="/login"');
     expect(manifest).toContain('android:autoVerify="true"');
     expect(manifest).toContain('android:pathPrefix="/login"');
+    expect(manifest).toContain('android:pathPrefix="/a/"');
     expect(manifest).toContain('@xml/backup_rules');
     expect(manifest).toContain('@xml/data_extraction_rules');
     for(const file of ['android/app/src/main/res/xml/backup_rules.xml','android/app/src/main/res/xml/data_extraction_rules.xml']){

@@ -1,22 +1,16 @@
 <script lang="ts">
-  import {onMount,tick} from 'svelte';
+  import {onMount} from 'svelte';
   import {api} from './api';
-  import {allowanceLabel} from './hosted-plans';
-  import {Plus,Trash2,SlidersHorizontal,Gift,Plug,ChevronRight} from '@lucide/svelte';
+  import {Plus,Trash2,SlidersHorizontal,Plug,ChevronRight} from '@lucide/svelte';
   import AdminPayments from './AdminPayments.svelte';
   import {relativeDay} from './admin-storage-view';
-  import {paymentSettings,type ConfigEntry,type ConfigResponse,type GiftSummary,type PaymentsStatus,type ServiceStatus} from './admin-config';
+  import {paymentSettings,type ConfigEntry,type ConfigResponse,type PaymentsStatus,type ServiceStatus} from './admin-config';
   import './you-sections.css';
   import {focusDialog,trapFocus} from './dialog';
 
   let entries=$state<ConfigEntry[]>([]),payments=$state<PaymentsStatus>(),services=$state<ServiceStatus[]>();
   let drafts=$state<Record<string,string>>({}),loading=$state(true),busy=$state(''),error=$state(''),notice=$state('');
   let kind=$state<'flag'|'variable'>('flag'),name=$state(''),value=$state(''),description=$state(''),enabled=$state(false),confirmDelete=$state('');
-  type GiftAccount={accountId:string;email:string;householdId:string;householdName:string;baseBytes:number;giftBytes:number;limitBytes:number};
-  const GB=1024**3;
-  let email=$state(''),recipient=$state<GiftAccount|null>(null),giftGB=$state<number>(),giftBusy=$state<''|'lookup'|'save'>(''),giftError=$state(''),giftNotice=$state('');
-  let gifts=$state<GiftSummary[]>(),giftTotal=$state(0),amountInput=$state<HTMLInputElement>();
-  const proposedBytes=$derived(recipient&&giftGB!==undefined&&giftGB!==null&&Number.isSafeInteger(giftGB)&&giftGB>=0?recipient.baseBytes+giftGB*GB:null);
 
   // With the Payments panel shown, its two settings are edited there only.
   const others=$derived(payments?entries.filter(entry=>!paymentSettings.includes(entry.name)):entries);
@@ -26,28 +20,6 @@
   const servicesReady=$derived(services?.filter(item=>item.configured).length??0);
   const updated=(stamp:number)=>'Updated '+relativeDay(stamp);
 
-  function clearRecipient(){recipient=null;giftGB=undefined;giftError='';giftNotice='';}
-  async function findHousehold(){
-    if(giftBusy)return;
-    clearRecipient();giftBusy='lookup';
-    try{recipient=await api('/admin/storage-gift/lookup','POST',{email:email.trim()}) as GiftAccount;giftGB=recipient.giftBytes/GB;}
-    catch(e){giftError=(e as Error).message;}finally{giftBusy='';}
-  }
-  async function lookupGift(event:SubmitEvent){event.preventDefault();await findHousehold();}
-  async function editGift(address:string){email=address;await findHousehold();await tick();amountInput?.focus();}
-  async function saveGift(event:SubmitEvent){
-    event.preventDefault();if(!recipient||giftBusy)return;
-    giftBusy='save';giftError='';giftNotice='';
-    try{
-      const {email,accountId,householdId,giftBytes:previousGiftBytes}=recipient;
-      recipient=await api('/admin/storage-gift','PUT',{email,accountId,householdId,previousGiftBytes,giftGB}) as GiftAccount;
-      giftGB=recipient.giftBytes/GB;
-      giftNotice=`Saved. The household now has ${allowanceLabel(recipient.limitBytes)} of managed storage.`;
-      void loadGifts();
-    }catch(e){giftError=(e as Error).message;}finally{giftBusy='';}
-  }
-  // The gift list is an extra; a failure there leaves the lookup working.
-  async function loadGifts(){try{const result=await api('/admin/storage-gift') as {gifts?:GiftSummary[];total?:number};if(Array.isArray(result?.gifts)){gifts=result.gifts;giftTotal=result.total??result.gifts.length;}}catch{gifts=undefined;}}
   async function loadConfig(){
     const result=await api('/admin/config') as ConfigResponse;
     // A variable being edited keeps its unsaved text when the page refreshes after a Payments change.
@@ -55,7 +27,7 @@
     drafts=Object.fromEntries(result.entries.filter(entry=>entry.kind==='variable').map(entry=>[entry.name,entry.name in drafts&&drafts[entry.name]!==saved[entry.name]?drafts[entry.name]:String(entry.value)]));
     entries=result.entries;payments=result.payments;services=result.services;
   }
-  async function load(){loading=true;error='';try{await Promise.all([loadConfig(),loadGifts()]);}catch(e){error=(e as Error).message;}finally{loading=false;}}
+  async function load(){loading=true;error='';try{await loadConfig();}catch(e){error=(e as Error).message;}finally{loading=false;}}
   onMount(()=>{void load();});
   async function run(key:string,action:()=>Promise<void>){busy=key;error='';notice='';try{await action();}catch(e){error=(e as Error).message;}finally{busy='';}}
   async function create(event:SubmitEvent){
@@ -77,38 +49,6 @@
   {#if error&&loading===false&&!entries.length&&!payments}<div class="error you-error" role="alert">{error}</div>{/if}
   {#if payments}<AdminPayments {payments} onChanged={loadConfig} descriptions={Object.fromEntries(entries.map(entry=>[entry.name,entry.description]))}/>
   {:else if !loading&&entries.some(entry=>paymentSettings.includes(entry.name))}<p class="you-note warn" role="status">Payment status couldn’t load. The live checkout settings are under Other settings.</p>{/if}
-
-  <section class="config-panel" aria-labelledby="gift-title">
-    <div class="config-section-heading"><span class="you-icon" aria-hidden="true"><Gift size={20}/></span><div><h2 id="gift-title">Storage gifts</h2><p>Give a household extra managed storage at no charge. The gift carries over when their plan changes.</p></div>{#if gifts}<span class="you-chip quiet">{giftTotal} {giftTotal===1?'household':'households'}</span>{/if}</div>
-    <div class="gift-body">
-      <form class="gift-row" onsubmit={lookupGift}>
-        <label>Account email<input name="recipientEmail" type="email" required maxlength="254" autocomplete="off" spellcheck="false" autocapitalize="none" bind:value={email} oninput={clearRecipient} disabled={!!giftBusy}/></label>
-        <button class="secondary" disabled={!!giftBusy}>{giftBusy==='lookup'?'Looking up…':'Find household'}</button>
-      </form>
-      {#if recipient}
-        <div class="gift-details" role="status"><strong>{recipient.householdName}</strong> · {recipient.email}<p>The household has {allowanceLabel(recipient.limitBytes)} ({allowanceLabel(recipient.baseBytes)} base + {allowanceLabel(recipient.giftBytes)} gifted).</p></div>
-        <form onsubmit={saveGift}>
-          <div class="gift-row"><label>Total gift (GB)<input bind:this={amountInput} name="giftGB" type="number" min="0" step="1" inputmode="numeric" required bind:value={giftGB} oninput={()=>{giftNotice='';giftError='';}} disabled={!!giftBusy} aria-describedby="gift-help"/></label>
-            <button class="primary" disabled={!!giftBusy||proposedBytes===recipient.limitBytes}>{giftBusy==='save'?'Saving…':'Save gift'}</button></div>
-          <p id="gift-help">Enter 0 to remove the gift.{#if proposedBytes!==null&&proposedBytes!==recipient.limitBytes} The new allowance will be <strong>{allowanceLabel(proposedBytes)}.</strong>{/if}</p>
-        </form>
-      {/if}
-      {#if giftError}<p class="you-error" role="alert">{giftError}</p>{/if}
-      {#if giftNotice}<p class="you-note" role="status">{giftNotice}</p>{/if}
-    </div>
-    {#if gifts}
-      {#if gifts.length}
-        <ul class="gift-list" aria-label="Households with a gift">
-          {#each gifts as gift (gift.householdId)}
-            <li><div class="gift-who"><strong>{gift.householdName}</strong><small>{gift.email??'No active account'} · {updated(gift.updated)}</small></div>
-              <div class="gift-amount"><strong>{allowanceLabel(gift.giftBytes)}</strong><small>{allowanceLabel(gift.limitBytes)} in total</small></div>
-              {#if gift.email}<button class="secondary small" aria-label={'Edit the gift for '+gift.householdName} disabled={!!giftBusy} onclick={()=>editGift(gift.email!)}>Edit</button>{/if}</li>
-          {/each}
-        </ul>
-        {#if giftTotal>gifts.length}<p class="list-note">Showing the {gifts.length} largest gifts of {giftTotal}.</p>{/if}
-      {:else}<p class="list-note">No household has a gift yet.</p>{/if}
-    {/if}
-  </section>
 
   {#if services}
     <section class="config-panel" aria-labelledby="services-title">
@@ -144,18 +84,11 @@
 </div>
 
 <style>
-  .gift-body{display:grid;gap:16px;padding:18px 20px}.gift-row{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.gift-row label{display:grid;gap:6px;font-size:.875rem;font-weight:600;flex:1 1 16rem;max-width:28rem}.gift-row input{width:100%;min-width:0;height:48px;border:1px solid var(--control);border-radius:var(--radius-field);padding:0 14px;background:var(--surface);color:var(--ink);font:inherit}.gift-row button{min-height:44px}.gift-details{border-top:1px solid var(--line);padding-top:14px;overflow-wrap:anywhere}.gift-body p{margin:0}.gift-details p,#gift-help{color:var(--muted);font-size:.875rem;margin-top:5px}
-  .gift-list{margin:0;padding:0 20px;list-style:none;border-top:1px solid var(--line)}
-  .gift-list li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.gift-list li:first-child{border-top:0}
-  .gift-who{flex:1;min-width:0}.gift-who strong,.gift-amount strong{display:block;font-weight:600;overflow-wrap:anywhere}
-  .gift-who small,.gift-amount small{display:block;color:var(--muted);font-size:.8125rem;overflow-wrap:anywhere}
-  .gift-amount{flex:none;text-align:right;font-variant-numeric:tabular-nums}
-  .list-note{margin:0;padding:12px 20px 16px;color:var(--muted);font-size:.875rem;border-top:1px solid var(--line)}
   /* Row lines sit under each item; the panel clips the last row's line. */
   .services{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));column-gap:24px;margin:0 0 -1px;padding:0 20px;list-style:none}
   .services li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
   .services strong{display:block;font-weight:600}.services small{display:block;color:var(--muted);font-size:.8125rem}
-  @media(max-width:680px){.gift-body{padding:16px}.gift-row label{flex-basis:100%;max-width:none}.gift-list,.services{padding-left:16px;padding-right:16px}.list-note{padding:12px 16px 14px}}
+  @media(max-width:680px){.services{padding-left:16px;padding-right:16px}}
   .config-page{max-width:900px;display:grid;gap:16px;padding-bottom:40px}.config-notice{margin:0 20px}
   .config-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);overflow:hidden}
   .config-section-heading{display:flex;align-items:center;gap:14px;padding:18px 20px;border-bottom:1px solid var(--line)}.config-section-heading>div{flex:1;min-width:0}.config-section-heading h2{font-size:1.125rem;font-weight:650;margin:0 0 2px}.config-section-heading p{margin:0;color:var(--muted);font-size:.875rem}

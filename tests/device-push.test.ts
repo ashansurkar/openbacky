@@ -19,12 +19,13 @@ function fixture(){
   sql.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE users(id TEXT PRIMARY KEY,disabled INTEGER DEFAULT 0);
     CREATE TABLE device_sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,secret_hash TEXT NOT NULL UNIQUE,label TEXT,platform TEXT NOT NULL CHECK(platform='android'),app_version TEXT,created INTEGER NOT NULL,last_used INTEGER,revoked_at INTEGER);
+    CREATE TABLE recipient_shares(id TEXT PRIMARY KEY,album_id TEXT);
     CREATE TABLE notifications(id INTEGER PRIMARY KEY,recipient TEXT,created INTEGER);
     INSERT INTO users(id) VALUES('alice'),('bob');
     INSERT INTO device_sessions VALUES('11111111-1111-4111-8111-111111111111','alice','ahash','Pixel','android','0.3.0',1,1,NULL);
     INSERT INTO device_sessions VALUES('22222222-2222-4222-8222-222222222222','bob','bhash','Pixel','android','0.3.0',1,1,NULL);`);
   sql.exec(sqliteDevicePushSchema);
-  sql.exec("ALTER TABLE notifications ADD COLUMN kind TEXT;ALTER TABLE notifications ADD COLUMN target_kind TEXT;ALTER TABLE notifications ADD COLUMN read_at INTEGER;ALTER TABLE notifications ADD COLUMN item_count INTEGER DEFAULT 1;ALTER TABLE notifications ADD COLUMN photo_count INTEGER DEFAULT 0;ALTER TABLE notifications ADD COLUMN video_count INTEGER DEFAULT 0;ALTER TABLE device_push_jobs ADD COLUMN delivered INTEGER NOT NULL DEFAULT 0");
+  sql.exec("ALTER TABLE notifications ADD COLUMN kind TEXT;ALTER TABLE notifications ADD COLUMN target_id TEXT;ALTER TABLE notifications ADD COLUMN target_kind TEXT;ALTER TABLE notifications ADD COLUMN read_at INTEGER;ALTER TABLE notifications ADD COLUMN item_count INTEGER DEFAULT 1;ALTER TABLE notifications ADD COLUMN photo_count INTEGER DEFAULT 0;ALTER TABLE notifications ADD COLUMN video_count INTEGER DEFAULT 0;ALTER TABLE device_push_jobs ADD COLUMN delivered INTEGER NOT NULL DEFAULT 0");
   return {sql,db:catalog(sql)};
 }
 function fakeSend(onFcm:(url:string,options:any)=>Response|Promise<Response>){
@@ -130,7 +131,7 @@ test('decryption failures retain retry state without logging ciphertext or devic
 
 test('browser web push jobs stay separate from device FCM jobs',async()=>{
   const sql=new Database(':memory:');
-  sql.exec(`PRAGMA foreign_keys=ON;CREATE TABLE users(id TEXT PRIMARY KEY,disabled INTEGER DEFAULT 0);CREATE TABLE sessions(token TEXT PRIMARY KEY,user_id TEXT,expires INTEGER);CREATE TABLE notifications(id INTEGER PRIMARY KEY,recipient TEXT,created INTEGER,kind TEXT,target_kind TEXT,read_at INTEGER,item_count INTEGER DEFAULT 1,photo_count INTEGER DEFAULT 0,video_count INTEGER DEFAULT 0);INSERT INTO users(id) VALUES('alice');`);
+  sql.exec(`PRAGMA foreign_keys=ON;CREATE TABLE users(id TEXT PRIMARY KEY,disabled INTEGER DEFAULT 0);CREATE TABLE sessions(token TEXT PRIMARY KEY,user_id TEXT,expires INTEGER);CREATE TABLE recipient_shares(id TEXT PRIMARY KEY,album_id TEXT);CREATE TABLE notifications(id INTEGER PRIMARY KEY,recipient TEXT,created INTEGER,kind TEXT,target_kind TEXT,target_id TEXT,read_at INTEGER,item_count INTEGER DEFAULT 1,photo_count INTEGER DEFAULT 0,video_count INTEGER DEFAULT 0);INSERT INTO users(id) VALUES('alice');`);
   sql.query(`INSERT INTO sessions VALUES('alice-session','alice',?)`).run(Date.now()+100000);
   sql.exec(pushSchema('token'));sql.exec('ALTER TABLE push_jobs ADD COLUMN delivered INTEGER NOT NULL DEFAULT 0');
   sql.exec(`CREATE TABLE device_sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,secret_hash TEXT NOT NULL UNIQUE,label TEXT,platform TEXT NOT NULL CHECK(platform='android'),app_version TEXT,created INTEGER NOT NULL,last_used INTEGER,revoked_at INTEGER);INSERT INTO device_sessions VALUES('11111111-1111-4111-8111-111111111111','alice','ahash','Pixel','android','0.3.0',1,1,NULL);`);

@@ -1,4 +1,5 @@
 import {test as base,expect,request as createRequest,type APIRequestContext,type Page} from '@playwright/test';
+import {chooseSort} from './collection-controls';
 import {spawn,type ChildProcess} from 'node:child_process';
 import {mkdtempSync,rmSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -133,7 +134,7 @@ test('received contributor albums share browsing controls, uploader cards and th
   await page.goto(app.url+'/received/'+f.albumShare.id);await expect(page.locator('.album-media .media-card')).toHaveCount(1);
   for(const p of [ownerPage,page]){await expect(p.locator('.album-hero-cover .thumbnail img')).toBeVisible();await expect(p.getByRole('button',{name:'View options',exact:true})).toBeVisible();await expect(p.getByRole('button',{name:'Filter album by person',exact:true})).toBeVisible();await expect(p.locator('.album-media .uploader-badge')).toHaveCount(1);}
   await expect(page.locator('.album-media .uploader-badge')).toContainText('sam');await expect(page.getByRole('button',{name:'More album actions',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Share album',exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'View options',exact:true}).click();let panel=page.getByRole('dialog',{name:'View options'});await panel.getByRole('button',{name:'Name: A–Z',exact:true}).click();await panel.getByRole('searchbox',{name:'Filter by name'}).fill('holiday');await panel.getByRole('button',{name:'Show results'}).click();await expect(page.locator('.album-media .media-card')).toHaveCount(1);await page.reload();await expect(page.getByRole('button',{name:'View options',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'View options',exact:true}).click();let panel=page.getByRole('dialog',{name:'View options'});await chooseSort(panel,'Name','A–Z');await panel.getByRole('searchbox',{name:'Filter by name'}).fill('holiday');await panel.getByRole('button',{name:'Show results'}).click();await expect(page.locator('.album-media .media-card')).toHaveCount(1);await page.reload();await expect(page.getByRole('button',{name:'View options',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'View options',exact:true}).click();panel=page.getByRole('dialog',{name:'View options'});await panel.getByRole('searchbox',{name:'Filter by name'}).fill('');await panel.getByRole('button',{name:'Show results'}).click();
   // Contributors filter by person from the hero chips, which dim everyone else (Phase 6).
   await page.getByRole('button',{name:'Filter album by person',exact:true}).click();await page.getByRole('group',{name:'Uploaded by'}).getByRole('button',{name:/sam/}).click();await expect(page.locator('.album-media .media-card')).toHaveCount(1);await expect(page.locator('.album-tile.dimmed')).toHaveCount(0);await page.getByRole('button',{name:'Show everyone’s',exact:true}).click();

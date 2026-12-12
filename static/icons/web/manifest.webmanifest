@@ -3,8 +3,8 @@
   "short_name": "openBacky",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f2f6f5",
-  "theme_color": "#f2f6f5",
+  "background_color": "#f6f4f1",
+  "theme_color": "#f6f4f1",
   "icons": [
     {
       "src": "/icons/icon-192.png?v=ink",

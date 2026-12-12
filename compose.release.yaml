@@ -1,8 +1,8 @@
-# Download this file from the same release as the versioned image.
-# OPENBACKY_IMAGE must be an explicit published version tag or image digest.
+# Set OPENBACKY_VERSION to the release to run, for example 0.3.0-rc.1. To change versions,
+# edit it and redeploy. OPENBACKY_IMAGE, when set, replaces the whole image name or digest.
 services:
   openbacky:
-    image: ${OPENBACKY_IMAGE:?Set OPENBACKY_IMAGE to the published release image tag or digest}
+    image: ${OPENBACKY_IMAGE:-docker.io/ashishansurkar/openbacky:${OPENBACKY_VERSION:?Set OPENBACKY_VERSION to a published release, for example 0.3.0-rc.1}}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${OPENBACKY_PORT:-8080}:8080"
@@ -32,6 +32,10 @@ services:
       # Optional features: set to 1 to enable.
       OPENBACKY_ADAPTIVE_VIDEO: ${OPENBACKY_ADAPTIVE_VIDEO:-}
       OPENBACKY_TRACE_MEDIA: ${OPENBACKY_TRACE_MEDIA:-}
+      # Published images ask GitHub for the latest release twice a day and tell administrators. 0 turns this off.
+      OPENBACKY_UPDATE_CHECK: ${OPENBACKY_UPDATE_CHECK:-}
+      # Where to look for the latest release, for a fork (https only). Empty means the openBacky GitHub repository.
+      OPENBACKY_RELEASES_URL: ${OPENBACKY_RELEASES_URL:-}
     volumes:
       - openbacky_data:/data
     security_opt:

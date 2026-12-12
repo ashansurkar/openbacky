@@ -68,7 +68,8 @@ test.describe('Android app',()=>{
     await page.goto(app+'/albums');
     await expect(page.getByText('Sample 11',{exact:true})).toBeVisible();
     const initial=requests,cdp=await page.context().newCDPSession(page);
-    await drag(cdp,28,200,0,110);
+    // Start below the toolbar: like Photos, its sideways chip row keeps its own gestures.
+    await drag(cdp,28,310,0,110);
     await expect(page.getByText('Release to refresh')).toBeVisible();
     await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
     await expect(page.getByText('Release to refresh')).toHaveCount(0);

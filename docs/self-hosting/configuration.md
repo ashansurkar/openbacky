@@ -19,7 +19,8 @@ default. Sizes are in **bytes**.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `OPENBACKY_IMAGE` | none | The image and version to run, for example `docker.io/ashishansurkar/openbacky:0.3.0-rc.1`. Used by Compose only. |
+| `OPENBACKY_VERSION` | none | The release to run, such as `0.3.0`. Change it and redeploy to upgrade or go back to a version. Read by Compose files from releases after 0.3.0-rc.1. |
+| `OPENBACKY_IMAGE` | none | The full image instead, for example `docker.io/ashishansurkar/openbacky:0.3.0-rc.1` or an image digest. When set, it replaces `OPENBACKY_VERSION`, and the 0.3.0-rc.1 Compose file requires it. Used by Compose only. |
 | `PUBLIC_ORIGIN` | `http://localhost:8080` | The exact address people use, with no trailing slash, such as `https://files.example.com`. Sign-in checks, secure cookies and passkeys depend on it. |
 | `SETUP_TOKEN` | none | One-time key for creating the administrator account; at least 24 characters. Ignored once the administrator exists, so remove it afterwards. |
 
@@ -67,6 +68,10 @@ default. Sizes are in **bytes**.
 |---|---|---|
 | `OPENBACKY_ADAPTIVE_VIDEO` | `0` (off) | Set to `1` to prepare adaptive streaming for large videos. It uses more CPU and disk; normal playback works without it. |
 | `OPENBACKY_TRACE_MEDIA` | `0` (off) | Set to `1` to log timings for preview processing, for troubleshooting. Logs contain no file names. |
+| `OPENBACKY_UPDATE_CHECK` | on for published images | Twice a day the server asks GitHub for the latest openBacky release and shows administrators a notice when it is newer. Set to `0` to turn this off, or `1` to turn it on for an image you build yourself. |
+| `OPENBACKY_RELEASES_URL` | the openBacky GitHub repository | Where the update check reads the latest release, in GitHub's release format. Change it only for a fork. It must be an `https` address. |
+
+The update check sends one request to GitHub, which sees your server's IP address. It sends no account or library information, and it never installs anything: you choose when to change `OPENBACKY_VERSION`.
 
 ## Common changes
 

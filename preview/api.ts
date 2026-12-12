@@ -1,3 +1,5 @@
+import {photoCalendarTime} from '../src/lib/media-presentation';
+import {localDateBounds} from '../src/lib/collection-query';
 import {albumAvatarInitials} from '../src/lib/album-people';
 import {createSeed,id,sampleTime,sampleToken,type PreviewState,type SampleEntry} from './fixtures';
 
@@ -21,14 +23,24 @@ export function createPreviewApi(state:PreviewState='populated',asset:(entry:Sam
   const query=(params.get('q')||params.get('filterName')||params.get('name')||'').toLowerCase();if(query)entries=entries.filter(entry=>entry.name.toLowerCase().includes(query));
   if(params.get('favourite')==='1'||params.get('filterFavourite')==='1')entries=entries.filter(entry=>entry.favourite);
   const connector=params.get('connector');if(connector&&!['all','root'].includes(connector))entries=entries.filter(entry=>(entry.connector_id||'')===connector);
-  const taken=(entry:SampleEntry)=>Number(entry.capture_time??entry.created);entries.sort((a,b)=>params.get('sort')==='name'?a.name.localeCompare(b.name):params.get('sort')==='uploaded'?b.created-a.created:taken(b)-taken(a));if(params.get('direction')==='asc')entries.reverse();
+  const taken=(entry:SampleEntry)=>Number(entry.capture_time??entry.created);
+  if(view==='media'){
+    const start=params.get('takenFrom')||'',end=params.get('takenTo')||'',local=localDateBounds(start,end),added=localDateBounds(params.get('from')||'',params.get('to')||'');
+    entries=entries.filter(entry=>{
+      const exif=entry.capture_time!=null&&entry.preview_kind==='image';
+      const from=exif&&start?Date.parse(start):local.from,until=exif&&end?Date.parse(end)+86400000:local.until;
+      return taken(entry)>=(from??-Infinity)&&taken(entry)<(until??Infinity)&&entry.created>=(added.from??-Infinity)&&entry.created<(added.until??Infinity);
+    });
+  }
+  const contentTime=view==='media'?photoCalendarTime:taken;
+  entries.sort((a,b)=>params.get('sort')==='name'?a.name.localeCompare(b.name):params.get('sort')==='uploaded'?b.created-a.created:contentTime(b)-contentTime(a));if(params.get('direction')==='asc')entries.reverse();
   return{entries,breadcrumbs:parent?data.entries.filter(entry=>entry.id===parent).map(({id,name})=>({id,name})):[],nextCursor:null,limit:100};
  }
  function collection(){const entries=data.entries.filter(entry=>entry.kind==='file'&&['image','video'].includes(entry.preview_kind||'')&&!entry.deleted);return{id:id(40),name:'Summer together',title:'Summer together',type:'album',cover_entry_id:id(20),cover_kind:'image',cover_focal_x:null,cover_focal_y:null,cover_focal_manual:false,permission:'VIEW',allowDownload:true,allow_download:true,expires:sampleTime+30*86400000,entries:entries.map(mediaEntry),nextCursor:null};}
  async function request(input:string|URL,method='GET',body?:unknown):Promise<Response>{
   const url=new URL(input,'https://visual-preview.invalid'),path=url.pathname.replace(/^\/api/,'').replace(/\/$/,'')||'/',params=url.searchParams;
   const write=!['GET','HEAD'].includes(method),value=(body&&typeof body==='object'?body:{}) as Record<string,any>;
-  const supportedWrite=/^(?:POST \/auth\/[^/]+(?:\/[^/]+)?|PATCH \/profile|DELETE \/profile\/avatar|POST \/folders|POST \/albums|(?:PATCH|DELETE) \/albums\/[^/]+|POST \/albums\/[^/]+\/(?:items|entries)|POST \/shares|DELETE \/shares\/[^/]+|(?:PATCH|DELETE) \/entries\/[^/]+|(?:POST|PUT|PATCH|DELETE) \/entries\/[^/]+\/favourite|(?:PUT|DELETE) \/entries\/[^/]+\/keep-out-of-photos|(?:PUT|DELETE) \/pinned-folders\/[^/]+|POST \/notifications\/.*|DELETE \/trash|(?:POST|DELETE) \/trash\/[^/]+(?:\/restore)?)$/;
+  const supportedWrite=/^(?:POST \/auth\/[^/]+(?:\/[^/]+)?|PATCH \/profile|DELETE \/profile\/avatar|POST \/folders|POST \/albums|(?:PATCH|DELETE) \/albums\/[^/]+|POST \/albums\/[^/]+\/(?:items|entries)|DELETE \/albums\/[^/]+\/items\/[^/]+|POST \/shares|DELETE \/shares\/[^/]+|(?:PATCH|DELETE) \/entries\/[^/]+|(?:POST|PUT|PATCH|DELETE) \/entries\/[^/]+\/favourite|(?:PUT|DELETE) \/entries\/[^/]+\/keep-out-of-photos|(?:PUT|DELETE) \/pinned-folders\/[^/]+|POST \/notifications\/.*|DELETE \/trash|(?:POST|DELETE) \/trash\/[^/]+(?:\/restore)?)$/;
   // Opt-in media timing diagnostics are fire-and-forget; the preview accepts and drops them.
   if(method==='POST'&&path==='/diagnostics/media')return new Response(null,{status:204});
   if(write&&!supportedWrite.test(method+' '+path))return unsupported(method,path);
@@ -126,6 +138,9 @@ export function createPreviewApi(state:PreviewState='populated',asset:(entry:Sam
   if(/^\/albums\/[^/]+\/links$/.test(path))return json({links:[],id:id(serial++),path:'/s/'+sampleToken});
   if(/^\/received\/[^/]+\/candidates$/.test(path))return request('/api/albums/'+data.albums[0]?.id+'/candidates'+url.search);
   if(/^\/albums\/[^/]+\/candidates$/.test(path)){const album=data.albums.find(album=>album.id===path.split('/')[2]),inAlbum=params.get('include')==='in-album',entries=listing(new URLSearchParams({view:'media',sort:params.get('sort')||'',direction:params.get('direction')||'',filterName:params.get('filterName')||''})).entries.filter(entry=>entry.owner===data.user.id&&(inAlbum||!album?.items.includes(entry.id)));return json({entries:entries.map(entry=>({...entry,...(inAlbum?{in_album:!!album?.items.includes(entry.id)}:{})})),nextCursor:null});}
+  // Remove from album, and the second half of Move to album: the album lets go; the file stays.
+  const albumItem=/^\/albums\/([^/]+)\/items\/([^/]+)$/.exec(path);
+  if(albumItem&&method==='DELETE'){const album=data.albums.find(album=>album.id===albumItem[1]);if(album){album.items=album.items.filter(item=>item!==albumItem[2]);album.item_count=album.items.length;}return json({ok:true});}
   const albumMatch=/^\/albums\/([^/]+)(?:\/(items|entries))?$/.exec(path);
   if(albumMatch){const album=data.albums.find(album=>album.id===albumMatch[1]);if(!album)return json({error:'This sample album no longer exists. Reset the samples to restore it.'},404);
    if(method==='PATCH')Object.assign(album,value,value.coverEntryId!==undefined?{cover_entry_id:value.coverEntryId}:{});
@@ -134,7 +149,9 @@ export function createPreviewApi(state:PreviewState='populated',asset:(entry:Sam
    // The first sample album is a shared family album: its owner and Jamie can both add, as the server reports contributors.
    // The second adds Sam too, matching its grants above.
    const contributors=album.id===id(40)||album.id===id(41)?data.members.slice(0,album.id===id(40)?2:3).map(member=>({id:member.id,display_name:member.displayName,username:member.username,avatar_version:0,initials:albumAvatarInitials(member.displayName,member.email)})):[];
-   return json({album,entries:data.entries.filter(entry=>album.items.includes(entry.id)&&!entry.deleted),nextCursor:null,contributors,contributorCount:contributors.length,permission:album.permission});
+   // Album pages filter by Date taken with the viewer's local days, as the servers do.
+   const taken=localDateBounds(params.get('takenFrom')||'',params.get('takenTo')||''),takenAt=(entry:SampleEntry)=>Number(entry.capture_time??entry.created);
+   return json({album,entries:data.entries.filter(entry=>album.items.includes(entry.id)&&!entry.deleted&&takenAt(entry)>=(taken.from??-Infinity)&&takenAt(entry)<(taken.until??Infinity)),nextCursor:null,contributors,contributorCount:contributors.length,permission:album.permission});
   }
   if(/^\/received\/[^/]+\/uploaders$/.test(path))return json({uploaders:[]});
   if(/^\/received\/[^/]+$/.test(path)){const share=data.received.find(share=>share.id===path.split('/')[2]);if(!share)return json({error:'Sample share not found.'},404);const mounted=(share as {root?:string}).root,root=mounted||(share.type==='folder'?id(10):id(40)),album=data.albums[0],pool=mounted?data.sharedEntries:data.entries,open=mounted&&params.get('entry')||root,folder=pool.find(entry=>entry.id===open);return json({...share,id:open,root,shareId:share.id,allowDownload:true,expiresAt:null,breadcrumbs:mounted&&folder?[{id:root,name:share.name},...(open!==root?[{id:open,name:folder.name}]:[])]:[{id:root,name:share.name}],entries:(share.type==='folder'?pool.filter(entry=>entry.parent===open&&!entry.deleted):data.entries.filter(entry=>album?.items.includes(entry.id))).map(mediaEntry),album,nextCursor:null});}

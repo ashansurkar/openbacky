@@ -18,9 +18,15 @@ class AppLinkPolicyTest {
     }
 
     @Test fun nativeNotificationRoutesStillOpen() {
-        for (path in listOf("inbox", "device-backup", "device-cleanup")) {
+        for (path in listOf("inbox", "device-backup", "device-cleanup", "highlights")) {
             assertEquals("https://app.openbacky.com/$path", AppLinkPolicy.hostedUrl("openbacky://app/$path"))
         }
+    }
+
+    @Test fun albumLinksOpenOnlyInAnAppOnHostedOpenBacky() {
+        val album = "https://app.openbacky.com/a/$token"
+        assertEquals(album, AppLinkPolicy.hostedUrl(album))
+        assertNull(AppLinkPolicy.appUrl(album, "https://photos.example"))
     }
 
     @Test fun queryTokensAreValidatedAndLimitedToLogin() {
@@ -40,7 +46,7 @@ class AppLinkPolicyTest {
 
     @Test fun selfHostedServersGetAppRoutesButNeverHostedLinksOrTokens() {
         val origin = "http://192.168.1.20:8080"
-        for (path in listOf("inbox", "device-backup", "device-cleanup")) {
+        for (path in listOf("inbox", "device-backup", "device-cleanup", "highlights")) {
             assertEquals("$origin/$path", AppLinkPolicy.appUrl("openbacky://app/$path", origin))
         }
         assertEquals("$origin/login", AppLinkPolicy.appUrl("openbacky://app/login?$fragment", origin))

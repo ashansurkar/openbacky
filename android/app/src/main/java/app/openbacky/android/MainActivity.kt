@@ -27,7 +27,7 @@ import android.webkit.WebView
 import app.openbacky.plugin.NativeSyncPlugin
 import com.getcapacitor.BridgeActivity
 
-class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, app.openbacky.plugin.SharedImportHost, app.openbacky.plugin.PhonePhotoHost, app.openbacky.plugin.PhoneVideoHost {
+class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, app.openbacky.plugin.SharedImportHost, app.openbacky.plugin.ShareSheetHost, app.openbacky.plugin.PhonePhotoHost, app.openbacky.plugin.PhoneVideoHost {
     override var phoneVideos: app.openbacky.plugin.PhoneVideoDisplay? = null
         private set
     private var phonePhotos: app.openbacky.plugin.PhonePhotoDisplay? = null
@@ -45,6 +45,8 @@ class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, ap
         }
     }) { appLock?.isLocked() == false } }
 
+    // Sending a link opens Android's share sheet with plain text; only the unlocked app's own pages may ask.
+    override fun shareSheetAllowed() = appLock?.isLocked() == false && AppLockOrigin.matches(bridge.webView.url, bridge.serverUrl)
     override fun sharedImportAllowed() = appLock?.isLocked() == false &&
         AppLockOrigin.matches(bridge.webView.url, bridge.serverUrl) && Uri.parse(bridge.webView.url.orEmpty()).path == "/share-import"
     private val appLockNavigation = AppLockNavigation()
@@ -84,7 +86,9 @@ class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, ap
         registerPlugin(app.openbacky.plugin.GoogleSignInPlugin::class.java)
         registerPlugin(AppLockPlugin::class.java)
         registerPlugin(app.openbacky.plugin.SharedImportPlugin::class.java)
+        registerPlugin(app.openbacky.plugin.ShareSheetPlugin::class.java)
         registerPlugin(ServerChoicePlugin::class.java)
+        registerPlugin(NavigationBarPlugin::class.java)
         super.onCreate(savedInstanceState)
         // App-mode WebAuthn uses the app's own credential access; a self-hosted page must never reach passkeys for
         // app.openbacky.com, so only hosted openBacky gets it. Self-hosted passkeys still work in a browser.

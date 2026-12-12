@@ -15,7 +15,7 @@ const test=base.extend<{app:string}>({app:async({},use)=>{
   }finally{if(child&&child.exitCode===null&&child.signalCode===null)await new Promise<void>(resolve=>{child!.once('exit',()=>resolve());child!.kill('SIGTERM');});rmSync(data,{recursive:true,force:true});}
 }});
 test.use({serviceWorkers:'block'});
-async function setup(page:Page,app:string,options:{sdk?:number;devicePhotoOriginal?:boolean;deviceVideoPlayback?:boolean;wrongAccount?:boolean;limited?:boolean;library?:boolean;headDelay?:number;instant?:boolean;thumbnails?:boolean;paginated?:boolean;longLists?:boolean;copyMismatch?:boolean;unavailableCopy?:boolean;differentItems?:string[];editAfterCopy?:boolean;fingerprints?:boolean;statusCache?:boolean;mediaFilters?:boolean;legacySort?:boolean;backupDestination?:{connectorId:string|null;parentId:string|null}}={}){
+async function setup(page:Page,app:string,options:{folder?:string;sameFolder?:boolean;sdk?:number;devicePhotoOriginal?:boolean;deviceVideoPlayback?:boolean;wrongAccount?:boolean;limited?:boolean;library?:boolean;headDelay?:number;instant?:boolean;thumbnails?:boolean;paginated?:boolean;longLists?:boolean|number;copyMismatch?:boolean;unavailableCopy?:boolean;differentItems?:string[];editAfterCopy?:boolean;fingerprints?:boolean;statusCache?:boolean;mediaFilters?:boolean;legacySort?:boolean;backupDestination?:{connectorId:string|null;parentId:string|null}}={}){
   await page.addInitScript(({settings,counts,origin,options,thumbnails})=>{
     const w=window as any;w.androidBridge={};
     if(options.instant)localStorage.setItem('openbacky.instant-backup.fixture-session',JSON.stringify({destination:{connectorId:null,parentId:null},mediaTypes:['image','video'],sourceFolders:null,preserveFolders:true,createAlbums:false}));
@@ -31,7 +31,9 @@ async function setup(page:Page,app:string,options:{sdk?:number;devicePhotoOrigin
         {...item('external:6','Unchecked photo.jpg',[]),size:40,folderId:'unchecked',folderPath:'Pictures/Unchecked'}];
       w.deviceFixture.uploadedHint=true;
     }
-    if(options.longLists)w.deviceFixture.items=Array.from({length:60},(_,i)=>item('external:'+i,'Phone photo '+i+'.jpg',[]));
+    // A phone album shows one folder, so tests that page across these items keep them in Camera.
+    if(options.sameFolder)for(const item of w.deviceFixture.items)Object.assign(item,{folderId:'external:DCIM/Camera',folderPath:'DCIM/Camera'});
+    if(options.longLists)w.deviceFixture.items=Array.from({length:typeof options.longLists==='number'?options.longLists:60},(_,i)=>item('external:'+i,'Phone photo '+i+'.jpg',[]));
     const cacheFor=(item:any,accountId:string|undefined,saved:any)=>{
       const hint=saved[item.id];
       if(options.statusCache&&hint&&hint.accountId===accountId&&hint.origin===origin&&hint.sessionId===w.deviceFixture.status.deviceSessionId&&hint.revision===item.revision&&hint.stamp===JSON.stringify(item.backups))return hint;
@@ -62,7 +64,7 @@ async function setup(page:Page,app:string,options:{sdk?:number;devicePhotoOrigin
         }
         return {folders,limitedAccess:false};
       }
-      if(method==='listMediaFolders'&&options.longLists)return {folders:Array.from({length:30},(_,i)=>({id:'folder'+i,name:'Folder '+i,path:'Pictures/Folder '+i,images:2,videos:0})),limitedAccess:false};
+      if(method==='listMediaFolders'&&options.longLists)return {folders:[{id:'external:DCIM/Camera',name:'Camera',path:'DCIM/Camera',images:fixture.items.length,videos:0},...Array.from({length:30},(_,i)=>({id:'folder'+i,name:'Folder '+i,path:'Pictures/Folder '+i,images:2,videos:0}))],limitedAccess:false};
       if(method==='listMediaFolders')return {folders:[{id:'external:DCIM/Camera',name:'Camera',path:'DCIM/Camera',images:3,videos:0}],limitedAccess:!!options.limited};
       if(method==='cacheDeviceMediaStatus'){
         const saved=JSON.parse(localStorage.getItem('fixture.status-cache')||'{}');
@@ -93,9 +95,9 @@ async function setup(page:Page,app:string,options:{sdk?:number;devicePhotoOrigin
   await page.route('**/api/entries/*/fingerprint',route=>options.fingerprints?route.fulfill({json:{algorithm:'sha256-8m-v1',chunkSize:8*1024*1024,size:100,digests:[createHash('sha256').update('x'.repeat(100)).digest('hex')]}}):route.fulfill({status:404}));
   await page.route('**/api/entries/*/download',async route=>{if(options.unavailableCopy&&route.request().url().includes('/existing/')){await route.fulfill({status:503});return;}if(options.headDelay&&route.request().method()==='HEAD')await new Promise(resolve=>setTimeout(resolve,options.headDelay));await route.fulfill({status:200,headers:{'Content-Length':'100','Content-Type':'image/jpeg'},body:route.request().method()==='HEAD'?'':'x'.repeat(100)}).catch(()=>{});});
   await page.route('**/api/device-sync/destinations*',route=>route.fulfill({json:{destinations:[{id:'managed',name:'OpenBacky storage',kind:'managed',connectorId:null,writable:true}],folders:[],nextCursor:null}}));
-  await page.goto(app+'/device-backup?tab=phone');
-  await page.getByRole('button',{name:'Browse everything on this phone',exact:true}).click();
-  await expect(page.getByRole('region',{name:'On this phone files'})).toBeVisible();
+  // Phone files are browsed one phone album at a time on Albums.
+  await page.goto(app+'/albums/phone?folder='+encodeURIComponent(options.folder??'external:DCIM/Camera'));
+  await expect(page.getByRole('region',{name:'Phone album files'})).toBeVisible();
 }
 async function capture(page:Page,name:string){mkdirSync(evidence,{recursive:true});await page.screenshot({animations:'disabled',path:join(evidence,name+'.png')});}
 const mobileEvidence='factory/evidence/backup-shared-ui-1020c/after';
@@ -144,16 +146,11 @@ test('same-size files with different contents still upload and unavailable compa
   expect(await page.evaluate(()=>(window as any).deviceFixture.calls.some((call:any)=>call.method==='verifyDeviceCopy'))).toBe(true);
 });
 
-test('local browsing belongs to Device backup and Library only lists stored locations',async({page,app})=>{
- await setup(page,app);await expect(page.getByRole('tab',{name:'On this phone'})).toHaveAttribute('aria-selected','true');await expect(page.getByRole('button',{name:'Free up phone space'})).toHaveCount(0);
- await page.getByRole('tab',{name:'Auto Backup',exact:true}).click();await expect(page.getByRole('button',{name:'Free up phone space'})).toBeVisible();await expect(page.getByRole('region',{name:'On this phone files'})).toHaveCount(0);
- await page.getByRole('tab',{name:'On this phone'}).click();await page.getByRole('button',{name:'Browse everything on this phone',exact:true}).click();await expect(page.getByRole('region',{name:'On this phone files'})).toBeVisible();
+test('phone files live on phone albums: Backup has no phone tab and old phone links open Albums',async({page,app})=>{
+ await setup(page,app);await expect(page.getByRole('heading',{name:'Camera'})).toBeVisible();
+ await page.goto(app+'/device-backup');await expect(page.getByRole('button',{name:'Free up phone space'})).toBeVisible();await expect(page.getByRole('tab',{name:'On this phone'})).toHaveCount(0);await expect(page.getByRole('region',{name:'Phone album files'})).toHaveCount(0);
  await page.goto(app+'/library');await page.getByRole('button',{name:'Choose storage location'}).click();await expect(page.getByRole('button',{name:'This device',exact:true})).toHaveCount(0);
- await page.goto(app+'/library?storage=device');await expect(page).toHaveURL(app+'/device-backup?tab=phone');await page.getByRole('button',{name:'Browse everything on this phone',exact:true}).click();await expect(page.getByRole('region',{name:'On this phone files'})).toBeVisible();
-});
-
-test('the phone tab is deep linked and supports keyboard tab navigation',async({page,app})=>{
- await setup(page,app);await page.reload();const phone=page.getByRole('tab',{name:'On this phone'});await expect(phone).toHaveAttribute('aria-selected','true');await phone.focus();await page.keyboard.press('ArrowLeft');await expect(page.getByRole('tab',{name:'Auto Backup',exact:true})).toBeFocused();await page.keyboard.press('End');await expect(phone).toBeFocused();await expect(phone).toHaveAttribute('aria-selected','true');
+ for(const old of ['/library?storage=device','/device-backup?tab=phone','/device-backup?tab=phone&task=gallery','/device-backup?from=you&tab=phone&task=album']){await page.goto(app+old);await expect(page).toHaveURL(app+'/albums');await expect(page.getByRole('region',{name:'On this phone'}).getByRole('button',{name:/^Open phone album Camera/})).toBeVisible();}
 });
 
 test('browses actual device items, backup badges, preview and filters on mobile',async({page,app})=>{
@@ -199,7 +196,7 @@ test('On this phone opens the shared photo viewer and pages through its active s
   await viewer.getByRole('button',{name:'Previous item'}).click();await expect(viewer.locator('#media-title')).toHaveText('New photo.jpg');
   await expect(viewer.getByRole('button',{name:'Previous item'})).toHaveCount(0);
   expect(await page.evaluate(()=>(window as any).deviceFixture.calls.some((call:any)=>call.method==='openDeviceMedia'))).toBe(false);
-  await viewer.getByRole('button',{name:'Close preview'}).click();await expect(page.getByRole('region',{name:'On this phone files'})).toBeVisible();
+  await viewer.getByRole('button',{name:'Close preview'}).click();await expect(page.getByRole('region',{name:'Phone album files'})).toBeVisible();
 });
 
 for(const supported of [true,false])test('On this phone opens videos '+(supported?'inside the mixed-media viewer':'with the older native player'),async({page,app},info)=>{
@@ -207,7 +204,7 @@ for(const supported of [true,false])test('On this phone opens videos '+(supporte
   await page.setViewportSize({width:1280,height:800});
   const clip=readFileSync('android/app/src/androidTest/assets/phone-playback.webm');
   await page.route('https://device-videos.openbacky.invalid/*',route=>route.fulfill({contentType:'video/webm',body:clip}));
-  await setup(page,app,{mediaFilters:true,devicePhotoOriginal:true,deviceVideoPlayback:supported});
+  await setup(page,app,{mediaFilters:true,sameFolder:true,devicePhotoOriginal:true,deviceVideoPlayback:supported});
   await page.getByRole('button',{name:'Preview Large clip.mp4'}).click();
   const viewer=page.locator('.media-viewer');
   if(!supported){
@@ -224,8 +221,8 @@ for(const supported of [true,false])test('On this phone opens videos '+(supporte
   expect(calls.some((c:any)=>c.method==='openDeviceMedia')).toBe(false);
 });
 
-test('file size sorts across pages and combines with the phone folder and status filters',async({page,app},testInfo)=>{
-  await setup(page,app,{mediaFilters:true,paginated:true,thumbnails:true});
+test('file size sorts across pages and combines with the status filters',async({page,app},testInfo)=>{
+  await setup(page,app,{mediaFilters:true,sameFolder:true,paginated:true,thumbnails:true});
   const sort=page.getByRole('combobox',{name:'Sort device files'});
   const cards=page.getByRole('button',{name:/^Preview /});
   const order=async(names:string[])=>{
@@ -249,53 +246,15 @@ test('file size sorts across pages and combines with the phone folder and status
   await sort.selectOption('smallest');
   await order(['New photo.jpg','Unchecked photo.jpg']);
   await page.getByRole('radio',{name:'Not uploaded',exact:true}).click();
-  await page.getByRole('combobox',{name:'Device folder'}).selectOption('clips');
-  await order(['Large clip.mp4']);
   await expect(sort).toHaveValue('smallest');
+  await expect(page.getByRole('combobox',{name:'Device folder'})).toHaveCount(0);
   await page.setViewportSize({width:testInfo.project.name==='mobile-webkit'?320:1280,height:844});
   const minimum=await page.evaluate(()=>matchMedia('(pointer: coarse)').matches?48:44);
-  for(const control of [sort,page.getByRole('combobox',{name:'Device folder'}),page.getByRole('radio',{name:'Not uploaded',exact:true})]){
+  for(const control of [sort,page.getByRole('radio',{name:'Not uploaded',exact:true})]){
     expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(minimum);
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if(process.env.CAPTURE_BACKUP_EVIDENCE)await capture(page,'sort-and-folder-'+testInfo.project.name);
-});
-
-test('Not uploaded hides completed folders and keeps unchecked folders outside the loaded page',async({page,app})=>{
-  await setup(page,app,{mediaFilters:true,paginated:true,statusCache:true});
-  const folder=page.getByRole('combobox',{name:'Device folder'});
-  const status=page.getByRole('radiogroup',{name:'Backup status filter'});
-  const options=folder.locator('option');
-  await expect(options).toHaveText(['All local folders','DCIM/Camera','Pictures/Uploaded','Movies/Clips','Pictures/Unchecked','Documents']);
-  await status.getByRole('radio',{name:'Not uploaded',exact:true}).click();
-  await expect(options).toHaveText(['All local folders','DCIM/Camera','Movies/Clips','Pictures/Unchecked']);
-  await status.getByRole('radio',{name:'All',exact:true}).click();
-  await expect(options).toHaveCount(6);
-  await folder.selectOption('uploaded');
-  await expect(page.getByRole('button',{name:'Preview Uploaded photo.jpg'})).toBeVisible();
-  await expect(page.getByRole('img',{name:'Uploaded',exact:true})).toHaveCount(1);
-  // After visiting this folder the fixture can use its freshly checked display cache.
-  await page.evaluate(()=>{(window as any).deviceFixture.uploadedHint=false;});
-  await status.getByRole('radio',{name:'Not uploaded',exact:true}).click();
-  await expect(folder).toHaveValue('');
-  await expect(options.filter({hasText:'Pictures/Uploaded'})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Preview New photo.jpg'})).toBeVisible();
-  await status.getByRole('radio',{name:'Uploaded',exact:true}).click();
-  await expect(options).toHaveCount(6);
-
-  // The older uploaded file is off-page when the newest one finishes verification.
-  await page.evaluate(()=>{
-    const fixture=(window as any).deviceFixture;
-    fixture.items.splice(1,0,{...fixture.items[2],id:'external:7',revision:'revision-7',name:'Recent uploaded photo.jpg'});
-  });
-  await status.getByRole('radio',{name:'Not uploaded',exact:true}).click();
-  const uploadedFolder=options.filter({hasText:'Pictures/Uploaded'});
-  await expect(uploadedFolder).toHaveCount(1);
-  await page.getByRole('button',{name:'Refresh device files'}).click();
-  await expect(uploadedFolder).toHaveCount(0);
-  await status.getByRole('radio',{name:'All',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Preview Recent uploaded photo.jpg'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Preview Uploaded photo.jpg'})).toHaveCount(0);
 });
 
 test('the phone gallery keeps its default order with an older Android bridge',async({page,app})=>{
@@ -356,7 +315,7 @@ test('logout and another account enrollment cannot resume an unmounted upload or
   await page.getByRole('button',{name:'Sign out',exact:true}).first().click();await expect(page.getByRole('heading',{name:'Welcome back',exact:true})).toBeVisible();
   await page.evaluate(()=>{const fixture=(window as any).deviceFixture;fixture.status.enrolled=true;fixture.status.deviceSessionId='second-account-session';});
   await page.getByLabel('Email',{exact:true}).fill('second@example.test');await page.getByLabel('Password',{exact:true}).fill('second-account-fixture');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('link',{name:'Photos',exact:true}).or(page.getByRole('button',{name:'Photos',exact:true})).first().click();await expect(page.getByRole('heading',{name:'Photos',exact:true})).toBeVisible();expect((await(await page.request.get(app+'/api/auth/status')).json()).user.email).toBe('second@example.test');release();
-  await page.evaluate(()=>{history.pushState(null,'','/device-backup?tab=phone&task=gallery');dispatchEvent(new PopStateEvent('popstate'));});await expect(page.getByRole('button',{name:'Preview New photo.jpg'})).toBeVisible();
+  await page.evaluate(()=>{history.pushState(null,'','/albums/phone?folder=external%3ADCIM%2FCamera');dispatchEvent(new PopStateEvent('popstate'));});await expect(page.getByRole('button',{name:'Preview New photo.jpg'})).toBeVisible();
   expect(await page.evaluate(()=>(window as any).deviceFixture.calls.some((call:any)=>call.method==='uploadDeviceMedia'||call.method==='trashDeviceMedia'))).toBe(false);
   expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('openbacky.device-cleanup.')))).toEqual([]);
 });
@@ -385,7 +344,10 @@ test('changed revisions abort trash before native confirmation',async({page,app}
 });
 
 test('older Android disables trash and a wrong account cannot upload or confirm backups',async({page,app})=>{
-  await setup(page,app,{sdk:29,wrongAccount:true});await expect(page.getByRole('img',{name:'Uploaded',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Select',exact:true}).click();await page.getByRole('button',{name:'Select loaded files'}).click();await expect(page.getByRole('button',{name:'Move to device trash',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Upload',exact:true}).first().click();await expect(page.getByRole('alert')).toContainText('different account');expect(await page.evaluate(()=>(window as any).deviceFixture.calls.some((call:any)=>call.method==='uploadDeviceMedia'))).toBe(false);
+  await setup(page,app,{sdk:29,wrongAccount:true});await expect(page.getByRole('img',{name:'Uploaded',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Select',exact:true}).click();await page.getByRole('button',{name:'Select loaded files'}).click();await expect(page.getByRole('button',{name:'Move to device trash',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Upload',exact:true}).first().click();await expect(page.getByRole('region',{name:'Phone album files'}).getByRole('alert')).toContainText('different account');
+  // The album card above says so too, and offers Reconnect.
+  await expect(page.getByRole('region',{name:'Phone album backup'}).getByRole('alert')).toContainText('different account');
+  expect(await page.evaluate(()=>(window as any).deviceFixture.calls.some((call:any)=>call.method==='uploadDeviceMedia'))).toBe(false);
 });
 
 test('old native builds get update guidance',async({page,app})=>{await setup(page,app,{library:false});await expect(page.getByRole('heading',{name:'Update your Android app'})).toBeVisible();});
@@ -395,11 +357,11 @@ test('opening a received folder after On this phone restores the shared Library 
   await page.route('**/api/received/'+share+'*',route=>route.fulfill({json:{id:folder,name:'Shared folder',type:'folder',size:0,root:folder,shareId:share,permission:'VIEW',allowDownload:false,expiresAt:null,person:{id:'owner',display_name:'Owner',username:'owner',avatar_version:0,household:true},breadcrumbs:[{id:folder,name:'Shared folder'}],entries:[],nextCursor:null}}));
   await page.evaluate(path=>{history.pushState(null,'',path);dispatchEvent(new PopStateEvent('popstate'));},'/received/'+share);
   // Phones name the access in the shared-folder note; the header chip shows from 721px.
-  await expect(page.getByText(/^(View access|Can view)$/).filter({visible:true}).first()).toBeVisible();await expect(page.getByRole('region',{name:'On this phone files'})).toHaveCount(0);await expect(page.getByRole('button',{name:'Back to Shared with me'})).toBeVisible();
-  await page.getByRole('navigation',{name:page.viewportSize()!.width<=720?'Main':'Main navigation',exact:true}).getByRole(page.viewportSize()!.width<=720?'button':'link',{name:'Photos',exact:true}).click();await expect(page.getByRole('region',{name:'On this phone files'})).toHaveCount(0);await expect(page).toHaveURL(app+'/library');
+  await expect(page.getByText(/^(View access|Can view)$/).filter({visible:true}).first()).toBeVisible();await expect(page.getByRole('region',{name:'Phone album files'})).toHaveCount(0);await expect(page.getByRole('button',{name:'Back to Shared with me'})).toBeVisible();
+  await page.getByRole('navigation',{name:page.viewportSize()!.width<=720?'Main':'Main navigation',exact:true}).getByRole(page.viewportSize()!.width<=720?'button':'link',{name:'Photos',exact:true}).click();await expect(page.getByRole('region',{name:'Phone album files'})).toHaveCount(0);await expect(page).toHaveURL(app+'/library');
   await page.goBack();await expect(page.getByText('View access',{exact:true})).toBeVisible();
   await page.reload();// Phones name the access in the shared-folder note; the header chip shows from 721px.
-  await expect(page.getByText(/^(View access|Can view)$/).filter({visible:true}).first()).toBeVisible();await expect(page.getByRole('region',{name:'On this phone files'})).toHaveCount(0);
+  await expect(page.getByText(/^(View access|Can view)$/).filter({visible:true}).first()).toBeVisible();await expect(page.getByRole('region',{name:'Phone album files'})).toHaveCount(0);
 });
 
 test('rechecks remote availability when confirming direct trash',async({page,app})=>{
@@ -413,7 +375,7 @@ test('cancelled cleanup keeps uploads running and never requests trash',async({p
 });
 
 for(const width of [390,1280])test('shared phone gallery retains selection, details and labelled status icons at '+width,async({page,app})=>{
-  await page.setViewportSize({width,height:900});await setup(page,app);const gallery=page.getByRole('region',{name:'On this phone files'});
+  await page.setViewportSize({width,height:900});await setup(page,app);const gallery=page.getByRole('region',{name:'Phone album files'});
   const tiles=gallery.locator('.media-card');await tiles.first().scrollIntoViewIfNeeded();const first=(await tiles.nth(0).boundingBox())!,second=(await tiles.nth(1).boundingBox())!;expect(Math.abs(first.y-second.y)).toBeLessThan(1);expect(second.x).toBeGreaterThan(first.x+first.width);expect(Math.abs(first.width-first.height)).toBeLessThan(1);await tiles.first().evaluate(node=>node.scrollIntoView({block:'center'}));await captureMobile(page,'gallery-'+width);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await gallery.getByRole('button',{name:'Select',exact:true}).click();await gallery.getByRole('button',{name:'Select New photo.jpg',exact:true}).click();await expect(gallery.getByText('1 selected',{exact:true})).toBeVisible();await tiles.first().evaluate(node=>node.scrollIntoView({block:'center'}));await captureMobile(page,'gallery-selection-'+width);
@@ -440,42 +402,22 @@ test('the card upload button opens review, and existing-copy search does not cla
   await expect(page.getByRole('dialog',{name:'Find an existing backup'})).toContainText('No possible copies');
 });
 
-test('phone folders are listed without a disclosure and browsing one returns focus',async({page,app},testInfo)=>{
-  await setup(page,app,{instant:true});await page.getByRole('button',{name:'Back to On this phone',exact:true}).click();
-  await expect(page.locator('.phone-layout details')).toHaveCount(0);
-  await expect(page.getByRole('region',{name:'Phone folders'}).getByRole('list',{name:'Folders for instant backup'})).toBeVisible();
-  await page.getByRole('button',{name:'Browse files',exact:true}).click();
-  await expect(page.getByRole('combobox',{name:'Device folder',exact:true})).toHaveValue('external:DCIM/Camera');
-  await page.locator('.page-back').click();
-  await expect(page).toHaveURL(app+'/device-backup?tab=phone');
-  if(process.env.CAPTURE_BACKUP_EVIDENCE)await capture(page,'folder-browse-back-'+testInfo.project.name);
-  const browse=page.getByRole('button',{name:'Browse files',exact:true});
-  await expect(browse).toBeFocused();
-  await page.goForward();
-  await expect(page.getByRole('combobox',{name:'Device folder',exact:true})).toHaveValue('external:DCIM/Camera');
-  await expect(page.getByRole('button',{name:'Back to On this phone'})).toBeVisible();
-  await page.setViewportSize({width:390,height:844});
-  await expect(page.locator('aside.sidebar')).toHaveCount(0);
+test('a phone album opens from Albums and Back returns there',async({page,app})=>{
+  await setup(page,app);
   await page.evaluate(()=>(window as any).deviceFixture.pressBack());
-  await expect(browse).toBeFocused();
-  await browse.click();
-  await page.goBack();
-  await expect(browse).toBeFocused();
-  await page.getByRole('button',{name:'Browse everything on this phone'}).click();
-  await expect(page.getByRole('combobox',{name:'Device folder',exact:true})).toHaveValue('');
+  await expect(page).toHaveURL(app+'/albums');
+  const card=page.getByRole('region',{name:'On this phone'}).getByRole('button',{name:/^Open phone album Camera/});
+  await card.click();await expect(page).toHaveURL(app+'/albums/phone?folder='+encodeURIComponent('external:DCIM/Camera'));
+  await expect(page.getByRole('button',{name:'Preview New photo.jpg'})).toBeVisible();
+  await page.getByRole('button',{name:'All albums'}).first().click();await expect(page).toHaveURL(app+'/albums');
 });
 
-test('reloading a browsed phone folder restores its filter after sign-in',async({page,app})=>{
+test('reloading a phone album keeps that album',async({page,app})=>{
   await setup(page,app,{instant:true});
-  await page.getByRole('button',{name:'Back to On this phone',exact:true}).click();
-  
-  await page.getByRole('button',{name:'Browse files',exact:true}).click();
-  const folder=page.getByRole('combobox',{name:'Device folder',exact:true});
-  await expect(folder).toHaveValue('external:DCIM/Camera');
   await page.reload();
-  await expect(folder).toHaveValue('external:DCIM/Camera');
-  await page.getByRole('button',{name:'Back to On this phone'}).click();
-  await expect(page.getByRole('heading',{name:'Phone folders'})).toBeVisible();
+  await expect(page).toHaveURL(app+'/albums/phone?folder='+encodeURIComponent('external:DCIM/Camera'));
+  await expect(page.getByRole('heading',{name:'Camera'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Preview New photo.jpg'})).toBeVisible();
 });
 
 for(const width of [320,390,1280])test('phone cards share Library control geometry and request sharp thumbnails at '+width,async({page,app})=>{
@@ -496,9 +438,6 @@ for(const width of [320,390,1280])test('phone cards share Library control geomet
   await menu.click();await expect(page.getByRole('button',{name:'Check for existing copy…'})).toBeVisible();await capture(page,'phone-menu-'+width);
   if(await page.getByRole('button',{name:'Close file actions'}).isVisible())await page.getByRole('button',{name:'Close file actions'}).click();else await page.keyboard.press('Escape');
   await upload.focus();await page.keyboard.press('Enter');await expect(page.getByRole('dialog',{name:'Upload device files'})).toBeVisible();await capture(page,'phone-upload-review-'+width);await page.getByRole('button',{name:'Cancel',exact:true}).click();
-  await page.getByRole('button',{name:'Back to On this phone',exact:true}).click();
-  await page.getByRole('region',{name:'Phone folders'}).scrollIntoViewIfNeeded();await capture(page,'phone-folders-'+width);
-  await expect(page.getByRole('list',{name:'Folders for instant backup'})).toBeVisible();
 });
 
 test('loading another local page finishes pending backup checks on previous cards',async({page,app})=>{
@@ -592,7 +531,7 @@ test('removing a loaded phone photo resets pagination before loading more',async
   });
   await expect(page.getByRole('button',{name:'Preview Camera photo.jpg'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Preview Edited photo.jpg'})).toBeVisible();
-  await expect(page.getByText('5 on this phone',{exact:true})).toBeVisible();
+  await expect(page.getByText('5 in this album',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Load more device files'}).click();
   await page.getByRole('button',{name:'Load more device files'}).click();
   await expect(page.locator('.device-library .media-card')).toHaveCount(5);
@@ -601,20 +540,14 @@ test('removing a loaded phone photo resets pagination before loading more',async
 });
 
 
-test('long phone media and folder lists scroll independently',async({page,app},testInfo)=>{
+test('a long phone album list scrolls on its own',async({page,app},testInfo)=>{
   await setup(page,app,{instant:true,longLists:true});
   await expect(page.getByRole('button',{name:'Preview Phone photo 49.jpg',exact:true})).toBeAttached();
-  const gallery=page.locator('.device-media-scroll'),folders=page.getByRole('region',{name:'Phone folders'});
+  const gallery=page.locator('.device-media-scroll');
   const path='factory/evidence/device-list-scroll-1024a/after';mkdirSync(path,{recursive:true});
   await gallery.scrollIntoViewIfNeeded();
   await page.screenshot({path:join(path,testInfo.project.name+'-media.png'),animations:'disabled'});
-  for(const area of [gallery,folders]){
-    if(area===folders){
-      await page.getByRole('button',{name:'Back to On this phone',exact:true}).click();
-      
-      await folders.scrollIntoViewIfNeeded();
-      await page.screenshot({path:join(path,testInfo.project.name+'-folders.png'),animations:'disabled'});
-    }
+  for(const area of [gallery]){
     expect(await area.evaluate(node=>node.scrollHeight>node.clientHeight)).toBe(true);
     expect(await area.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
     await area.scrollIntoViewIfNeeded();await area.focus();
@@ -623,7 +556,6 @@ test('long phone media and folder lists scroll independently',async({page,app},t
     await expect.poll(()=>area.evaluate(node=>Math.abs(node.scrollHeight-node.clientHeight-node.scrollTop))).toBeLessThan(2);
     expect(await page.evaluate(()=>window.scrollY)).toBe(pageY);
   }
-  await page.getByRole('button',{name:'Browse everything on this phone',exact:true}).click();
   await gallery.locator('article').first().getByRole('button',{name:'Actions for Phone photo 0.jpg'}).click();
   await page.getByRole('button',{name:'Details',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'File details'})).toBeVisible();
@@ -648,11 +580,6 @@ for(const width of [320,820,1280])test('phone browsing layout keeps controls com
   await expect(page.getByRole('heading',{name:'No accessible photos or videos'})).toBeVisible();
   await search.fill('');await search.press('Enter');
   await expect(page.getByRole('button',{name:'Preview Phone photo 0.jpg',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Back to On this phone',exact:true}).click();
-  
-  const folders=page.getByRole('region',{name:'Phone folders'});await folders.scrollIntoViewIfNeeded();
-  await page.screenshot({path:join(root,testInfo.project.name+'-'+width+'-folders.png'),animations:'disabled'});
-  await expect(page.getByRole('button',{name:/^Pick photos and videos/})).toBeVisible();await page.getByRole('button',{name:'Browse everything on this phone',exact:true}).click();
   await page.getByRole('button',{name:'Select',exact:true}).click();
   await expect(page.getByRole('button',{name:'Select loaded files'})).toBeVisible();
   await page.getByRole('button',{name:'Done',exact:true}).click();
@@ -783,4 +710,22 @@ test('loading more resumes an interrupted cached badge check',async({page,app})=
     await expect(article.getByRole('img',{name:'Not uploaded',exact:true})).toBeVisible();
     await capture(page,'pagination-resumes-cached-check');
   }finally{release();}
+});
+
+test('phone album windows device files inside its own scroll panel',async({page,app})=>{
+  await page.setViewportSize({width:390,height:844});
+  await setup(page,app,{longLists:150,sameFolder:true});
+  const panel=page.getByRole('region',{name:'Phone photos and videos'});
+  const more=page.getByRole('button',{name:'Load more device files'});
+  await more.click();await expect(more).toBeEnabled();await more.click();await expect(more).toHaveCount(0);
+  await panel.scrollIntoViewIfNeeded();
+  await panel.evaluate(node=>node.scrollTop=node.scrollHeight);
+  const last=panel.getByRole('button',{name:'Preview Phone photo 149.jpg',exact:true});
+  await expect(last).toBeInViewport();
+  const mounted=await panel.locator('.media-card').count();
+  if(process.env.ALBUM_WINDOW_EVIDENCE)console.log(JSON.stringify({surface:'phone folder',loaded:150,mounted}));
+  expect(mounted).toBeLessThan(60);
+  await expect(panel.getByRole('button',{name:'Preview Phone photo 0.jpg',exact:true})).toHaveCount(0);
+  await panel.evaluate(node=>node.scrollTop=0);
+  await expect(panel.getByRole('button',{name:'Preview Phone photo 0.jpg',exact:true})).toBeInViewport();
 });

@@ -4,7 +4,7 @@ Install openBacky {release} on this server with Docker Compose. Follow the offic
 2. Create a folder named openbacky and download {repository}/releases/download/v{release}/compose.release.yaml into it as compose.yaml.
 3. Ask me which address people will use to reach openBacky. Use http://localhost:8080 until I have an HTTPS address. This is PUBLIC_ORIGIN, with no trailing slash.
 4. Create .env next to compose.yaml with:
-   OPENBACKY_IMAGE=docker.io/ashishansurkar/openbacky:{release}
+   OPENBACKY_VERSION={release}
    PUBLIC_ORIGIN=<the address from step 3>
    SETUP_TOKEN=<the output of: openssl rand -base64 32>
    Never print SETUP_TOKEN or copy it into this conversation. Tell me to read it from .env myself.

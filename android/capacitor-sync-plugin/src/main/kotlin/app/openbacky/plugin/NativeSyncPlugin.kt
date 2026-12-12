@@ -110,7 +110,10 @@ class NativeSyncPlugin : Plugin() {
         val limit = (call.getInt("limit", 50) ?: 50).coerceIn(1, 100)
         val page = if (ids == null) devicePages.page("${snapshot.origin}|${snapshot.deviceSessionId}", access,
             folder, search, call.getString("cursor"), limit,
-            sort = app.openbacky.sync.media.DeviceMediaPages.Sort.fromWire(call.getString("sort"))) { runtime.deviceLibrary.items() }
+            sort = app.openbacky.sync.media.DeviceMediaPages.Sort.fromWire(call.getString("sort")),
+            range = app.openbacky.sync.media.DeviceMediaPages.TakenRange(
+                call.data.opt("takenFromMs")?.let { call.data.getLong("takenFromMs") },
+                call.data.opt("takenUntilMs")?.let { call.data.getLong("takenUntilMs") })) { runtime.deviceLibrary.items() }
         else {
             val all = runtime.deviceLibrary.items(ids).filter { (folder.isNullOrEmpty() || it.media.folderKey() == folder) &&
                 (search.isEmpty() || it.media.displayName.orEmpty().contains(search,ignoreCase=true)) }

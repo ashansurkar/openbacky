@@ -29,6 +29,17 @@ export async function removeAccountContact(db:OrganizationDB,actor:{id:string},r
  if(hosted)await db.run('DELETE FROM guest_contacts WHERE owner_user_id=? AND email=(SELECT email FROM users WHERE id=?) COLLATE NOCASE',[actor.id,recipient]);
  return{ok:true};
 }
+/** Contacts are one list: accounts, and (hosted) email-only people remembered from guest invitations. */
+const contactEmail=(value:unknown)=>{const email=typeof value==='string'?value.trim().toLowerCase():'';if(!completeRecipientEmail(email)||email.length>254)throw fail(400,'Enter a complete email address.');return email;};
+export async function saveEmailContact(db:OrganizationDB,actor:{id:string},value:unknown){
+ const email=contactEmail(value),stamp=Date.now();
+ await db.run('INSERT INTO guest_contacts(owner_user_id,email,created,last_used) VALUES(?,?,?,?) ON CONFLICT(owner_user_id,email) DO UPDATE SET last_used=excluded.last_used',[actor.id,email,stamp,stamp]);
+ return{ok:true};
+}
+export async function removeEmailContact(db:OrganizationDB,actor:{id:string},value:unknown){
+ await db.run('DELETE FROM guest_contacts WHERE owner_user_id=? AND email=? COLLATE NOCASE',[actor.id,contactEmail(value)]);
+ return{ok:true};
+}
 /** Avatar reads must satisfy the same lookup that displayed the account. */
 export async function recipientAvatarAllowed(db:OrganizationDB,actor:{id:string;household_id?:string},url:URL,target:string,hosted=false){
  if(url.searchParams.get('scope')==='household')return false;

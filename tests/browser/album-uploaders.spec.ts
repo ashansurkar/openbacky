@@ -49,7 +49,7 @@ async function albumFixture(page:Page,url:string,options:{permission?:string;arc
 
 async function noGrouping(page:Page){
   await page.getByRole('button',{name:'View options',exact:true}).click();const panel=page.getByRole('dialog',{name:'View options'});
-  await panel.getByRole('button',{name:'No grouping',exact:true}).click();await panel.getByRole('button',{name:'Show results',exact:true}).click();
+  await panel.getByRole('group',{name:'Group by',exact:true}).getByRole('button',{name:'None',exact:true}).click();await panel.getByRole('button',{name:'Show results',exact:true}).click();
   await expect(panel).toHaveCount(0);await expect(page.locator('.album-group-heading')).toHaveCount(0);
 }
 

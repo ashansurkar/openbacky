@@ -21,7 +21,9 @@ export type AnalyticsReport={days:7|28;generated:number;
   database:DatabaseActivity|null;connected:boolean;
   current?:PeriodReport;previous?:PeriodReport;sources?:AnalyticsSource[];failure?:TrafficFailure};
 /** The plan and enforced managed-storage limit of an account's household. Quotas belong to households, not accounts. */
-export type StorageHousehold={plan:string;managedBytes:number;limitBytes:number;recovering:boolean};
+export type StorageHousehold={plan:string;managedBytes:number;limitBytes:number;recovering:boolean;
+  /** Extra (gifted) space inside limitBytes. Optional so a page served before the Worker update still renders. */
+  giftBytes?:number};
 export type StorageUser={id:string;email:string;displayName:string|null;disabled:boolean;managedBytes:number;ownBytes:number;albumContributionBytes:number;files:number;
   // Added with the Admin storage review. Optional so a page served before the Worker update still renders.
   managedFiles?:number;ownFiles?:number;trashBytes?:number;lastUpload?:number|null;

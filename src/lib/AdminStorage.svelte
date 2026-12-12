@@ -1,8 +1,11 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import {Capacitor} from '@capacitor/core';
-  import {RefreshCw,Download,Search} from '@lucide/svelte';
+  import {RefreshCw,Download,Search,HardDrive} from '@lucide/svelte';
   import {api,bytes} from './api';
+  import {allowanceLabel} from './hosted-plans';
+  import StorageSpaceEditor from './StorageSpaceEditor.svelte';
+  import type {GiftSummary,SpaceAccount} from './admin-config';
   import {b2Pricing,estimateB2Storage,formatB2USD} from './storage-cost';
   import ByoStorageChart from './ByoStorageChart.svelte';
   import StorageTrendChart from './StorageTrendChart.svelte';
@@ -16,6 +19,8 @@
   const clock=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
   let storage=$state<StorageReport>(),loading=$state(false),error=$state(''),updated=$state(0);
   let query=$state(''),filter=$state<AccountFilter>('all'),sort=$state<AccountSort>('total');
+  // Space: one editor open at a time, keyed by where it opened (an account card or the extra-space list).
+  let editing=$state(''),spaceNotice=$state<{key:string;text:string}|null>(null),gifts=$state<GiftSummary[]>(),giftTotal=$state(0);
 
   async function load(){
     if(loading)return;
@@ -24,7 +29,15 @@
     catch(e){error=(e as Error).message;}
     finally{loading=false;}
   }
-  onMount(()=>{void load();});
+  // The extra-space list is an extra; a failure there leaves the report and the editors working.
+  async function loadGifts(){try{const result=await api('/admin/storage-gift') as {gifts?:GiftSummary[];total?:number};if(Array.isArray(result?.gifts)){gifts=result.gifts;giftTotal=result.total??result.gifts.length;}}catch{gifts=undefined;}}
+  onMount(()=>{void load();void loadGifts();});
+  function editSpace(key:string){spaceNotice=null;editing=key;}
+  // The editor closes on save, so focus returns to the button that opened it, beside the saved message.
+  function spaceSaved(key:string,saved:SpaceAccount){editing='';spaceNotice={key,text:`Saved. ${saved.householdName} now has ${allowanceLabel(saved.limitBytes)} of managed space.`};void (async()=>{await tick();focusSpace(key);await Promise.all([load(),loadGifts()]);await tick();focusSpace(key);})();}
+  // A household whose extra space went to 0 leaves the list; its saved message then shows under the heading and takes focus.
+  function focusSpace(key:string){const target=document.querySelector<HTMLElement>(`[data-space-key="${CSS.escape(key)}"]`)??document.querySelector<HTMLElement>('[data-space-notice]');if(target&&document.activeElement!==target)target.focus();}
+  const listedNotice=$derived(!!spaceNotice&&spaceNotice.key.startsWith('household:')&&!!gifts?.some(gift=>'household:'+gift.householdId===spaceNotice!.key));
 
   const rows=$derived(storage?visibleAccounts(storage.users,{filter,query,sort}):[]);
   const largest=$derived(Math.max(1,...(storage?.users??[]).map(accountTotal)));
@@ -106,6 +119,30 @@
       {:else}<p>No BYO storage connections yet.</p>{/if}
     </section>
 
+    {#if gifts}
+      <section aria-labelledby="extra-space-heading">
+        <h3 id="extra-space-heading">Extra space{' '}<span class="count">{number(giftTotal)}</span></h3>
+        {#if spaceNotice&&spaceNotice.key.startsWith('household:')&&!listedNotice}<p class="you-note space-saved" role="status" tabindex="-1" data-space-notice>{spaceNotice.text}</p>{/if}
+        {#if gifts.length}
+          <ul class="account-list" aria-label="Households with extra space">
+            {#each gifts as gift (gift.householdId)}
+              {@const key='household:'+gift.householdId}
+              <li>
+                <div class="line"><span class="name">{gift.householdName}</span>{' '}<strong class="amount">+{allowanceLabel(gift.giftBytes)}</strong></div>
+                <div class="line meta"><span class="email">{gift.email??'No active account'}</span>{' '}<span>{allowanceLabel(gift.limitBytes)} in total · {relativeDay(gift.updated)}</span></div>
+                {#if gift.email}
+                  {#if editing===key}<StorageSpaceEditor email={gift.email} name={gift.householdName} onSaved={saved=>spaceSaved(key,saved)} onClose={()=>editing=''}/>
+                  {:else}<div class="space-row"><button type="button" class="secondary small" data-space-key={key} aria-label={'Change space for '+gift.householdName} onclick={()=>editSpace(key)}><HardDrive size={16} aria-hidden="true"/>Change space</button></div>{/if}
+                {/if}
+                {#if spaceNotice?.key===key}<p class="you-note space-saved" role="status">{spaceNotice.text}</p>{/if}
+              </li>
+            {/each}
+          </ul>
+          {#if giftTotal>gifts.length}<p class="note">Showing the {number(gifts.length)} largest of {number(giftTotal)}.</p>{/if}
+        {:else}<p class="note">No household has extra space yet. Use Change space on an account below.</p>{/if}
+      </section>
+    {/if}
+
     <section aria-labelledby="accounts-heading">
       <div class="section-head">
         <h3 id="accounts-heading">Accounts{' '}<span>{rows.length===storage.users.length?number(rows.length):number(rows.length)+' of '+number(storage.users.length)}</span></h3>
@@ -139,9 +176,15 @@
                   {#if u.household}
                     {@const h=u.household}
                     {@const share=h.limitBytes?h.managedBytes/h.limitBytes:0}
-                    <span class="quota" class:warn={share>=.9&&share<=1&&!h.recovering} class:over={share>1||h.recovering}>Household {bytes(h.managedBytes)} of {bytes(h.limitBytes)} managed{h.recovering?' · in recovery':share>1?' · over limit':''}<i aria-hidden="true"><b style:width={Math.min(1,share)*100+'%'}></b></i></span>
+                    <span class="quota" class:warn={share>=.9&&share<=1&&!h.recovering} class:over={share>1||h.recovering}>Household {bytes(h.managedBytes)} of {bytes(h.limitBytes)} managed{h.giftBytes?' · '+allowanceLabel(h.giftBytes)+' extra':''}{h.recovering?' · in recovery':share>1?' · over limit':''}<i aria-hidden="true"><b style:width={Math.min(1,share)*100+'%'}></b></i></span>
                   {/if}
                 </p>
+              {/if}
+              {#if !u.disabled}
+                {@const key='account:'+u.id}
+                {#if editing===key}<StorageSpaceEditor email={u.email} name={accountLabel(u)} onSaved={saved=>spaceSaved(key,saved)} onClose={()=>editing=''}/>
+                {:else}<div class="space-row"><button type="button" class="secondary small" data-space-key={key} aria-label={'Change space for '+accountLabel(u)} onclick={()=>editSpace(key)}><HardDrive size={16} aria-hidden="true"/>Change space</button></div>{/if}
+                {#if spaceNotice?.key===key}<p class="you-note space-saved" role="status">{spaceNotice.text}</p>{/if}
               {/if}
             </li>
           {/each}
@@ -204,6 +247,9 @@
   .quota i{display:inline-block;width:48px;height:5px;overflow:hidden;border-radius:var(--radius-pill);background:var(--line)}.quota b{display:block;height:100%;background:var(--accent)}
   .quota.warn{color:var(--gold)}.quota.warn b{background:var(--gold)}
   .quota.over{color:var(--danger);font-weight:600}.quota.over b{background:var(--danger)}
+  .space-row{display:flex;justify-content:flex-end;margin-top:8px}.space-row button{display:inline-flex;align-items:center;gap:6px;min-height:var(--hit)}
+  .space-saved{margin:8px 0 0;font-size:var(--type-small)}
+  h3 .count{margin-left:4px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
   .no-match{padding:28px 18px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);text-align:center}.no-match p{margin:0 0 12px}
   .skeleton{display:grid;gap:12px}.skeleton i{display:block;height:64px;border-radius:var(--radius-card);background:var(--line)}.skeleton .tall{height:180px}
   @media(prefers-reduced-motion:no-preference){.skeleton i{animation:pulse 1.4s ease-in-out infinite alternate}}

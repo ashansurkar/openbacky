@@ -38,6 +38,9 @@ class VideoRangeStream(
     private var blockIndex = -1
     private var block = ByteArray(0)
     private val single = ByteArray(1)
+    // WebView applies a request's Range start itself by skipping that many bytes of an intercepted stream, whatever
+    // status the response declares. This stream already starts there, so skips before the first read move nothing.
+    private var rangeSkip = range.start
 
     init {
         if (file.size() != size) changed("Video size changed")
@@ -64,7 +67,17 @@ class VideoRangeStream(
 
     override fun read(): Int = if (read(single, 0, 1) < 0) -1 else single[0].toInt() and 255
 
+    override fun skip(n: Long): Long {
+        if (n <= 0) return 0
+        checkActive()
+        // WebView narrows each result to an int and asks again for the rest.
+        val step = minOf(n, Int.MAX_VALUE.toLong())
+        if (rangeSkip > 0) return minOf(step, rangeSkip).also { rangeSkip -= it }
+        return minOf(step, maxOf(0L, range.end - position + 1)).also { position += it }
+    }
+
     override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+        rangeSkip = 0
         if (length == 0) return 0
         if (position > range.end) return -1
         checkActive()

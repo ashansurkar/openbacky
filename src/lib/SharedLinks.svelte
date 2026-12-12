@@ -32,7 +32,7 @@
   function merge<T extends {id:string}>(old:T[],next:T[]){return [...new Map([...old,...next].map(item=>[item.id,item])).values()];}
   async function changeControls(){await tick();onViewChange();}
   function clearFilters(){state={...state,name:'',favourite:false,tag:'',from:'',to:''};void changeControls();}
-  async function refreshShares(){await Promise.all([loadLinks(),loadPeople()]);}
+  async function refreshShares(){await Promise.all([loadLinks(),loadPeople(),loadOverview()]);}
   async function loadLinks(more=false){
     if(busy){linksRefreshPending=true;return;}
     if(more&&(linksLoading||!linksCursor))return;
@@ -64,7 +64,17 @@
     if(deadlines.length)expiryTimer=setTimeout(()=>now=Date.now(),Math.min(2147483647,Math.max(1,Math.min(...deadlines)-stamp)));
   }
   // Links and people are separate lists; one shows at a time.
-  let section:'links'|'people'='links',selecting=false;
+  let section:'links'|'people'|'everything'='links',selecting=false;
+  // Everything you share, every way (household, people, email guests, links, album links, add-photos and photographer links).
+  type OverviewItem={type:'album'|'folder'|'file';id:string;name:string;hidden:boolean;parent:string|null;household:number;accounts:number;guests:number;links:number;albumLink:boolean;requests:number;addPhotosUntil:number|null;photographers:number};
+  let overview:OverviewItem[]=[],overviewLoaded=false,overviewError='';
+  async function loadOverview(){try{overview=(await api('/sharing/overview')).items;overviewError='';}catch(reason){overviewError=(reason as Error).message;}finally{overviewLoaded=true;}}
+  const plural=(count:number,one:string,many=one+'s')=>count+' '+(count===1?one:many);
+  function ways(item:OverviewItem){return [
+    item.household?plural(item.household,'household member'):'',item.accounts?plural(item.accounts,'account'):'',item.guests?plural(item.guests,'email guest'):'',
+    item.links?plural(item.links,'link'):'',item.albumLink?(item.hidden?'Collection link':'Album link'):'',
+    item.addPhotosUntil?'Add-photos link until '+new Date(item.addPhotosUntil).toLocaleDateString(undefined,{day:'numeric',month:'short'}):'',item.photographers?plural(item.photographers,'photographer link'):''].filter(Boolean);}
+  const overviewPath=(item:OverviewItem)=>item.type==='album'?'/albums/'+item.id:item.type==='folder'?'/library/'+item.id+'?mode=files':item.parent?'/library/'+item.parent+'?mode=files':'/library?mode=files';
   let selectButton:HTMLButtonElement;
   const createdDate=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'});
   function stopSelecting(){selecting=false;selected=new Set();}
@@ -98,7 +108,7 @@
   async function changePermission(share:RecipientShare,permission:string){
     if(busy||peopleLoading)return;busy=true;actionError='';try{await api('/recipient-shares/'+share.id,'PATCH',{permission});people=people.map(item=>item.id===share.id?{...item,permission:permission as RecipientShare['permission']}:item);notify('Access updated.');}catch(reason){actionError=(reason as Error).message;}finally{finishMutation();}
   }
-  onMount(()=>{mounted=true;now=Date.now();void loadPeople();const update=()=>{now=Date.now();};const reconnect=()=>{void loadLinks();void loadPeople();};document.addEventListener('visibilitychange',update);window.addEventListener('online',reconnect);return()=>{document.removeEventListener('visibilitychange',update);window.removeEventListener('online',reconnect);};});
+  onMount(()=>{mounted=true;now=Date.now();void loadPeople();void loadOverview();const update=()=>{now=Date.now();};const reconnect=()=>{void loadLinks();void loadPeople();};document.addEventListener('visibilitychange',update);window.addEventListener('online',reconnect);return()=>{document.removeEventListener('visibilitychange',update);window.removeEventListener('online',reconnect);};});
   onDestroy(()=>{mounted=false;linksVersion++;peopleVersion++;clearTimeout(expiryTimer);});
 </script>
 
@@ -116,6 +126,10 @@
       <button type="button" aria-pressed={section==='links'} onclick={()=>section='links'}>
         Links <small>{linksLoaded?shares.length+(linksCursor?'+':''):'—'}</small>
         {#if linksError}<span class="section-alert" aria-label="could not load">!</span>{/if}
+      </button>
+      <button type="button" aria-pressed={section==='everything'} onclick={()=>{section='everything';stopSelecting();}}>
+        Albums &amp; folders <small>{overviewLoaded?overview.length:'—'}</small>
+        {#if overviewError}<span class="section-alert" aria-label="could not load">!</span>{:else if overview.some(item=>item.requests)}<span class="section-alert requests" aria-label="access requests waiting">{overview.reduce((total,item)=>total+item.requests,0)}</span>{/if}
       </button>
       <button type="button" aria-pressed={section==='people'} onclick={()=>{section='people';stopSelecting();}}>
         People <small>{peopleLoaded?people.length+(peopleCursor?'+':''):'—'}</small>
@@ -182,6 +196,23 @@
     {/if}
     {#if linksCursor}<div class="panel-footer"><button class="secondary" disabled={linksLoading||busy} onclick={()=>loadLinks(true)}>{linksLoading&&linksAction==='more'?'Loading more…':'Load more links'}</button></div>{/if}
   </section>
+  <section class="shared-everything" aria-label="Albums and folders you share" aria-busy={!overviewLoaded} hidden={section!=='everything'}>
+    <h2 class="visually-hidden">Albums and folders you share</h2>
+    {#if overviewError}<div class="share-error error" role="alert"><div><strong>Couldn’t load what you share.</strong><p>{overviewError}</p></div><button class="secondary" onclick={loadOverview}>Try again</button></div>{/if}
+    {#if !overviewLoaded}<ContentSkeleton mode="rows" label="Loading what you share…"/>
+    {:else if !overviewError&&!overview.length}<div class="share-empty"><Users size={24} aria-hidden="true"/><div><h3>Nothing shared yet.</h3><p>Share an album, folder or file and it appears here with every way it is shared.</p></div></div>{/if}
+    {#each overview as item (item.type+':'+item.id)}
+      <a class="overview-row" href={overviewPath(item)} data-sveltekit-reload>
+        <span class="overview-icon" aria-hidden="true">{#if item.type==='album'}<Images size={20}/>{:else if item.type==='folder'}<Folder size={20}/>{:else}<FileText size={20}/>{/if}</span>
+        <span class="item-details">
+          <strong class="item-name">{item.name}</strong>
+          <span class="restrictions">{#each ways(item) as way}<span>{way}</span>{/each}</span>
+          {#if item.requests}<span class="overview-requests">{item.requests===1?'1 person is':item.requests+' people are'} asking for access</span>{/if}
+        </span>
+        <ChevronRight size={18} aria-hidden="true"/>
+      </a>
+    {/each}
+  </section>
   <section class="private-shares" aria-label="Shared with people" aria-busy={peopleLoading} hidden={section!=='people'}>
     <h2 class="visually-hidden">Shared with people <span>{peopleLoaded?people.length+(peopleCursor?'+':''):'—'}</span></h2>
     {#if peopleError}<div class="share-error error" role="alert"><div><strong>{peopleAction==='more'?'Couldn’t load more private shares.':'Couldn’t load private shares.'}</strong><p>{peopleError}</p>{#if people.length}<small>Showing previously loaded shares.</small>{/if}</div><button class="secondary" disabled={peopleLoading} onclick={()=>loadPeople(peopleAction==='more')}>Try again</button></div>{/if}
@@ -208,6 +239,9 @@
 </div>
 
 <style>
+  .overview-row{display:flex;align-items:center;gap:12px;padding:14px 16px;border-top:1px solid var(--line);color:inherit;text-decoration:none;min-height:64px}.overview-row:first-of-type{border-top:0}.overview-row:hover{background:var(--bg)}.overview-row .item-details{flex:1;min-width:0}.overview-icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:var(--tint);color:var(--accent)}
+  .overview-requests{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:var(--radius-pill);background:var(--tint);color:var(--ink);font-size:.8125rem;font-weight:650}
+  .section-alert.requests{background:var(--accent);color:var(--on-accent)}
   .shared-links-page{--inset:clamp(14px,2.4vw,28px);container-type:inline-size;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card)}
   .shared-links-page [hidden]{display:none}
   .collection-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;padding:8px var(--inset) 0;border-bottom:1px solid var(--line)}

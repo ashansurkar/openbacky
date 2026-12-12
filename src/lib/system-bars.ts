@@ -1,9 +1,10 @@
-import {Capacitor,SystemBars,SystemBarsStyle,SystemBarType} from '@capacitor/core';
+import {Capacitor,registerPlugin,SystemBars,SystemBarsStyle,SystemBarType} from '@capacitor/core';
 
 /** The surface behind the Android bars. Capacitor names styles the same way: `dark` gives light icons. */
 export type SystemBarsSurface='dark'|'light';
 export type SystemBarsState={status:SystemBarsSurface;navigation:SystemBarsSurface};
-export type SystemBarsRequest={set(surface:SystemBarsSurface):void;release():void};
+type LayerSurface=SystemBarsSurface|'page';
+export type SystemBarsRequest={set(surface:LayerSurface):void;release():void};
 
 /**
  * The page sets a base style (light icons over the shell header, dark icons on sign-in and
@@ -12,16 +13,21 @@ export type SystemBarsRequest={set(surface:SystemBarsSurface):void;release():voi
  */
 export function createSystemBarsStack(apply:(state:SystemBarsState)=>void){
   let base:SystemBarsState={status:'light',navigation:'light'},applied='',overShell=false,page:SystemBarsSurface='light';
-  const requests:{surface:SystemBarsSurface}[]=[];
-  const current=():SystemBarsState=>{const top=requests.at(-1);return top?{status:top.surface,navigation:top.surface}:base;};
+  const requests:{surface:LayerSurface}[]=[];
+  const current=():SystemBarsState=>{
+    const top=requests.at(-1);
+    if(!top)return base;
+    const surface=top.surface==='page'?page:top.surface;
+    return {status:surface,navigation:surface};
+  };
   const flush=()=>{const next=current(),key=next.status+'/'+next.navigation;if(key!==applied){applied=key;apply(next);}};
   return{
     current,
     /** The navigation bar sits over the page or the bottom bar: light in the light themes, dark in the dark one. */
     setBase(status:SystemBarsSurface,shell=false){base={status,navigation:page};overShell=shell;flush();},
     /** A colour theme changed: a base set over the shell header follows the new shell, the navigation bar follows the new page, and the style is sent again. */
-    refreshShell(status:SystemBarsSurface,pageSurface:SystemBarsSurface=page){page=pageSurface;base={status:overShell?status:base.status,navigation:page};applied='';flush();},
-    request(surface:SystemBarsSurface):SystemBarsRequest{
+    refreshShell(status:SystemBarsSurface,pageSurface:SystemBarsSurface=page){page=pageSurface;base={status:overShell?status:pageSurface,navigation:page};applied='';flush();},
+    request(surface:LayerSurface):SystemBarsRequest{
       const entry={surface};let released=false;
       requests.push(entry);flush();
       return{
@@ -32,11 +38,14 @@ export function createSystemBarsStack(apply:(state:SystemBarsState)=>void){
   };
 }
 
+const navigationBar=registerPlugin<{setSurface(options:{dark:boolean}):Promise<void>}>('NavigationBar');
+
 const bars=createSystemBarsStack(({status,navigation})=>{
   if(!Capacitor.isNativePlatform())return;
   const style=(surface:SystemBarsSurface)=>surface==='dark'?SystemBarsStyle.Dark:SystemBarsStyle.Light;
   void SystemBars.setStyle({style:style(status),bar:SystemBarType.StatusBar});
-  void SystemBars.setStyle({style:style(navigation),bar:SystemBarType.NavigationBar});
+  if(Capacitor.isPluginAvailable('NavigationBar'))void navigationBar.setSurface({dark:navigation==='dark'});
+  else void SystemBars.setStyle({style:style(navigation),bar:SystemBarType.NavigationBar});
 });
 
 export const setSystemBarsBase=bars.setBase;

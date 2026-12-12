@@ -2,6 +2,381 @@
 
 Current worktree checkpoint: 2026-09-24. These V1 changes are implemented locally and are **not a released or deployed V1**. Older sections retain their original verification dates.
 
+## Make a card: Christmas, New Year and Season's greetings — 2026-12-11
+
+Make a card has three seasonal templates, right after Birthday in the picker:
+**Christmas** ("Merry Christmas" / "and a joyful New Year", pine green, the photo
+in a cream border under the gold Ribbons & bows, a Christmas tree and a gift),
+**New Year** ("Happy New Year", the photo edge to edge over midnight, gold and
+silver Confetti edge, sparkles and a party popper) and **Season's greetings**
+(light colours, an arch photo, sage Botanical line art, a star and a candle, for
+mixed-faith families). They reuse existing frames, stickers and fonts. The words
+name no year, so the templates never go stale, and New Year suggests no
+champagne. The Festival sticker group, which Christmas opens on, gains Gift and
+Star. No server or schema change. Tests: `tests/card-layout.test.ts` (every
+template fits every size and frame, plus the seasonal suggestions) and
+`tests/browser/card-designer.spec.ts`.
+
+## Album pages: Date taken, Copy or move, Reveal in Files — 2026-12-10
+
+An album's **View options** now filters by **Date taken** as well as Date added,
+in both runtimes and in received albums; the album request sends local-midnight
+offsets for Date taken only. Selecting your own photos in an album offers
+**Copy or move**: a sheet with Copy to album and Move to album. Copy adds them
+to any albums you can add to; Move picks one album, adds them there first and
+then takes them out of this one. Other people's photos are left out, and no
+file is duplicated or deleted. In the viewer, **More → Reveal in Files** on your
+own album photo opens its folder in Files with the file scrolled to, outlined
+and focused; Back returns to the album. Album listings include the folder and
+storage only on rows the viewer owns. No schema change.
+
+## Household sharing follows the album model everywhere — 2026-12-10 (local)
+
+Household access to folders and files now works like albums: it lasts until
+removed, and the Household tab no longer asks for a duration. Roles stay as
+before: View, Contribute or Manage for folders, View for files.
+- Existing household folder and file shares keep their expiry until it lapses,
+  and the owner can still change it, so nobody gains longer access silently.
+- Storage is unchanged. Albums keep `album_grants`; folders and files keep
+  household `recipient_shares`, now created without an expiry.
+- The API still accepts an expiry for API callers.
+
+## Email guests for files, on the folder invitation system — 2026-12-10 (local, hosted)
+
+Files can now have email guests, view only. They use the folder invitation
+system rather than a third one:
+- `folder_guest_invites`, keyed by entry.
+- The `/folder-guest/<invite>` page, which lists the shared file as its only item.
+- The owner routes `/api/files/<id>/(access|guests)`, the same shape as folders.
+
+The invite and code emails say "file" for files. D1 migration 0074 lets the
+ownership trigger accept files with View only, and adds a trigger that keeps
+file guests view-only. Album guests stay in `album_guest_invites`, with their
+own album page. Uploads, entries and commit triggers reference both tables, so
+merging them would mean rebuilding applied tables without changing behaviour.
+Self-hosted has no email guests; its file access route returns none.
+
+## Contacts: one list for accounts and email guests — 2026-12-10 (local)
+
+Contacts shows people you invited by email next to accounts, with the same
+Remove and Undo. Storage stays in two tables; see [Contacts](CONTACTS.md#one-contact-list-2026-12-10-local).
+
+## Shared: Albums & folders lists every way you share — 2026-12-10 (local)
+
+**Shared → Your links** has a third section, **Albums & folders**. It lists
+each album, folder and file you share, with every way it is shared:
+- household members and accounts;
+- email guests (hosted);
+- links and the album link;
+- an open add-photos link with its closing date (hosted);
+- photographer links (hosted).
+
+Waiting access requests are highlighted, with a count on the section button.
+Each row opens the album or folder.
+
+`GET /api/sharing/overview` serves both runtimes from `server/sharing-overview.ts`.
+It returns counts only, for the signed-in account's own albums and entries, at
+most 200 of each. No schema change.
+
+## One link control for albums: people with access, anyone can view, anyone can add photos — 2026-12-10 (local)
+
+An album's Link tab now asks who can use the link.
+
+**People with access** is one album link (`/a/<token>`) for a group chat:
+- It opens the album for everyone already shared with, at their own level.
+  Household members land on `/albums/<id>`; outside accounts land on their
+  `/received/<share>` view.
+- Signed-out visitors are asked to sign in and return to the link.
+- Signed-in people without access can **Ask for access**, once per album. They
+  are limited to 20 requests a day, and can ask again a week after a decline.
+- The owner gets an `access-request` notification. The album page shows
+  "N people are asking for access · Review".
+- **Approve** gives access through the sheet's own household grant, or an
+  account share for someone outside the household. The request is marked
+  approved only once that access exists.
+- The link grants nothing by itself. Chat previews show "An openBacky album"
+  unless the owner turns on "Show the album's name and cover in chat previews".
+- The owner can stop requests, replace the link or turn it off. Every failure
+  reads like an unknown link.
+
+**Anyone can view** is the existing public link with the unified rules.
+
+**Anyone can add photos** (hosted, owner, non-hidden albums) starts or extends
+the album's event-collection guest upload link for 1, 7 or 30 days. The QR sign
+and delivery stay under Event collection.
+
+Supporting changes:
+- Album links run on both runtimes (`server/album-links.ts`).
+- SQLite schema 48 and D1 migration 0073 add the link and request tables.
+- Hosted serves `/a/*` through the Worker first.
+- The Android app opens `https://app.openbacky.com/a/...` links (hosted only).
+- `access-request` joins the native inbox kinds; older apps show the generic
+  push text.
+
+Not yet checked: real WhatsApp previews, App Link verification on a phone, and
+the add-photos panel in a browser test.
+
+## One rule set for links — 2026-12-10 (local)
+
+Links for albums, folders and files now share one rule set (`server/link-rules.ts`)
+and one Link panel (`src/lib/LinkPanel.svelte`):
+- Durations run from 5 minutes to 30 days, or until revoked.
+- A password is optional everywhere.
+- Downloads are on unless turned off.
+- A new link is copied at once and has **Send…**.
+
+Album links gain until-revoked and passwords. File and folder links gain the
+short durations. The album sheet lists and revokes every link to the album,
+including ones made through the older `/api/shares` path. That path now creates
+album links through the same code, so household Managers can no longer make
+public album links through it; only the owner or an administrator with album
+access can, as the sheet already said. Links a Manager made earlier keep working
+until that Manager loses Manage. **Copy** on an album link keeps its address;
+**Replace** (`/links/<id>/replace`) issues a new one. No schema change.
+
+## Marketing home: send it in a chat — 2026-12-11 (local, unpublished)
+
+openbacky.com's home page gains a card after the film, "Sharing in WhatsApp is
+easy. So we fit right in.", for the Android share flow: a 30-day quick link, or an album whose
+added people can put their photos in. A sample chat beside it shows the link
+preview with the description shared links really send, the address and the
+whale site icon. The four rooms are cut to three one-line points each, about 40% fewer
+words. Their cards now draw what the lists used to say: the share sheet's
+Household, People and Link tabs with role pills, an end date and the download
+switch; chips and a month on Photos; the Documents and All files switch on
+Files. Sharing's points are "One link for the chat", "Collect everyone's photos"
+and "Who can see it". Also, the FAQ adds "Can I still share in WhatsApp?", and the meta
+description mentions one link. Guest uploads without an account stay off the
+site while Event collection is Beta. Not published: one-tap **Send link** needs
+an Android build newer than 0.4.32. The operator shared a WhatsApp screenshot of a
+quick link on 11 December 2026: the preview showed the photo, the "Shared by"
+title, the description, app.openbacky.com and the site icon. Album links and
+other chat apps are not checked. See `marketing-site/README.md`.
+
+## Share an album from the Android share flow — 2026-12-11 (local)
+
+Gallery → Share → openBacky → **Album** now offers **New album** and, after the
+upload is queued, **Share the album**: see who has access, add people by contact,
+@username or email (*Can view* or *Can add photos*), and send the album link with
+its name and cover in the chat preview. **Send link** now waits for the first
+photo's preview (Copy works at once), because chat previews never update. Owners get both steps, Managers can add
+household members, and contributors see the plain upload screen. The web uses the
+native share sheet only on builds reporting the new `shareSheet` capability, so
+Play 0.4.32 copies links instead of crashing. No server or schema change. See
+[Android sharing](ANDROID_SHARING.md#share-an-album-from-the-share-flow).
+
+## Send as link and chat link previews — 2026-12-10 (local)
+
+Shared links now preview in WhatsApp and other chat apps with the album or file
+name and its cover thumbnail. Password, unknown, expired and revoked links get
+one generic preview. Both runtimes serve this, and hosted routes `/s/*` through
+the Worker. On Android, Gallery → Share → openBacky offers **Send link**. It
+uploads the originals into a hidden collection with a 30-day quick link, with
+downloads on. **Send link** works at once through the new `ShareSheet` plugin, and
+the screen says when the first photo's preview is ready for the chat preview. The
+link's page says when more photos are on the way and refreshes itself. Hidden
+collections may now start empty; unlinked ones are still pruned after 24 hours.
+Sending needs a new APK; older apps copy the link instead. See
+[Android sharing](ANDROID_SHARING.md#send-as-link). WhatsApp rendering of the
+WebP thumbnail and the physical share sheet are not yet checked on a phone.
+
+## Photographer camera-card handoff pilot — local implementation
+
+Hosted album owners can open **Event collection → Photographer handoffs**, enter several photographers and their cards, and create the private links together. Each card has its own seven-day link, source inventory and verification receipt. The photographer chooses a folder and can reselect it after an interrupted transfer. The managed upload path checks each 8 MiB part against its source hash. Originals count toward the owner's quota and stay outside the event gallery.
+
+The studio downloads the original folder tree, rereads its extracted copy, and can replace individual missing or changed files. Both views show the first successful studio verification time. Pilot limits are 2,000 files and an 800,000-byte inventory per card folder, plus the hosted plan's per-file limit. D1 migration 0071 adds card records. Field testing with a working studio is pending.
+
+## Household space in Admin → Storage; owner stars in shared albums — 2026-12-10
+
+**Storage gifts** move from Configuration to **Admin → Storage** (hosted
+superadmin). Each active account card has **Change space**: an inline editor
+that looks the household up fresh, shows the plan base, extra space and use,
+and steps the extra space in whole GB. Saving asks for confirmation; reducing
+space also needs a reason (1–500 characters), which the Worker requires and
+keeps in `household_storage_gift_changes` (D1 migration 0072, schema 72) with
+each committed change. The editor shows the last change and its reason. An
+**Extra space** list shows households with extra space. Self-hosted has no
+household gifts.
+
+**Shared albums** now show the album owner's stars to the other people in the
+album, as the Favourites highlight already counts them: album and received
+album listings add `owner_favourite` for non-owners (both runtimes), except in
+archived albums and hidden collections. Tiles show it as an outlined star named
+"Favourite of <owner>". Other members' stars stay private. The album's Favourites filter
+includes your stars and the owner's (user decision, 10 December 2026); your
+own star and the toggle are unchanged.
+
+## Hosted event collection pilot — 2026-12-10 (local implementation)
+
+Any hosted album owner can name an event, print its guest upload QR sign, collect photos and videos until a deadline, and issue a separate private link to a curated offline album. Recipients can verify the saved originals and confirm delivery. New links use the event URL format; previously printed wedding QR codes and previously issued download links still work. The pilot uses the hosted upload path and D1 migration 0070. Physical-phone and live-provider rehearsal are pending. See [Event collections](MEDIA_AND_USERS.md#event-collections-on-hosted-openbacky).
+
+## Camera RAW photos open in the photo editor — 2026-12-10 (local implementation)
+
+A camera RAW in the Library now shows **Edit photo**. The server prepares the
+picture the editor works on: the camera's own embedded JPEG when it is at least
+85% of the sensor's long side, otherwise a LibRaw decode with the camera's white
+balance (full size up to 26 MP, half size above, so a decode fits the hosted
+media container's memory), within the editor's 48 MP limit. **Save copy** renders
+the same picture with the recipe and adds an edited JPEG (`<name>-edited.jpg`)
+beside the RAW, which never changes. Editing a RAW in place is not offered: an
+edited RAW would need a decision on what Download returns. New routes:
+`GET /api/entries/:id/edit-source` (owner, download access; hosted throttled per
+household) in both runtimes, and `/photo-source` in the media container; the
+container's `/photo-edit` takes `raw:true`. No schema change and no new container
+files. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Photo editor: Light, Colour and Detail tabs, Sharpness, Clarity and zoom — 2026-12-09
+
+The editor's **Adjust** tab becomes **Light** (Auto, Restore, a brightness
+histogram, Exposure, Contrast, Highlights, Shadows, Whites, Blacks), **Colour**
+(Warmth, Tint, Vibrance, Saturation) and **Detail** (Sharpness, Clarity,
+Vignette, Grain). The editor zooms (double tap, pinch, Ctrl-scroll, **Zoom to
+100%**) and draws the visible part sharp; in Detail the zoom follows the chosen
+control (100% on the subject, the whole photo for Vignette). Undo, compare, zoom
+and the other photo tools float over the photo in slim translucent pills, so the
+photo is larger on phones. The preview and the saved render share one banded
+implementation, pixel-identical without straightening. Recipes using the new
+settings are version 5; the media container image ships the new
+`photo-edit/detail.ts` and `pixels.ts`. No schema change. RAW files stayed
+read-only in the editor until the 2026-12-10 change above. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Restore balances midtones — 2026-12-07
+
+**Restore** no longer turns a magenta-faded print green. It now takes the
+average colour of the photo's darkest 1%, middle half and brightest 1% (by
+brightness) and makes all three neutral, using a per-channel midtone curve
+alongside the black and white points. Edits made this way are version 4
+recipes; a media container that predates them refuses them with a retryable
+error instead of saving without the curve. Restore edits saved earlier keep
+their version 2 levels and render unchanged.
+
+## Card frames — 2026-12-07
+
+**Make a card** gets frames in the Design tab: Hand-drawn, Film strip,
+Scrapbook, Ribbons & bows, Confetti edge, Botanical line art, Art Deco gold,
+Marigold toran and Mandala corners, picked from 2026 trend research. One at a
+time, drawn to fit every card size, with colour choices; the words keep clear of
+the frame. Ships together with stickers. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Card stickers — 2026-12-07
+
+**Make a card** gets a **Stickers** tab: 48 bundled Fluent Emoji stickers in six
+groups. Templates suggest a few, which can be replaced in place, moved, resized,
+tilted or removed like words, and more can be added. Keys pressed in the card
+designer no longer reach the photo viewer behind it (Delete had been its Trash
+shortcut and arrows changed photo). See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## More card templates — 2026-12-07
+
+Six more card templates, each with its own layout: Congratulations, Anniversary
+(instant-photo frame), Welcome baby, Festival (Happy Diwali by default, works
+with Hindi and Marathi), Get well soon (side by side) and Graduation. Eleven in
+all. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Card follow-ups: tilt, centre guides, Save the date, view-only albums — 2026-12-07
+
+Card words can be tilted up to 20° and snap to the card's centre lines while
+dragged. A **Save the date** template adds a round portrait. Cards made from an
+album shared with you for viewing (when download is allowed) now save to your own
+Photos' Uploads folder. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Straighten a print — 2026-12-07
+
+**Crop → Straighten a print** flattens a print, album page or document
+photographed at an angle: drag four handles onto its corners and it becomes a
+rectangular picture with its real proportions, which the other edits then apply
+to. Together with **Restore** this digitises old family photos. Version 3 recipes;
+the container image ships the new `photo-edit/perspective.ts`. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Edit in place with Revert to original — 2026-12-07
+
+**Save** in the photo editor now edits the photo itself; **Save as a copy**
+remains. The original file is never changed (phone backup matching reads it); the
+recipe and one full-size edited version are stored beside it. Everyone who sees
+the photo sees the edit, downloads offer Edited and Original, copies carry the
+edit, and **Revert to original** restores the photo. The edited version counts
+towards storage. Schema: self-hosted 47, hosted D1 0069 (edit columns, an
+`edit_cleanup` table and triggers). Hosted photos in a connected bucket stay
+copy-only for now. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Make a card — 2026-12-06
+
+**More → Make a card** turns a photo into a greeting card or invitation without
+another app: Photo and words, Birthday, Invitation and Thank you templates; Square,
+Portrait and Story sizes; words in five self-hosted typefaces (three with
+Devanagari), with colour, size, alignment and a shadow or box; framing of the
+photo; and a pen. The card is drawn in the browser and uploaded as a new 2160 px
+wide JPEG through the normal upload path: into the album it was made in when you
+can add to it, otherwise where Photos uploads go. It is offered only where the
+photo may be downloaded and there is a place to save it (albums shared for viewing
+only do not offer it). No server or schema change. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Photo editor: Restore, copy and paste edits, subject-aware crops — 2026-12-06
+
+**Restore** fixes faded or tinted photos such as old prints and scans with one
+tap, by stretching each colour channel to the full range. **Copy edits** and
+**Paste edits** carry a look and light and colour settings to another photo
+(Restore is measured again for each photo). In the Library, new crop ratio
+frames start on the photo's subject using the focus point openBacky already
+keeps. Edits with Restore are version 2 recipes, so a media container that
+predates Restore refuses them (a retryable error) instead of saving a copy
+without it. Pasting onto many photos at once waits for in-place editing. See
+[photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Photo editor opens full screen in the viewer's style — 2026-12-06
+
+**Edit photo** now fills the screen on the app background, like the viewer it
+opens from, instead of a boxed dialog with a dark letterbox. The top bar holds
+close, the file name with its output size, and **Save edited copy**. Undo,
+redo, Compare and Rotate sit under the photo. One floating panel holds the
+active tool above labelled Crop, Filters and Adjust tabs on phones; from 900px
+it sits beside the photo with all six sliders shown. On phones, Adjust shows one
+slider at a time, picked from chips that carry each value. Every colour follows
+the chosen theme, including Dark ink. Recipes, rendering and saving are
+unchanged. See [photo editor interactions](PHOTO_EDITOR_INTERACTIONS.md).
+
+## Highlights become photo stories — 2026-12-05
+
+Automatic Favourites highlights are no longer rendered as videos. They play in
+the app as timed photo stories (four seconds a photo, progress segments, tap to
+step, hold to pause, swipe down to close) built from the album's previews, so
+they cost no encoding or storage and always match the album. The album header
+crossfades the highlight's photos; Photos tiles and album cards open the story.
+Sharing with members and leaving photos out are unchanged. **Create video**
+remains for on-demand MP4 exports. Highlight videos rendered before stories are
+released by background cleanup. See [Media and user management](MEDIA_AND_USERS.md).
+
+## Album highlights for members, vertical films and highlight placement — 2026-12-05
+
+Automatic Favourites highlights are vertical (720 × 1280) when most photos in a
+chapter are portrait, with each photo over a blurred copy of itself. Photos shows
+highlights as a row of 9:16 tiles under a date-style heading; an album with a
+ready highlight gets a taller header with **Play with sound**. Everyone an album
+is shared with in openBacky (household grants and account shares at any level)
+can watch its automatic highlight while the owner keeps **Share with album
+members** on (the default); access is checked on every play and saving the MP4
+follows each person's download setting. Email guests, public links and hidden
+collections are excluded, and custom cuts stay owner-only. Owners can leave a
+starred photo out of the highlight. A full 256 MiB video cache drops the
+least recently played videos and remakes them on demand. Schema: self-hosted
+46, hosted D1 0068. Notifications for highlight updates are deferred. See
+[Media and user management](MEDIA_AND_USERS.md).
+
+## Phone albums on Albums; On this phone retired — 2026-12-04 (local, unpublished)
+
+On the Android app, Albums lists the phone's media folders as phone albums with
+backed-up counts. Each opens a page to back the album up once (optionally into a
+matching openBacky album), keep it in Auto Backup, and browse its photos with
+backup marks. Device backup is now Auto Backup only; old On this phone links open
+Albums. Photos Add opens the system photo picker. The Albums toolbar matches
+Photos: a Favourites chip and the All, Yours and Shared chips, with Select and
+View options as round icon buttons on phones. See
+[DEVICE_BACKUP_UX.md](DEVICE_BACKUP_UX.md).
+
 ## Android Photos viewer — 2026-12-03 (local, unpublished)
 
 Phone-only photos and backed-up photos share the full-screen viewer and follow
@@ -254,6 +629,33 @@ access and a bounded duration; guest downloads default off. Guest grants remain 
 by the folder owner, who manages roles, downloads, renewals and revocation. Managers
 can see guest status and inviter attribution. Public share links remain owner-managed.
 Self-hosted email delivery remains unavailable.
+
+## Automatic self-hosted publishing — 2026-12-12 (needs Gitea secrets)
+
+After production deploys a `main` commit, `publish-self-hosted` publishes the version in
+`self-hosted-release.json` when Docker Hub and GitHub lack it: amd64 and arm64 image (built with
+`CHANNEL=release`), the gitleaks-scanned public source and `v<version>` tag, `verify-release`, then
+the GitHub release with `compose.release.yaml` and the changelog section. Finished versions are
+skipped, so ordinary deploys do nothing; a version another commit already published is refused.
+The secret scan runs before the image push; the release is a draft until its Compose file is attached;
+the Docker Hub login is a private temporary file. Changes to the version file, publishing, export or
+verify scripts, Dockerfile or `.dockerignore` need manual merging. It stays off until
+`SELF_HOSTED_PUBLISH_ENABLED=true` and its Docker Hub and GitHub tokens are set; not yet run.
+
+## Self-hosted version selection and update notices — 2026-12-12
+
+The You and Account pages show the server's version in both editions (`GET /api/release`,
+signed-in browsers only; device tokens are refused). Release images ask GitHub's latest-release
+API twice a day and show administrators, only, a notice naming the newer release, its release
+notes and the `OPENBACKY_VERSION` to set; members and the public `server-info` never see it.
+Pre-releases are not announced. Only images built with `CHANNEL=release` check by default;
+self-built images report `0.3.0-dev` and stay quiet. `OPENBACKY_UPDATE_CHECK=0` turns the check off;
+`OPENBACKY_RELEASES_URL` serves forks and must be https. Pages ask again when their answer is
+over 10 minutes old. The release Compose file picks the image with
+`OPENBACKY_VERSION` (or a full `OPENBACKY_IMAGE`), with or without Dokploy. The rc.1 Compose
+file still requires `OPENBACKY_IMAGE`, so install docs keep it until the next release.
+`scripts/verify-release.ts` compares a Docker Hub release's amd64 and arm64 source files with its
+GitHub tag; 0.3.0-rc.1 matched on both (81 of 81 files).
 
 ## Self-hosted beta preparation — 2026-10-18 (local, unpublished)
 
@@ -611,6 +1013,14 @@ validation is blocked by an unresponsive Docker daemon; Worker-only dry run pass
 
 Hosted visitors can request a one-use, 15-minute email verification link. Redeeming it creates an independent household and its administrator account, then starts a magic session and profile onboarding. `ALLOWD_USER` is an optional comma-separated list of permitted sign-up email addresses; when unset, any valid new email can register. Requests for ineligible and existing emails have the same response. New households receive 10 GiB managed storage, a 512 MiB upload limit, one member initially, two connectors, and 100 private shares. Hosted administrators cannot raise allowances through the API. D1 migrations `0036_public_signup.sql` and `0038_hosted_storage_quota_10_gib.sql` are authored locally; they have not been applied remotely. See `docs/HOSTED_SIGNUP.md`.
 
+### Hosted single entry, always an email — 2026-12-09 (local, not deployed)
+
+Hosted sign-in and sign-up share one Continue with email entry. The server picks the email from the account state: a sign-in code, a new-account code that creates the household straight away when verified, or a no-code notice for disabled accounts. Every valid address therefore gets an email, so first-time visitors no longer wait on a code that never comes, and the screen still never reveals whether an account exists. Adds a one-time domain-typo suggestion, a "Nothing yet?" note with Google after the resend cooldown, and a new-space confirmation with a sign-out escape on onboarding. See `docs/HOSTED_SIGNUP.md` and `docs/AUTHENTICATION.md`.
+
+### Hidden Turnstile on hosted email codes — 2026-12-09 (local, not deployed)
+
+One invisible Turnstile widget from the Cloudflare dashboard covers production and staging. Production's site key is in source and its secret is set by hand; staging reads both from Gitea. The browser runs the check only when a code is sent and resent. Failed tokens get 403; requests with no token, or that Cloudflare can't check, share a limit of 20 an hour. Both happen before the account lookup. Self-hosted and local runs are unchanged. A secret Cloudflare rejects is logged and treated as unchecked rather than refusing visitors. The privacy policy links Cloudflare's Turnstile Privacy Addendum, which invisible mode requires.
+
 ### Guided Device Backup — 2026-09-25 (local, not deployed)
 
 Device Backup now has a four-step local-folder setup (what, where, organize, review)
@@ -833,13 +1243,13 @@ Photos' Jump to a date no longer limits its year chips to the loaded pages.
 the active date sort, reusing the feed's own visibility rules (owners, shares,
 expiry, deleted ancestors, kept-out folders, household tenancy) and filters in
 both runtimes. The sheet then lists only years that hold items plus the current
-year and highlights their months; without counts it falls back to the loaded
-pages. Counts never grey out a month the pages have not reached, because they can
-lag behind an upload, and the client sends one time-zone offset, so an item
-within an hour of a month edge can count toward the neighbouring month when
-daylight saving differs. Counts are reused for two minutes per account and
-listing because each request scans the whole feed, and are fetched again when
-an upload lands.
+year. The Photos picker follows the active sort for its scroll label, available
+months and day or month destination. Date taken uses camera wall time for photos
+and local capture time for videos, with the upload time as a fallback. Date added
+uses the local upload time. The server uses the viewer's time zone at the month
+boundary. The sheet disables empty indexed months and can still search unloaded
+device items. Counts are reused for two minutes per account and listing and
+refreshed when an upload lands.
 
 Date jumps load 200-item pages, and a jump farther than two screens moves to one
 screen short of the target before springing. A tile's first thumbnail load is

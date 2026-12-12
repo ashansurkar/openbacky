@@ -15,6 +15,7 @@ test('self-hosted deletion audience includes inherited and album access, dedupli
   const setup=await fetch(base+'/api/auth/setup',{method:'POST',headers:{'X-Openbacky':'1','Content-Type':'application/json'},body:JSON.stringify({email:'owner@example.test',password:'fixture-password-long',setupToken:'fixture-setup-long-enough-key'})});expect(setup.status).toBe(200);
   const owner=(await setup.json()).user.id,cookie=setup.headers.get('set-cookie')!.split(';')[0];
   db=new Database(join(directory,'openbacky.sqlite'));
+  db.exec('PRAGMA busy_timeout=5000'); // This fixture writes alongside the running API.
   const recipients=['Maya','Kai','Expired'].map(name=>{const id=crypto.randomUUID();db!.query("INSERT INTO users(id,email,password,role,created,display_name) VALUES(?,?,'unused','MEMBER',1,?)").run(id,name+'@example.test',name);return id;});
   const fixture=seedDeletionImpact(db,owner,recipients);
   const get=(id:string,auth=true)=>fetch(base+'/api/entries/'+id+'/deletion-impact',{headers:{'X-Openbacky':'1',...(auth?{Cookie:cookie}:{})}});

@@ -17,6 +17,7 @@ internal object AppLinkPolicy {
         val hosted = origin.trimEnd('/') == "https://app.openbacky.com"
         if (uri.userInfo != null || uri.port != -1) null
         else if (uri.scheme == "https" && uri.host == "app.openbacky.com") value.takeIf { hosted }
+        else if (uri.scheme == "openbacky" && uri.host == "app" && uri.rawPath == "/highlights" && uri.rawQuery == null && uri.rawFragment == null) origin.trimEnd('/') + "/highlights"
         else if (uri.scheme != "openbacky" || uri.host != "app") null
         else {
             val path = uri.path?.trimEnd('/') ?: ""

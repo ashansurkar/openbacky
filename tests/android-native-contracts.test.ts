@@ -22,6 +22,14 @@ describe('Android native Slice 0 contracts',()=>{
     expect(JSON.stringify(fixture)).not.toMatch(/content:|file:|token|secret|objectKey/);
     expect(fixture.noPending).toEqual({pending:null});
   });
+  test('the share sheet sends one plain-text link and returns nothing',()=>{
+    const fixture=load('plugin-responses.json').shareSheet;
+    const request:Parameters<import('../src/lib/native-sync-contract').ShareSheetPlugin['sendText']>[0]=fixture.request;
+    expect(Object.keys(request).sort()).toEqual(['text','title']);
+    expect(new URL(request.text).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/);
+    expect(fixture.response).toEqual({});
+    expect(JSON.stringify(fixture)).not.toMatch(/content:|file:|secret|objectKey|uri/i);
+  });
   test('display status cache is additive and bound to browser account, server and device',()=>{
     const fixture=load('plugin-responses.json');
     const request:import('../src/lib/native-sync-contract').DeviceStatusCacheRequest=fixture.deviceStatusCacheRequest;
@@ -35,6 +43,9 @@ describe('Android native Slice 0 contracts',()=>{
     const fixture=load('plugin-responses.json');
     const sort:import('../src/lib/native-sync-contract').DeviceMediaQuery=fixture.deviceMediaSortQuery;
     const folders:import('../src/lib/native-sync-contract').LocalMediaFolderQuery=fixture.deviceFolderStatusQuery;
+    const content:import('../src/lib/native-sync-contract').DeviceMediaQuery=fixture.deviceContentDateQuery;
+    expect(content).toEqual({sort:'content',takenFromMs:Date.UTC(2025,0,1),takenUntilMs:Date.UTC(2026,0,1)});
+    expect(fixture.androidCapabilities.deviceContentDates).toBe(true);
     expect(fixture.androidCapabilities.deviceMediaSort).toBe(true);
     expect(WEB_CAPABILITIES.deviceMediaSort).toBeUndefined();
     expect(sort).toEqual({sort:'largest',limit:50,folder:'external_primary:DCIM/Camera'});
@@ -224,6 +235,7 @@ describe('Android native Slice 0 contracts',()=>{
     expect(androidCapabilities.pickedUpload).toBe(true);
     expect(androidCapabilities.albumUpload).toBe(true);
     expect(androidCapabilities.albumPersonalCopy).toBe(true);
+    expect(androidCapabilities.shareSheet).toBe(true);
     expect(pickUploads.albumRequest.alsoSaveToMyStorage).toBe(true);
     expect(androidCapabilities.folderBackup).toBe(true);
     expect(load('plugin-responses.json').localMediaFolders.folders[0]).toMatchObject({id:'external_primary:DCIM/Camera',images:24,videos:3});

@@ -1,6 +1,6 @@
 import {describe,expect,test} from 'bun:test';
 import {readFileSync} from 'node:fs';
-import {backTarget,closeTopBackLayer,hasBackLayer,isTabEntry,navigationHistoryState,navigationPhoneFolder,hasNavigationBack,registerBackLayer,type BackState} from '../src/lib/native-back-navigation';
+import {backTarget,closeTopBackLayer,hasBackLayer,isTabEntry,navigationHistoryState,hasNavigationBack,registerBackLayer,type BackState} from '../src/lib/native-back-navigation';
 import {dismissPreviewBack,registerPreviewBack} from '../src/lib/preview-back';
 
 const album='0b5c3a8e-2f6d-4e1a-9c7b-1d2e3f4a5b6c',folder='1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',parentFolder='2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e',share='3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
@@ -44,7 +44,7 @@ describe('backTarget: tab roots go to Photos',()=>{
 describe('backTarget: up one level inside a tab',()=>{
   test('an album goes to the Albums list, carrying the list\'s own view back unprefixed',()=>{
     expect(parentOf('/albums/'+album)).toBe('/albums');
-    expect(parentOf(`/albums/${album}?list.sort=name&list.archived=1&sort=oldest`)).toBe('/albums?sort=name&archived=1');
+    expect(parentOf(`/albums/${album}?list.sort=name&list.archived=1&sort=oldest`)).toBe('/albums?sort=name&archived=1');    expect(parentOf(`/albums/phone?folder=${encodeURIComponent('external_primary:DCIM/Camera')}&list.sort=name`)).toBe('/albums?sort=name');
   });
   test('a received album or folder goes to the Shared root',()=>{
     expect(parentOf(`/albums/${album}?share=${share}`)).toBe('/shared');
@@ -74,11 +74,6 @@ describe('backTarget: up one level inside a tab',()=>{
     expect(parentOf('/storage/free-up-space?location=managed')).toBe('/storage');
   });
   test('Backup sub-pages go to the Backup root, which follows its own origin',()=>{
-    expect(parentOf('/device-backup?tab=phone')).toBe('/device-backup');
-    expect(parentOf('/device-backup?tab=phone&task=gallery')).toBe('/device-backup?tab=phone');
-    expect(parentOf('/device-backup?tab=phone&task=album')).toBe('/device-backup?tab=phone');
-    expect(parentOf('/device-backup?from=you&tab=phone&task=gallery')).toBe('/device-backup?from=you&tab=phone');
-    expect(parentOf('/device-backup?from=you&tab=phone')).toBe('/device-backup?from=you');
     expect(parentOf('/device-backup?from=you')).toBe('/you');
     expect(parentOf('/device-backup?from=storage')).toBe('/storage');
     expect(parentOf('/device-backup?from=free-up-space')).toBe('/storage/free-up-space');
@@ -95,6 +90,7 @@ describe('backTarget: up one level inside a tab',()=>{
 describe('backTarget: every path ends by exiting from Photos',()=>{
   test('deep links and notifications retrace their section root, then Photos, then exit',()=>{
     expect(chain('/albums/'+album)).toEqual(['/albums/'+album,'/albums','/library','exit']);
+    expect(chain('/albums/phone?folder=camera')).toEqual(['/albums/phone?folder=camera','/albums','/library','exit']);
     expect(chain('/received/'+share)).toEqual(['/received/'+share,'/shared','/library','exit']);
     expect(chain(`/albums/${album}?share=${share}`)).toEqual([`/albums/${album}?share=${share}`,'/shared','/library','exit']);
     expect(chain('/inbox')).toEqual(['/inbox','/you','/library','exit']);
@@ -103,7 +99,6 @@ describe('backTarget: every path ends by exiting from Photos',()=>{
     expect(chain(`/library/${folder}?mode=files`)).toEqual([`/library/${folder}?mode=files`,'/library?mode=files','/library','exit']);
     expect(chain('/storage/free-up-space')).toEqual(['/storage/free-up-space','/storage','/you','/library','exit']);
     expect(chain('/device-cleanup?backup=you')).toEqual(['/device-cleanup?backup=you','/device-backup?from=you','/you','/library','exit']);
-    expect(chain('/device-backup?from=you&tab=phone&task=gallery')).toEqual(['/device-backup?from=you&tab=phone&task=gallery','/device-backup?from=you&tab=phone','/device-backup?from=you','/you','/library','exit']);
   });
   test('Back never consults history, so a long visit still exits within a few presses',()=>{
     for(const address of ['/albums','/library?mode=files','/shared?show=links','/device-backup','/you','/library?favourite=1','/billing','/search?q=x'])expect(chain(address).length).toBeLessThanOrEqual(4);
@@ -114,7 +109,7 @@ describe('web tab history',()=>{
   const scope='account:own';
   test('the entry a tab switch pushes from Photos stays marked through later tab replacements',()=>{
     const photos=navigationHistoryState(null,scope);
-    const albums=navigationHistoryState(photos,scope,true,'',true);
+    const albums=navigationHistoryState(photos,scope,true,true);
     expect(isTabEntry(photos,scope)).toBe(false);
     expect(isTabEntry(albums,scope)).toBe(true);
     const files=navigationHistoryState(albums,scope);
@@ -122,13 +117,13 @@ describe('web tab history',()=>{
     expect(hasNavigationBack(files,scope)).toBe(true);
   });
   test('drilling down inside a tab pushes an ordinary entry',()=>{
-    const albums=navigationHistoryState(navigationHistoryState(null,scope),scope,true,'',true);
+    const albums=navigationHistoryState(navigationHistoryState(null,scope),scope,true,true);
     const opened=navigationHistoryState(albums,scope,true);
     expect(isTabEntry(opened,scope)).toBe(false);
     expect(hasNavigationBack(opened,scope)).toBe(true);
   });
   test('a tab mark from another account or space, or without an entry beneath it, is ignored',()=>{
-    const albums=navigationHistoryState(navigationHistoryState(null,scope),scope,true,'',true);
+    const albums=navigationHistoryState(navigationHistoryState(null,scope),scope,true,true);
     expect(isTabEntry(albums,'account:household')).toBe(false);
     expect(isTabEntry({openbackyNavigation:{scope,depth:0,tab:true}},scope)).toBe(false);
     expect(isTabEntry({openbackyNavigation:{scope,depth:1,tab:'yes'}},scope)).toBe(false);
@@ -169,18 +164,6 @@ describe('native back navigation',()=>{
       expect(hasNavigationBack(navigationHistoryState(visited,scope,true),scope)).toBe(false);
     }
     expect(hasNavigationBack(navigationHistoryState(null,'account:own',true),'account:own')).toBe(false);
-  });
-
-  test('keeps the folder filter on its gallery history entry and within its scope',()=>{
-    const scope='account:own',folder='external:DCIM/Camera';
-    const upload=navigationHistoryState(null,scope);
-    const gallery=navigationHistoryState(upload,scope,true,folder);
-    expect(hasNavigationBack(gallery,scope)).toBe(true);
-    expect(navigationPhoneFolder(gallery,scope)).toBe(folder);
-    expect(navigationPhoneFolder(gallery,'other:own')).toBe('');
-    expect(navigationPhoneFolder(gallery,'account:household')).toBe('');
-    expect(navigationPhoneFolder(upload,scope)).toBe('');
-    expect(navigationPhoneFolder(navigationHistoryState(gallery,scope,true),scope)).toBe('');
   });
 
   test('ignores malformed history metadata',()=>{

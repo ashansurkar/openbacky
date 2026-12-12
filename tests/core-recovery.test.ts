@@ -621,12 +621,22 @@ test('received album contributors browse uploader metadata and add Library refer
  assert.equal((await read('/uploads','POST',{id:pending,name:'unfinished.jpg',size:0,mime:'image/jpeg'})).status,201);assert.equal((await read('/received/'+share.id+'/items','POST',{entryId:pending})).status,404);
  for(let i=0;i<2;i++)assert.equal((await read('/received/'+share.id+'/items','POST',{entryId:own})).status,200);
  const mine=(await read('/entries?view=media')).value.entries;assert.equal(mine.some(item=>item.id===own),true);
- detail=await read('/received/'+share.id+'?sort=name&direction=asc&limit=1');assert.equal(detail.value.entries[0].id,own);assert.equal(detail.value.entries[0].owner,created.id);assert.equal(detail.value.entries[0].uploader.name,'You');assert.equal(detail.value.entries[0].canRemove,true);assert.equal(detail.value.album.item_count,2);
+ detail=await read('/received/'+share.id+'?sort=name&direction=asc&limit=1');assert.equal(detail.value.entries[0].id,own);assert.equal(detail.value.entries[0].owner,created.id);assert.equal(detail.value.entries[0].uploader.name,'You');assert.equal(detail.value.entries[0].parent,null);assert.equal(detail.value.entries[0].connector_id,null);assert.equal('parent' in (await read('/received/'+share.id+'?sort=name&direction=desc&limit=1')).value.entries[0],false);assert.equal(detail.value.entries[0].canRemove,true);assert.equal(detail.value.album.item_count,2);
  const next=await read('/received/'+share.id+'?sort=name&direction=asc&limit=1&cursor='+detail.value.nextCursor);assert.equal(next.value.entries[0].id,photo);assert.equal(next.value.nextCursor,null);
  const sized=await read('/received/'+share.id+'?sort=size&fileType=jpeg&limit=1');assert.equal(sized.status,200);assert.equal(sized.value.entries.length,1);assert.ok(sized.value.nextCursor);
  assert.deepEqual((await read('/received/'+share.id+'?sort=size&fileType=png')).value.entries,[]);
  assert.deepEqual((await read('/received/'+share.id+'?sort=name&filterName=Library')).value.entries.map(item=>item.id),[own]);
+ {const db=new Database(join(activeData,'openbacky.sqlite'));try{db.prepare('UPDATE entries SET capture_time=? WHERE id=?').run(Date.parse('2024-06-15T12:00:00Z'),own);}finally{db.close();}}
+ assert.deepEqual((await read('/received/'+share.id+'?sort=name&takenFrom=2024-06-15&takenTo=2024-06-15&takenFromOffset=-780&takenUntilOffset=-780')).value.entries.map(item=>item.id),[own]);
+ assert.deepEqual((await read('/received/'+share.id+'?sort=name&takenFrom=2024-06-16&takenTo=2024-06-16')).value.entries,[]);
  assert.equal((await read('/received/'+share.id+'/favourite?entry='+own,'PUT')).status,200);assert.deepEqual((await read('/received/'+share.id+'?sort=name&favourite=1')).value.entries.map(item=>item.id),[own]);
+ // The sharer's star shows to the recipient as the owner's, beside (not instead of) the recipient's own.
+ assert.equal((await request('/entries/'+photo+'/favourite','PUT',{})).status,200);
+ const starred=(await read('/received/'+share.id+'?sort=name&direction=asc')).value.entries,item=id=>starred.find(entry=>entry.id===id);
+ assert.equal(item(photo).owner_favourite,true);assert.equal(item(photo).favourite,false);assert.equal('owner_favourite' in item(own),false);assert.equal(item(own).favourite,true);
+ assert.deepEqual((await read('/received/'+share.id+'?sort=name&direction=asc&favourite=1')).value.entries.map(entry=>entry.id),[own,photo]);
+ // A hidden Share-files collection never shows the owner's stars.
+ {const setHidden=value=>{const db=new Database(join(activeData,'openbacky.sqlite'));try{db.prepare('UPDATE albums SET hidden=? WHERE id=?').run(value,album.id);}finally{db.close();}};setHidden(1);const hidden=await read('/received/'+share.id+'?sort=name');assert.equal(hidden.status,200);assert.equal(hidden.value.entries.some(entry=>'owner_favourite' in entry),false);setHidden(0);}
  const ownUploader='account:'+created.id;assert.deepEqual((await read('/received/'+share.id+'?sort=name&uploader='+ownUploader)).value.entries.map(item=>item.id),[own]);
  const ownerView=(await request('/albums/'+album.id+'?sort=name')).value;assert.equal(ownerView.entries.filter(item=>item.id===own).length,1);assert.equal(ownerView.entries.find(item=>item.id===own).uploader.name,'Parity Reader');
  assert.equal((await request('/albums/'+album.id+'/items/'+own+'/download')).status,200);assert.equal((await request('/entries/'+own)).status,404);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onDestroy,onMount,tick} from 'svelte';
-  import {ArrowLeft,ArrowRight,Check,ChevronRight,FileUp,Folder,FolderTree,HardDrive,Images,RefreshCw,Smartphone,Trash2,Upload,Wifi,X} from '@lucide/svelte';
+  import {ArrowLeft,ArrowRight,Check,ChevronRight,Folder,FolderTree,HardDrive,RefreshCw,Smartphone,Trash2,Upload,Wifi,X} from '@lucide/svelte';
   import DestinationTree,{type DestinationFolder,type DestinationLocation} from './DestinationTree.svelte';
   import {rememberRecentDestination} from './upload-preference';
   import AppDialog from './AppDialog.svelte';
@@ -15,23 +15,25 @@
 
   import {api,bytes} from './api';
   import {relativeTime} from './media-presentation';
-  import {enrollNativeDevice,isNativeSyncAvailable,listenNativeSyncStatus,nativeCaughtMessage,nativeErrorMessage,NativeSync,pickedUploadMessage} from './native-sync';
+  import {enrollNativeDevice,isNativeSyncAvailable,listenNativeSyncStatus,nativeCaughtMessage,nativeErrorMessage,NativeSync} from './native-sync';
   import {backupDestinationPath,backupFolderError,destinationValue,missingMediaAccess,phoneFolderName,selectedMediaCount,uploadedMediaCount} from './device-backup-setup';
   import {backupCheckOperation} from './backup-check-operation';
   import {checkDeviceFolderBackups,folderCheckStats,nativeMissingFiles,type FolderCheckProgress,type FolderCheckStage} from './device-folder-backups';
   import {selectionOf} from './device-library';
+  import {backupMatchFresh} from './phone-albums';
   import {nextSamples,remainingMs,remainingText,type MatchSample} from './matching-eta';
   import {backupKinds,backupTypesLabel,readInstantBackup,saveInstantBackup,type InstantBackupSettings} from './instant-backup';
   import {arrivalGroups,backupTracking,batchNoun,uploadSamples,type Arrival,type ArrivalDay} from './device-backup-progress';
   import type {BackupConstraint,LocalMediaFolder,MediaKind,SyncDestination,SyncStatus,UploadJobState,UploadJobSummary} from './native-sync-contract';
   export let showPageHeading=true;
-  export let section:'backup'|'phone'='backup';
-  export let onBrowse:(folder:string,trigger:HTMLButtonElement,filter?:'all'|'not-backed-up')=>void=()=>{};
-  export let onAlbum:(trigger:HTMLButtonElement)=>void=()=>{};
+  export let section:'backup'|'album'='backup';
+  /** The phone folder a phone album page shows (section 'album'); native resolves it, so it is only ever text here. */
+  export let albumFolder='';
+  /** Album section: true once loaded when the phone no longer lists this album, so the page can hide its grid. */
+  export let albumMissing=false;
   export let managedName='openBacky storage';
   export let userName='';
   export let userId='';
-  export let albumImport=false;
   export let onBack:()=>void=()=>{};
   export let onCleanup:(()=>void)|null=null;
   const native=isNativeSyncAvailable();
@@ -44,14 +46,17 @@
   let status:SyncStatus|null=null,ready=false,loaded=false,busy='',error='',noticeText='',stop=()=>{};
   let moreOpen=false,moreInitialized=false,disposed=false;
   let progressRequest=0,online=true,connectionType='';
-  let view:'home'|'setup'|'import'='home',step=0,editing=false;
+  let view:'home'|'setup'='home',step=0,editing=false;
+  // A phone album always uploads its photos and videos, so upload setup starts at Where.
+  const firstStepFor=(mode:'automatic'|'instant')=>mode==='instant'?1:0;
+  $: firstStep=firstStepFor(setupMode);
   const stepLabels=['What','Where','Organize','Review'],stepTitles=['What to back up','Where to save','How to organize','Ready to back up'];
   let wizardHeading:HTMLHeadingElement,wizardBody:HTMLDivElement,nameInput:HTMLInputElement;
   let returnToReview=false,folderTouched=false;
   let setupTrigger:HTMLButtonElement;
   let setupFocusPending=false;
   let setupMode:'automatic'|'instant'='automatic',instant:InstantBackupSettings|null=null,instantOwner:string|null=null,instantReady=false,documentReady=false;
-  let instantTrigger:HTMLButtonElement,instantSetupTrigger:HTMLButtonElement,instantOpener:HTMLElement|null=null;
+  let instantTrigger:HTMLButtonElement,instantOpener:HTMLElement|null=null;
   let folderProgress:FolderCheckProgress|null=null,folderQueued=0,folderSubmitting=false,folderRunning=false,folderHidden=false;
   const folderStageText=(stage:FolderCheckStage)=>stage==='device-catalog'||stage==='catalog-pagination'?'Reading phone files':stage==='account-ownership'?'Checking your account':stage==='find-saved-copies'?'Looking for saved copies':stage==='read-fingerprint'?'Reading saved file fingerprints':stage.startsWith('compare-device-file')?'Comparing a phone file':'Verifying saved backups';
   async function submitFolderBatch<T>(work:()=>Promise<T>):Promise<T>{folderSubmitting=true;try{return await work();}finally{folderSubmitting=false;}}
@@ -106,7 +111,6 @@
   $: selectedFolders=localFolders.filter(item=>sourceFolders===null||sourceFolders.includes(item.id));
   $: selectedNames=sourceFolders===null?'All folders':selectedFolders.map(item=>item.name).join(', ')||sourceLabel;
   $: selectedTypes=backupTypesLabel(mediaTypes);
-  $: instantFolders=localFolders.filter(folder=>instant&&selectedMediaCount([folder],null,instant.mediaTypes)>0);
   $: draftBase=fromTree(choice);
   $: draftDestination=makeFolder?(folders.find(item=>item.name===folderName.trim()&&(item.parent||null)===draftBase?.parentId&&(item.connector_id||null)===draftBase?.connectorId)?{connectorId:draftBase?.connectorId||null,parentId:folders.find(item=>item.name===folderName.trim()&&(item.parent||null)===draftBase?.parentId&&(item.connector_id||null)===draftBase?.connectorId)!.id}:null):draftBase;
   $: nextCountContext=countReady&&loaded&&status?.deviceSessionId?JSON.stringify([userId,backgroundMatching,status.deviceSessionId,status.origin,status.permission,section,localFolders.map(folder=>[folder.id,folder.images,folder.videos,folder.documents]),instant?.destination,view==='setup'?draftDestination:null,view]):'';
@@ -117,10 +121,6 @@
     if(countLoading&&!reset)countDeferred=true;
     else{countDeferred=false;void refreshCounts(reset);}
   }
-  // Only account-wide matching counts uploads to every destination. These are local receipts, so the copy says uploaded, not verified.
-  $: phoneMedia=localFolders.reduce((sum,folder)=>sum+folder.images+folder.videos,0);
-  $: phoneUploaded=section==='phone'&&backgroundMatching&&!matchingBusy&&!countLoading&&!countUnavailable&&instantCounts.length?localFolders.reduce<number|null>((sum,folder)=>{const value=uploadedMediaCount(instantCounts.find(item=>item.id===folder.id)||{...folder,uploaded:undefined},['image','video']);return sum===null||value===null?null:sum+value;},0):null;
-  $: phoneRemaining=phoneUploaded===null||!phoneMedia?null:Math.max(0,phoneMedia-phoneUploaded);
   $: wizardUploaded=selectedFolders.reduce<number|null>((sum,folder)=>{const value=backgroundMatching||libraryReady||draftDestination?uploadedMediaCount(wizardCounts.find(item=>item.id===folder.id)||{...folder,uploaded:undefined},mediaTypes):makeFolder?0:null;return sum===null||value===null?null:sum+value;},0);
   function folderUploaded(folder:LocalMediaFolder,stats:LocalMediaFolder[],types:MediaKind[],newDestination=false){
     if(newDestination&&!libraryReady&&!backgroundMatching)return 0;
@@ -194,7 +194,7 @@
   }
   $: pendingCount=(counts?.queued||0)+(counts?.active||0)+(counts?.waiting||0)+(counts?.blocked||0)+(counts?.failed||0);
   $: if(setupFocusPending&&!busy){setupFocusPending=false;void focusSetupTrigger();}
-  function setupButton(){return setupMode==='instant'?(instantOpener?.isConnected?instantOpener:instantTrigger||instantSetupTrigger):setupTrigger;}
+  function setupButton(){return setupMode==='instant'?(instantOpener?.isConnected?instantOpener:instantTrigger):setupTrigger;}
   async function focusSetupTrigger(){await tick();if(view==='home'&&document.activeElement===document.body)setupButton()?.focus({preventScroll:true});}
   function restoreSetupFocus(event:Event){event.preventDefault();if(busy)setupFocusPending=true;else{setupButton()?.focus({preventScroll:true});
     // A press on the backdrop finishes after the dialog closes and would leave focus on the page.
@@ -252,7 +252,7 @@
     setupMode=mode;const saved=mode==='instant'?instant||settings:settings;
     // Safari does not focus a clicked button, so the opener is passed in.
     if(mode==='instant')instantOpener=opener;
-    editing=!!(mode==='instant'?instant:configured);view='setup';step=0;returnToReview=false;folderTouched=false;error='';noticeText='';
+    editing=!!(mode==='instant'?instant:configured);view='setup';step=firstStepFor(mode);returnToReview=false;folderTouched=false;error='';noticeText='';
     mediaTypes=saved?[...saved.mediaTypes]:['image','video'];sourceFolders=saved?.sourceFolders?[...saved.sourceFolders]:null;
     preserveFolders=saved?.destination?!!saved.preserveFolders:true;createAlbums=!!saved?.createAlbums;includeExisting=false;
     constraints=settings?[...settings.constraints]:['unmetered'];choice=destinationValue(saved?.destination)||(locations[0]?'root:'+locations[0].id:'');
@@ -278,21 +278,24 @@
   }
   async function save(){
     if(busy)return;
-    if(!validSources){await goStep(0,true);return;}
+    if(setupMode!=='instant'&&!validSources){await goStep(0,true);return;}
     if(!fromTree(choice)){await goStep(1,true);return;}
     if(nameError){folderTouched=true;await goStep(2,true);nameInput?.focus();return;}
-    await run('save',async()=>{
+    const saved=await run('save',async()=>{
     const target=await destination();await connect();rememberRecentDestination(choice);
     if(setupMode==='instant'){
       await refresh();if(!status?.deviceSessionId)throw new Error('Reconnect this device before saving upload settings.');
       const profile={destination:target,mediaTypes:[...mediaTypes],sourceFolders:sourceFolders?[...sourceFolders]:null,preserveFolders,createAlbums};
-      saveInstantBackup(status.deviceSessionId,profile);instant=profile;view='home';noticeText='Upload settings saved. Pick files or upload a folder.';return;
+      saveInstantBackup(status.deviceSessionId,profile);instant=profile;view='home';noticeText=albumAfterSetup?'':'Upload settings saved.';return;
     }
     await NativeSync.updateSettings({enabled:true,paused:false,destination:target,mediaTypes,sourceFolders,preserveFolders,createAlbums,constraints,scanAfterSave:!includeExisting});
     await refresh();view='home';moreOpen=false;noticeText=editing?'Backup settings saved.':'Automatic backup is on.';
     if(includeExisting){const result=await NativeSync.enqueueExisting({images:mediaTypes.includes('image'),videos:mediaTypes.includes('video'),documents:mediaTypes.includes('document')});if(result.code)throw Object.assign(new Error(),{code:result.code});noticeText+=` ${result.accepted} existing items queued.`;await refresh();}
-  });}
-  async function importPhotos(){await run('import',async()=>{const target=await destination();await connect();rememberRecentDestination(choice);const result=await NativeSync.pickUploads({destination:target,picker:'photos',mimeTypes:['image/*','video/*']});await refresh();noticeText=pickedUploadMessage(result)||'No photos selected.';});}
+  });
+    // Back up album opened the upload setup first: carry on to its confirmation.
+    // A failed save keeps the wizard open, so the album stays pending for the next save.
+    if(saved&&albumAfterSetup&&setupMode==='instant'){albumAfterSetup=false;if(instant&&albumInfo)await confirmFolder(albumInfo,albumTypes);}
+  }
   async function pauseOrResume(){await run('pause',async()=>{if(settings?.paused)await NativeSync.resume();else await NativeSync.pause();await refresh();});}
   async function toggleBackup(event:Event){
     const control=event.currentTarget as HTMLInputElement,enabled=control.checked;
@@ -339,8 +342,35 @@
       await NativeSync.updateSettings({mediaTypes:types,...documentSources});await refresh();
     });control.checked=!!settings?.mediaTypes.includes(kind);
   }
-  async function chooseInstantFiles(){await run('instant-files',async()=>{requireThisAccount();if(!instant)throw new Error('Set up uploads first.');const result=await NativeSync.pickUploads({destination:instant.destination,picker:'files'});await refresh();noticeText=pickedUploadMessage(result)||'No files selected.';});}
-  async function confirmFolder(folder:LocalMediaFolder){if(folderRunning){noticeText='Finish or cancel the current folder upload first.';return;}await run('folder-preview',async()=>{requireThisAccount();if(!instant||!status?.deviceSessionId)throw new Error('Reconnect this device before uploading.');const documents=libraryReady&&instant.mediaTypes.includes('document')?await NativeSync.previewFolderUpload({folderId:folder.id,mediaTypes:['document']}):undefined;const preview=await NativeSync.previewFolderUpload({folderId:folder.id,mediaTypes:instant.mediaTypes});if(!preview.count){await loadLocalFolders();noticeText='No accessible files in this folder.';return;}folderConfirm={folder,...preview,documents,session:status.deviceSessionId,profile:structuredClone(instant)};});}
+  /** A phone album uploads its photos and videos whatever file types the upload setup lists. */
+  async function confirmFolder(folder:LocalMediaFolder,types?:MediaKind[]){if(folderRunning){noticeText='Finish or cancel the current folder upload first.';return;}await run('folder-preview',async()=>{requireThisAccount();if(!instant||!status?.deviceSessionId)throw new Error('Reconnect this device before uploading.');if(types&&missingMediaAccess(status.permission,types).length===types.length){await NativeSync.requestMediaAccess({images:types.includes('image'),videos:types.includes('video')});await refresh();if(!status||missingMediaAccess(status.permission,types).length===types.length)throw new Error('Allow photo and video access to back up this album.');}if(!instant||!status?.deviceSessionId)throw new Error('Reconnect this device before uploading.');const profile:InstantBackupSettings={...structuredClone(instant),...(types?{mediaTypes:[...types]}:{})};const documents=libraryReady&&profile.mediaTypes.includes('document')?await NativeSync.previewFolderUpload({folderId:folder.id,mediaTypes:['document']}):undefined;const preview=await NativeSync.previewFolderUpload({folderId:folder.id,mediaTypes:profile.mediaTypes});if(!preview.count){await loadLocalFolders();noticeText='No accessible files in this folder.';return;}folderConfirm={folder,...preview,documents,session:status.deviceSessionId,profile};});}
+  // Phone album page: its folder, its backup state, and whether Auto Backup keeps it backed up.
+  const albumTypes:MediaKind[]=['image','video'];
+  let albumAfterSetup=false;
+  $: albumInfo=section==='album'?localFolders.find(folder=>folder.id===albumFolder)||null:null;
+  $: albumTotal=albumInfo?albumInfo.images+albumInfo.videos:0;
+  $: albumInAuto=!!albumInfo&&!!settings&&(settings.sourceFolders===null||settings.sourceFolders.includes(albumInfo.id));
+  // Auto Backup only covers an album's photos and videos when it backs up at least one of them.
+  $: autoCoversMedia=!!settings?.mediaTypes.some(kind=>kind==='image'||kind==='video');
+  $: albumMissing=section==='album'&&loaded&&!!status&&ready&&!albumInfo;
+  async function allowAlbumAccess(){await run('permission',async()=>{await NativeSync.requestMediaAccess({images:true,videos:true});await refresh();await loadLocalFolders();});}
+  function backUpAlbum(trigger:HTMLButtonElement){if(!albumInfo)return;if(instant){void confirmFolder(albumInfo,albumTypes);return;}albumAfterSetup=true;void openSetup('instant',trigger);}
+  async function toggleAlbumAuto(event:Event){
+    const control=event.currentTarget as HTMLInputElement,on=control.checked,folder=albumInfo;
+    await run('settings',async()=>{
+      if(!folder||!settings||settings.sourceFolders===null)return;
+      const current=settings.sourceFolders,next=on?[...new Set([...current,folder.id])]:current.filter(id=>id!==folder.id);
+      if(!next.length)throw new Error('Auto Backup needs at least one folder. Turn off Auto Backup on the Backup tab instead.');
+      await NativeSync.updateSettings({sourceFolders:next});await refresh();
+      noticeText=on?'Auto Backup will back up new photos and videos added to this album.':'Auto Backup stopped for this album. Its waiting uploads were cancelled; backed-up copies stay.';
+    });await tick();control.checked=albumInAuto;
+  }
+  /** The album the server makes for a backed-up phone folder (server/device-backup.ts): its last path part and the destination folder. */
+  function matchingAlbumName(folder:LocalMediaFolder,destination:SyncDestination){
+    const part=folder.path.replace(/^\/+|\/+$/g,'').split('/').at(-1)||folder.name;
+    const label=destination.parentId?folders.find(item=>item.id===destination.parentId)?.name||'Saved folder':'Phone backup';
+    return `${part} — ${label}`;
+  }
   /** Rerun the native account match (about a second when cached) so Upload trusts its verdicts. Any other outcome falls back to the full check. */
   let nativeScanOutcome:{attempted:boolean;used:boolean;state:string;ms:number}|undefined;
   async function nativeScanReady(owner:string,signal:AbortSignal,whileRunning?:()=>Promise<void>){
@@ -416,18 +446,17 @@
     void refreshCounts();
     }catch(reason){if(controller.signal.aborted){folderConfirm=null;noticeText=`Preparation cancelled. ${folderQueued} files were queued and can be paused or cancelled in Transfers.`;}else throw reason;}finally{controller.abort();if(uploadController===controller)uploadController=null;}
   })().catch(reason=>{error=nativeCaughtMessage(reason);}).finally(()=>{folderRunning=false;folderHidden=false;});}
-  function closeSetup(){if(busy)return;view='home';error='';noticeText='';}
+  function closeSetup(){if(busy)return;view='home';error='';noticeText='';albumAfterSetup=false;}
   async function focusStep(){await tick();wizardBody?.scrollTo({top:0});wizardHeading?.focus({preventScroll:true});}
   async function goStep(next:number,review=false){if(busy)return;step=next;returnToReview=review;error='';await focusStep();}
   async function nextStep(){if(busy)return;folderTouched=step===2||folderTouched;if(!canContinue){if(step===2)nameInput?.focus();return;}await goStep(returnToReview?3:step+1);}
-  function back(){if(view==='import'){onBack();return;}if(view==='setup'&&(step>0||returnToReview))void goStep(returnToReview?3:step-1);else closeSetup();error='';noticeText='';}
+  function back(){if(view==='setup'&&(step>firstStep||returnToReview))void goStep(returnToReview?3:step-1);else closeSetup();error='';noticeText='';}
   onMount(()=>{
     const connection=(navigator as Navigator&{connection?:EventTarget&{type?:string}}).connection;
     const network=()=>{online=navigator.onLine;connectionType=connection?.type||'';};network();window.addEventListener('online',network);window.addEventListener('offline',network);connection?.addEventListener('change',network);
     if(native){stop=listenNativeSyncStatus(receiveStatus);void loadOwnSessions();void run('load',async()=>{const capabilities=await NativeSync.getCapabilities();ready=capabilities.folderBackup===true;instantReady=capabilities.instantFolderBackup===true;documentReady=capabilities.documentBackup===true;libraryReady=capabilities.deviceLibrary===true;nativeBackgroundMatching=capabilities.backgroundMatching===true;countReady=capabilities.folderUploadCounts===true||libraryReady;await refresh();
-      if(nativeBackgroundMatching&&status?.deviceSessionId)await NativeSync.checkDeviceBackups({deviceSessionId:status.deviceSessionId});
-      if(albumImport){view='import';editing=!!status?.settings.destination;createSubfolder=!editing;folderName=phoneFolderName(userName);}
-      await loadDestinations();if(!albumImport&&(hasAccess||documentReady))await loadLocalFolders();
+      if(nativeBackgroundMatching&&status?.deviceSessionId&&!(section==='album'&&backupMatchFresh(status,userId)))await NativeSync.checkDeviceBackups({deviceSessionId:status.deviceSessionId});
+      await loadDestinations();if(hasAccess||documentReady)await loadLocalFolders();
     }).then(()=>{loaded=true;});}
     return()=>{window.removeEventListener('online',network);window.removeEventListener('offline',network);connection?.removeEventListener('change',network);};
   });
@@ -436,11 +465,11 @@
 
 {#snippet wizard()}
   <div class="surface wizard" class:setup-wizard={view==='setup'}>
-    <header class="wizard-header"><button class="back secondary" aria-label="Go back" disabled={!!busy} onclick={back}><ArrowLeft size={20}/></button><span>{view==='import'?'One-time upload':setupMode==='instant'?'Upload setup':editing?'Edit backup':'Automatic backup'}</span>{#if view==='setup'}<button class="icon-button wizard-close" aria-label="Close backup setup" disabled={!!busy} onclick={closeSetup}><X size={20}/></button>{/if}</header>
-    {#if view==='setup'}<ol class="steps" aria-label="Setup progress">{#each stepLabels as label,i}<li class:current={step===i} class:done={step>i} aria-current={step===i?'step':undefined}><span aria-hidden="true">{step>i?'✓':i+1}</span>{label}</li>{/each}</ol>{/if}
+    <header class="wizard-header"><button class="back secondary" aria-label="Go back" disabled={!!busy} onclick={back}><ArrowLeft size={20}/></button><span>{setupMode==='instant'?'Upload setup':editing?'Edit backup':'Automatic backup'}</span>{#if view==='setup'}<button class="icon-button wizard-close" aria-label="Close backup setup" disabled={!!busy} onclick={closeSetup}><X size={20}/></button>{/if}</header>
+    {#if view==='setup'}<ol class="steps" aria-label="Setup progress">{#each stepLabels as label,i}{#if i>=firstStep}<li class:current={step===i} class:done={step>i} aria-current={step===i?'step':undefined}><span aria-hidden="true">{step>i?'✓':i+1-firstStep}</span>{label}</li>{/if}{/each}</ol>{/if}
     <div class="wizard-body" bind:this={wizardBody}>
       {#if view==='setup'}
-        <h2 tabindex="-1" aria-describedby="backup-step-number" bind:this={wizardHeading}>{stepTitles[step]}</h2><span id="backup-step-number" class="sr-only">Step {step+1} of 4</span>
+        <h2 tabindex="-1" aria-describedby="backup-step-number" bind:this={wizardHeading}>{stepTitles[step]}</h2><span id="backup-step-number" class="sr-only">Step {step+1-firstStep} of {stepLabels.length-firstStep}</span>
         {#if error}<div class="error" role="alert">{error}</div>{/if}
         {#if otherAccount}<p class="muted" role="status">{otherAccountText} Finishing setup reconnects it.</p>{/if}
       {/if}
@@ -448,17 +477,11 @@
         <div class="media-types">{#each backupKinds as kind}<label class:selected={mediaTypes.includes(kind.id)}><input type="checkbox" checked={mediaTypes.includes(kind.id)} disabled={!!busy||(kind.id==='document'&&!documentReady)||(mediaTypes.length===1&&mediaTypes.includes(kind.id))} onchange={event=>selectMedia(kind.id,event.currentTarget.checked)}/>{kind.label}</label>{/each}</div>
         {#if mediaTypes.includes('document')}<div class="document-access"><p>Documents come from folders you allow.</p><button class="secondary small" disabled={!!busy} onclick={addDocumentFolder}><Folder size={16}/>Choose document folder</button>{#if !hasDocumentFolders}<p class="field-error">Choose a document folder to continue.</p>{/if}</div>{/if}
         {#if missingAccess.length}<div class="guidance"><p>Allow {permissionLabel} access to continue.</p><div class="actions"><button class="primary" disabled={!!busy} onclick={requestAccess}>Allow access</button><button class="secondary" disabled={!!busy} onclick={changeAccess}>Android settings</button></div></div>{:else if limitedAccess}<div class="guidance"><p>Only selected photos and videos.</p><button class="secondary small" disabled={!!busy} onclick={changeAccess}>Change access</button></div>{/if}
-        {#if setupMode==='automatic'}<label class="option"><span><strong>Back up existing and new items</strong><small>{includeExisting?'Existing items will also be queued after you enable backup.':'Off: only new items will be backed up.'}</small></span><input class="you-switch" type="checkbox" role="switch" bind:checked={includeExisting} disabled={!!busy}/></label>{:else}<p class="muted">Choose which folders to show. Uploads start only when you choose them.</p>{/if}
-        <label class="option all-folders"><span><strong>All local folders</strong><small>{setupMode==='instant'?'Show every available folder':'Includes future folders'}</small></span><input type="checkbox" checked={sourceFolders===null} disabled={!!busy} onchange={event=>sourceFolders=event.currentTarget.checked?null:[]}/></label>
+        {#if setupMode==='automatic'}<label class="option"><span><strong>Back up existing and new items</strong><small>{includeExisting?'Existing items will also be queued after you enable backup.':'Off: only new items will be backed up.'}</small></span><input class="you-switch" type="checkbox" role="switch" bind:checked={includeExisting} disabled={!!busy}/></label>{/if}
+        <label class="option all-folders"><span><strong>All local folders</strong><small>Includes future folders</small></span><input type="checkbox" checked={sourceFolders===null} disabled={!!busy} onchange={event=>sourceFolders=event.currentTarget.checked?null:[]}/></label>
         <div class="folder-list">{#each localFolders as folder}<label class="local-folder"><Folder size={20}/><span><strong>{folder.name}</strong><small>{folder.path}</small></span><span class="folder-count"><small>{selectedMediaCount([folder],null,mediaTypes).toLocaleString()} files</small><FolderUploadStatus {otherAccount} total={selectedMediaCount([folder],null,mediaTypes)} uploaded={folderUploaded(folder,wizardCounts,mediaTypes,!draftDestination&&makeFolder)} unavailable={!countReady||countUnavailable||!countLoading&&!matchingBusy}/></span><input type="checkbox" aria-label={folder.path} checked={sourceFolders===null||sourceFolders.includes(folder.id)} disabled={!!busy} onchange={event=>selectFolder(folder.id,event.currentTarget.checked)}/></label>{/each}</div>
         {#if !missingAccess.length&&!localFolders.length&&!busy}<p class="muted">New photos and videos will appear here.</p>{/if}
         {#if missingSelection}<p class="muted">{missingSelection} saved folders unavailable.</p>{/if}
-      {:else if view==='import'}
-        <h2>Pick photos and videos</h2><p class="muted intro">Choose up to 100 photos and videos in your phone’s picker.</p>
-        <details class="destination"><summary><span><small>Save to</small><strong><Folder size={18}/>{destinationLabel}</strong></span><ChevronRight size={18}/></summary><DestinationTree bind:value={choice} {locations} {folders} onCreated={createdDestinationFolder}/></details>
-        {#if !existingRoot}<label class="option"><span>Create a folder for this phone</span><input class="you-switch" type="checkbox" role="switch" bind:checked={createSubfolder} disabled={!!busy}/></label>{/if}
-        {#if makeFolder}<label class="folder-name">Folder name<input type="text" bind:value={folderName} maxlength="100" disabled={!!busy} autocomplete="off"/></label>{/if}
-        <div class="destination-preview"><small>Destination preview</small><div><HardDrive size={16}/><span>{targetPath}</span></div></div>
       {:else if step===1}
         <DestinationTree bind:value={choice} {locations} {folders} onCreated={createdDestinationFolder} scrollable={false} emptyMessage="Ready to use."/>
       {:else if step===2}
@@ -475,7 +498,7 @@
         </details>
       {:else}
         <div class="review-list">
-          <div><span><strong>{selectedTypes}</strong><small>{selectedNames}</small><small>{setupMode==='instant'?'Upload only when you choose':includeExisting?'Existing and new items':'New items only'}</small></span><button class="edit-step" disabled={!!busy} onclick={()=>goStep(0,true)} aria-label="Edit what to back up">Edit</button></div>
+          {#if setupMode!=='instant'}<div><span><strong>{selectedTypes}</strong><small>{selectedNames}</small><small>{includeExisting?'Existing and new items':'New items only'}</small></span><button class="edit-step" disabled={!!busy} onclick={()=>goStep(0,true)} aria-label="Edit what to back up">Edit</button></div>{/if}
           <div><span><strong>Save to</strong><small>{targetPath}</small></span><button class="edit-step" disabled={!!busy} onclick={()=>goStep(1,true)} aria-label="Edit destination">Edit</button></div>
           <div><span><strong>{preserveFolders?'Keep phone folders':'Combine files'}</strong><small>{createAlbums?'Matching albums on':'Matching albums off'}</small></span><button class="edit-step" disabled={!!busy} onclick={()=>goStep(2,true)} aria-label="Edit organization">Edit</button></div>
         </div>
@@ -499,11 +522,11 @@
         </div>
       </div>
     {/if}
-    <footer>{#if view==='import'}<button class="primary" disabled={!!busy||!choice||(makeFolder&&!folderName.trim())} onclick={importPhotos}><Upload size={17}/>{busy==='import'?'Opening picker…':'Choose photos'}</button>{:else if step<3}<button class="primary" disabled={!!busy||!canContinue} onclick={nextStep} aria-label={returnToReview?'Review':'Next'} aria-describedby={view==='setup'&&step===1?'backup-next-path':undefined}><span class="next-label"><span>{returnToReview?'Review':'Next'}</span>{#if view==='setup'&&step===1}<small id="backup-next-path">{destinationPath||'Choose a storage or folder'}</small>{/if}</span><ArrowRight size={17}/></button>{:else}<button class="primary" disabled={!!busy} onclick={save}>{busy==='save'?'Setting up…':setupMode==='instant'?'Save upload settings':editing?'Save changes':'Enable backup'}<Check size={17}/></button>{/if}</footer>
+    <footer>{#if step<3}<button class="primary" disabled={!!busy||!canContinue} onclick={nextStep} aria-label={returnToReview?'Review':'Next'} aria-describedby={view==='setup'&&step===1?'backup-next-path':undefined}><span class="next-label"><span>{returnToReview?'Review':'Next'}</span>{#if view==='setup'&&step===1}<small id="backup-next-path">{destinationPath||'Choose a storage or folder'}</small>{/if}</span><ArrowRight size={17}/></button>{:else}<button class="primary" disabled={!!busy} onclick={save}>{busy==='save'?'Setting up…':setupMode==='instant'?'Save upload settings':editing?'Save changes':'Enable backup'}<Check size={17}/></button>{/if}</footer>
   </div>
 {/snippet}
 
-<section class="device-backup" class:phone-options={section==='phone'} aria-label="Device backup">
+<section class="device-backup" class:album-options={section==='album'} aria-label={section==='album'?'Phone album backup':'Device backup'}>
   {#if showPageHeading}<header class="backup-page-heading"><button type="button" class="backup-back" aria-label="Back to Library" onclick={onBack}><ArrowLeft size={23}/></button><h1>Device backup</h1></header>{/if}
   {#if !native}
     <div class="surface empty"><HardDrive size={32}/><h2>Use the Android app</h2><p>Automatically back up photos and videos from your phone.</p></div>
@@ -567,40 +590,23 @@
       {/if}
       {#if onCleanup}<div class="cleanup-row"><button type="button" class="cleanup-entry" aria-describedby="cleanup-entry-description" onclick={onCleanup}><span class="cleanup-icon"><Trash2 size={20} aria-hidden="true"/></span><span><strong>Free up phone space</strong><small id="cleanup-entry-description">Review backed-up files first</small></span>{#if cleanupSize}<em class="cleanup-size">{bytes(cleanupSize)}</em>{/if}<ChevronRight size={18} aria-hidden="true"/></button></div>{/if}
       {/if}
-      {#if section==='phone'}
-      <p class="phone-lede">{settings?.enabled?'Auto Backup uploads new photos and videos by itself. Come here to check what has not been uploaded yet, or to send something right now.':'Automatic backup is off, so nothing leaves this phone unless you send it from here.'}</p>
-      <div class="phone-layout">
-        <div class="phone-main">
-          <section class="surface phone-summary" aria-labelledby="phone-summary-title">
-            <h2 id="phone-summary-title">{phoneRemaining===null?'Photos and videos on this phone':phoneRemaining?`${phoneRemaining.toLocaleString()} ${phoneRemaining===1?'photo or video has':'photos and videos have'} not been uploaded yet`:'Every photo and video on this phone has been uploaded'}</h2>
-            <p class="muted">{phoneRemaining===null?'See what has been uploaded and choose what to send.':phoneRemaining?(phoneUploaded?`The other ${phoneUploaded.toLocaleString()} ${phoneUploaded===1?'was':'were'} uploaded from this phone.`:'Nothing from this phone has been uploaded yet.'):`All ${phoneMedia.toLocaleString()} were uploaded from this phone.`}</p>
-            <div class="actions">{#if phoneRemaining}<button class="primary" onclick={event=>onBrowse('',event.currentTarget,'not-backed-up')}>Review the {phoneRemaining.toLocaleString()}<ArrowRight size={17}/></button>{/if}<button class={phoneRemaining?'secondary':'primary'} onclick={event=>onBrowse('',event.currentTarget,'all')}>Browse everything on this phone</button></div>
-          </section>
-          <section class="surface phone-once" aria-labelledby="phone-once-title">
-            <h2 id="phone-once-title">Send something once</h2><p class="muted">A one-time upload. It does not change what Auto Backup covers.</p>
-            <button type="button" class="phone-row" onclick={event=>onAlbum(event.currentTarget)}><Images size={20} aria-hidden="true"/><span><strong>Pick photos and videos</strong><small>Opens your phone’s photo picker · up to 100 at a time</small></span><ChevronRight size={18} aria-hidden="true"/></button>
+      {#if section==='album'}
+        {#if !albumInfo}
+          <div class="surface empty"><Folder size={32}/><h2>This phone album isn’t available</h2><p>It may be empty now, renamed, or outside the photos and videos openBacky can see.</p>{#if !hasAccess}<button class="secondary" disabled={!!busy} onclick={allowAlbumAccess}>Allow photo and video access</button>{/if}</div>
+        {:else}
+          <section class="surface phone-album-card" aria-labelledby="phone-album-title">
+            <div class="phone-album-head"><span class="phone-album-icon" aria-hidden="true"><Smartphone size={22}/></span><div><h2 id="phone-album-title">{albumInfo.name}</h2><small>{albumInfo.path} · {albumTotal.toLocaleString()} {albumTotal===1?'item':'items'}</small>
+              <FolderUploadStatus {otherAccount} total={albumTotal} uploaded={folderUploaded(albumInfo,instantCounts,albumTypes)} unavailable={!countReady||countUnavailable||!countLoading&&!matchingBusy}/></div></div>
             {#if instantReady}
-              <button type="button" class="phone-row" disabled={!!busy} onclick={event=>instant?chooseInstantFiles():openSetup('instant',event.currentTarget)}><FileUp size={20} aria-hidden="true"/><span><strong>{busy==='instant-files'?'Opening picker…':'Pick files'}</strong><small>{instant?'Documents, downloads and anything else in Files':'Choose where to save uploads first'}</small></span><ChevronRight size={18} aria-hidden="true"/></button>
-              <button type="button" class="phone-row" disabled={!!busy} bind:this={instantTrigger} onclick={event=>openSetup('instant',event.currentTarget)}><HardDrive size={20} aria-hidden="true"/><span><strong>Saved to</strong><small>{instant?backupDestinationPath(instant.destination,folders,locations,managedName):'Not chosen yet'}</small></span><em>{instant?'Change':'Choose'}</em></button>
-              {#if instant}{#if settings?.paused}<p class="guidance instant-condition">Transfers are paused. Resume transfers to start uploading.</p>{:else}<p class="instant-condition">Uses your current connection, including mobile data.</p>{/if}{/if}
-            {:else}<p class="muted">Update your Android app to upload files or folders.</p>{/if}
+              <div class="actions"><button class="primary" disabled={!!busy||folderRunning||otherAccount} onclick={event=>backUpAlbum(event.currentTarget)}><Upload size={17}/>{busy==='folder-preview'?'Checking…':'Back up album'}</button></div>
+              {#if instant}<button type="button" class="phone-row" disabled={!!busy} bind:this={instantTrigger} onclick={event=>openSetup('instant',event.currentTarget)}><HardDrive size={20} aria-hidden="true"/><span><strong>Saved to</strong><small>{backupDestinationPath(instant.destination,folders,locations,managedName)}</small></span><em>Change</em></button>{/if}
+            {:else}<p class="muted">Update your Android app to back up whole albums.</p>{/if}
+            {#if configured&&settings}
+              {#if settings.sourceFolders===null}<div class="phone-row album-auto"><RefreshCw size={20} aria-hidden="true"/><span><strong>{!settings.enabled?'Auto Backup is off':autoCoversMedia?'Auto Backup includes this album':'Auto Backup skips photos and videos'}</strong><small>{!settings.enabled?'Turn it on from the Backup tab to back up new photos automatically.':autoCoversMedia?'New photos and videos added here are backed up automatically.':'It backs up documents only. Change what it backs up on the Backup tab.'}</small></span></div>
+              {:else}<label class="phone-row album-auto"><RefreshCw size={20} aria-hidden="true"/><span><strong>Keep backing up new photos</strong><small>{!albumInAuto?'Auto Backup skips this album.':autoCoversMedia?'Auto Backup uploads new photos and videos added to this album.':'Auto Backup backs up documents only, so it skips these photos and videos.'}{settings.enabled?'':' Auto Backup is off right now.'}</small></span><input class="you-switch" type="checkbox" role="switch" checked={albumInAuto} disabled={!!busy||status.stopped||otherAccount} onchange={toggleAlbumAuto}/></label>{/if}
+            {/if}
           </section>
-        </div>
-        {#if instantReady}
-        <section class="surface instant-backup">
-          <h2 id="instant-backup-title">Phone folders</h2>
-          {#if instant}
-            <p class="muted">Send a whole folder, or open one to choose from it.</p>
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex (scroll region needs keyboard access) -->
-            <div class="instant-folder-scroll" role="region" aria-labelledby="instant-backup-title" tabindex="0"><ul class="instant-folders" aria-label="Folders for instant backup">{#each instantFolders as folder}<li><Folder size={20}/><span><strong>{folder.name}</strong><small>{folder.path} · {selectedMediaCount([folder],null,instant.mediaTypes).toLocaleString()} files</small><FolderUploadStatus {otherAccount} total={selectedMediaCount([folder],null,instant.mediaTypes)} uploaded={folderUploaded(folder,instantCounts,instant.mediaTypes)} unavailable={!countReady||countUnavailable||!countLoading&&!matchingBusy}/><button class="text-button browse-folder" onclick={event=>onBrowse(folder.id,event.currentTarget,'all')}>Browse files</button></span><button class="secondary small" aria-label={'Upload '+folder.path} disabled={!!busy} onclick={()=>confirmFolder(folder)}>Upload</button></li>{/each}</ul></div>
-            {#if !instantFolders.length}<p class="muted">No accessible files match your selected file types. Change the upload setup to pick other file types, or allow access.</p>{/if}
-          {:else}
-            <p class="muted">Choose where to save your uploads. You can use that destination again next time.</p>
-            <button class="primary" disabled={!!busy} bind:this={instantSetupTrigger} onclick={event=>openSetup('instant',event.currentTarget)}>Set up uploads<ArrowRight size={17}/></button>
-          {/if}
-        </section>
         {/if}
-      </div>
       {/if}
       {#if section==='backup'}<details class="backup-more" bind:open={moreOpen}><summary>More backup options</summary><div class="more-content">
         {#if configured||status.enrolled}
@@ -623,11 +629,11 @@
 </section>
 {#if view==='setup'}<AppDialog open label={setupMode==='instant'?'Upload setup':editing?'Edit backup':'Automatic backup'} className="backup-setup-dialog" flush dismissable={!busy} onOpenChange={open=>{if(!open)closeSetup();}} onOpenAutoFocus={event=>{event.preventDefault();void focusStep();}} onCloseAutoFocus={restoreSetupFocus}>{@render wizard()}</AppDialog>{/if}
 <AppDialog open={confirmClear} label="Clear upload queue" className="backup-confirm-dialog" dismissable={!busy} onOpenChange={open=>{if(!open){confirmClear=false;error='';}}}>
-  <h2>Clear the queue?</h2><p>Cancel {pendingCount.toLocaleString()} unfinished transfers, including uploads in progress. Phone files and completed backups are kept. An upload already finishing may complete.</p><p class="muted">Automatic backup stays {settings?.enabled?'on':'off'}. Use “On this phone” or “Back up existing media” to add cancelled files again.</p>
+  <h2>Clear the queue?</h2><p>Cancel {pendingCount.toLocaleString()} unfinished transfers, including uploads in progress. Phone files and completed backups are kept. An upload already finishing may complete.</p><p class="muted">Automatic backup stays {settings?.enabled?'on':'off'}. Use Back up album on a phone album, or Back up existing media, to add cancelled files again.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}<div class="actions confirm-actions"><button class="secondary" disabled={!!busy} onclick={()=>{confirmClear=false;error='';}}>Keep queue</button><button class="primary danger" disabled={!!busy} onclick={cancelUnfinished}>{busy==='cancel'?'Clearing…':'Clear queue'}</button></div>
 </AppDialog>
 <AppDialog open={!!folderConfirm&&!folderHidden} label="Confirm folder upload" className="backup-confirm-dialog" dismissable={!busy&&!folderSubmitting} onOpenChange={open=>{if(!open){if(folderRunning)folderHidden=true;else{folderConfirm=null;error='';}}}}>
-  {#if folderConfirm}<h2>Upload {folderConfirm.folder.name}?</h2><p>{folderConfirm.count.toLocaleString()} files · {bytes(folderConfirm.size)}</p><div class="confirmation-route"><span>{folderConfirm.folder.path}</span><ArrowRight size={18}/><strong>{backupDestinationPath(folderConfirm.profile.destination,folders,locations,managedName)}</strong></div><p class="muted">{folderConfirm.profile.preserveFolders?'Keep phone folders.':'Combine files.'} Files already backed up here are skipped. {settings?.paused?'Transfers are paused. Resume them to start uploading.':'Uploads use your current connection, including mobile data.'}</p>{#if error}<p class="error" role="alert">{error}</p>{/if}<div aria-live="polite" class="folder-check-progress">{#if folderRunning}<p>{folderSubmitting?'Queuing this batch':folderProgress?folderStageText(folderProgress.stage):'Reading phone files'}…</p>{#if folderProgress}<p>{folderProgress.scanned.toLocaleString()} files found · {folderProgress.checked.toLocaleString()} checked · {folderQueued.toLocaleString()} queued</p><progress aria-label="Files checked" max={Math.max(1,folderProgress.total)} value={folderProgress.checked}></progress>{:else if folderQueued}<p>{folderQueued.toLocaleString()} queued while the phone scan continues</p>{/if}<p class="muted">Hide keeps preparing in the background. Cancel stops between batches; files already queued remain in Transfers.</p>{/if}</div><div class="actions"><button class="secondary" disabled={folderSubmitting||!!busy} onclick={cancelFolderCheck}>Cancel</button>{#if folderRunning}<button class="secondary" onclick={()=>folderHidden=true}>Hide</button>{/if}<button class="primary" disabled={!!busy||folderRunning} onclick={uploadFolder}><Upload size={17}/>{folderRunning?'Preparing…':'Upload folder'}</button></div>{/if}
+  {#if folderConfirm}<h2>Upload {folderConfirm.folder.name}?</h2><p>{folderConfirm.count.toLocaleString()} files · {bytes(folderConfirm.size)}</p><div class="confirmation-route"><span>{folderConfirm.folder.path}</span><ArrowRight size={18}/><strong>{backupDestinationPath(folderConfirm.profile.destination,folders,locations,managedName)}</strong></div>{#if folderConfirm.profile.mediaTypes.some(kind=>kind!=='document')}<label class="option matching-album"><span><strong>Also add to an openBacky album</strong><small>{folderConfirm.profile.createAlbums?`Photos and videos uploaded now go into “${matchingAlbumName(folderConfirm.folder,folderConfirm.profile.destination)}”. Ones already backed up aren’t added.`:'Off: files are saved to the folder only.'}</small></span><input class="you-switch" type="checkbox" role="switch" bind:checked={folderConfirm.profile.createAlbums} disabled={folderRunning||!!busy}/></label>{/if}<p class="muted">{folderConfirm.profile.preserveFolders?'Keep phone folders.':'Combine files.'} Files already backed up here are skipped. {settings?.paused?'Transfers are paused. Resume them to start uploading.':'Uploads use your current connection, including mobile data.'}</p>{#if error}<p class="error" role="alert">{error}</p>{/if}<div aria-live="polite" class="folder-check-progress">{#if folderRunning}<p>{folderSubmitting?'Queuing this batch':folderProgress?folderStageText(folderProgress.stage):'Reading phone files'}…</p>{#if folderProgress}<p>{folderProgress.scanned.toLocaleString()} files found · {folderProgress.checked.toLocaleString()} checked · {folderQueued.toLocaleString()} queued</p><progress aria-label="Files checked" max={Math.max(1,folderProgress.total)} value={folderProgress.checked}></progress>{:else if folderQueued}<p>{folderQueued.toLocaleString()} queued while the phone scan continues</p>{/if}<p class="muted">Hide keeps preparing in the background. Cancel stops between batches; files already queued remain in Transfers.</p>{/if}</div><div class="actions"><button class="secondary" disabled={folderSubmitting||!!busy} onclick={cancelFolderCheck}>Cancel</button>{#if folderRunning}<button class="secondary" onclick={()=>folderHidden=true}>Hide</button>{/if}<button class="primary" disabled={!!busy||folderRunning} onclick={uploadFolder}><Upload size={17}/>{folderRunning?'Preparing…':'Upload folder'}</button></div>{/if}
 </AppDialog>
 <style>
   .folder-check-progress progress{width:100%;height:6px;accent-color:var(--accent)}
@@ -640,25 +646,24 @@
   .matching-progress progress{display:block;width:100%;height:6px;margin-top:10px;accent-color:var(--accent)}
   .matching-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--surface);color:var(--accent)}
   @media (forced-colors:active){.matching-progress{border-color:CanvasText}}
-  .device-backup.phone-options{max-width:1180px}.phone-options>:global(:not(.phone-layout)){max-width:640px}
-  .phone-lede{margin:0;max-width:68ch;color:var(--muted);font-size:.9375rem;line-height:1.5}
-  .phone-layout{display:grid;gap:20px;align-items:start;min-width:0}.phone-main{display:grid;gap:20px;min-width:0}
-  @media(min-width:1100px){.phone-layout{grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:28px}}
-  .phone-layout .surface{padding:20px;border-radius:var(--radius-card);min-width:0}.phone-layout h2{font-size:1.0625rem;font-weight:600}.phone-layout h2+.muted{margin:4px 0 0;font-size:.875rem;line-height:1.5}
-  .phone-summary h2{font-size:1.5rem;line-height:1.2;letter-spacing:-.025em;text-wrap:balance;font-variant-numeric:tabular-nums}.phone-summary h2+.muted{margin-top:8px;font-size:1rem}.phone-summary .actions{margin-top:20px;flex-wrap:wrap}
-  .phone-once h2+.muted{margin-bottom:10px}
+  .device-backup.album-options{max-width:720px}
+  .phone-album-card{display:grid;gap:14px;padding:20px}
+  .phone-album-head{display:flex;align-items:flex-start;gap:14px;min-width:0}.phone-album-head>div{display:grid;gap:4px;min-width:0}
+  .phone-album-head h2{margin:0;font-size:1.25rem;font-weight:650;line-height:1.25;overflow-wrap:anywhere}.phone-album-head small{color:var(--muted);font-size:.875rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .phone-album-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:14px;background:var(--tint);color:var(--accent)}
+  .phone-album-card .actions{display:flex;flex-wrap:wrap;gap:10px}
+  .phone-album-card .phone-row:last-child{padding-bottom:0}.album-auto{cursor:default}label.album-auto{cursor:pointer}
+  .matching-album{margin:12px 0 0}
   .phone-row{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);text-align:left;white-space:normal}
   .phone-row:hover:not(:disabled){background:var(--tint)}.phone-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .phone-row>span{flex:1;min-width:0;display:grid;gap:2px}.phone-row strong{font-size:.9375rem;font-weight:600}.phone-row small{color:var(--muted);font-size:.8125rem;font-weight:400;line-height:1.45;overflow-wrap:anywhere}
   .phone-row> :global(svg){flex:none;color:var(--accent)}.phone-row em{flex:none;color:var(--accent);font-size:.875rem;font-style:normal;font-weight:600}
-  .phone-options .instant-condition{line-height:1.5;margin:10px 0 0}.phone-options .instant-folders{max-height:none;overflow:visible;margin-top:0}.instant-folder-scroll{max-height:min(45dvh,360px);margin-top:12px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-color:var(--control) var(--surface)}.instant-folder-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.phone-options .instant-folders li:first-child{border-top:0}.phone-options .instant-backup>.primary{margin-top:14px}
-  .phone-options .instant-folders li{align-items:flex-start;gap:8px}.phone-options .instant-folders li:first-child{border-top:0}.phone-options .instant-folders li> :global(svg){margin-top:4px;width:18px;height:18px}.phone-options .instant-folders .browse-folder{justify-content:flex-start;text-align:left;padding:0;min-height:44px}.phone-options .instant-folders li>button{padding:8px 10px;margin-top:2px}
 
   .transfer-scope{margin:16px 0 8px;color:var(--muted);font-size:.8125rem}
-  .folder-count{display:grid;gap:2px;text-align:right;flex:0 1 190px}.folder-count :global(.folder-upload-status){justify-content:flex-end}.browse-folder{justify-content:flex-start;padding:0;min-height:36px}.shared-backup-queue :global(.shared-transfer-item){width:100%}.shared-backup-queue li{display:block;padding:0;border:0}
+  .folder-count{display:grid;gap:2px;text-align:right;flex:0 1 190px}.folder-count :global(.folder-upload-status){justify-content:flex-end}.shared-backup-queue :global(.shared-transfer-item){width:100%}.shared-backup-queue li{display:block;padding:0;border:0}
 
   :global(.modal.sheet-portal.backup-confirm-dialog){position:fixed;top:50%;left:50%;right:auto;bottom:auto;translate:-50% -50%;z-index:var(--layer-dialog);width:calc(100vw - 40px);max-width:480px;max-height:calc(100dvh - 40px);overflow:auto}.confirm-actions{margin-top:20px;justify-content:flex-end}.confirm-actions .danger{background:var(--danger)!important;border-color:var(--danger)!important;color:var(--on-accent)!important}@media(max-width:720px){:global(.modal.sheet-portal.backup-confirm-dialog){top:auto;left:0;right:0;bottom:0;translate:none;width:100%;max-width:none;max-height:calc(100dvh - var(--safe-top,0px) - 12px)}}
-  .queue-tools{display:flex;align-items:center;justify-content:space-between;gap:12px}.queue-tools h3{margin:0;font-size:.875rem}.queue-tools{margin:4px 0 2px}.text-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 4px;color:var(--ink);font-size:.8125rem;text-decoration:underline;text-underline-offset:3px}.text-button:hover{color:var(--accent)}.backup-file-types{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 0 8px;margin:10px 0 0;border:0;border-bottom:1px solid var(--line)}.backup-file-types legend{font-size:.75rem;color:var(--muted);padding:0}.backup-file-types label{display:flex;align-items:center;gap:7px;min-height:44px;font-size:.8125rem}.document-folder-button{margin-top:4px}.document-access{margin-bottom:12px}.document-access p{margin:0 0 8px;font-size:.8125rem}.instant-backup{padding:16px}.instant-condition{display:flex;align-items:center;gap:7px;font-size:.75rem;color:var(--muted);margin:12px 0}.instant-folders{list-style:none;margin:14px 0 0;padding:0;max-height:360px;overflow:auto;overscroll-behavior:contain}.instant-folders li{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line)}.instant-folders li>span{flex:1;min-width:0;display:grid;gap:2px}.instant-folders strong{font-size:.875rem;font-weight:600;overflow-wrap:anywhere}.instant-folders small{overflow-wrap:anywhere}.instant-folders :global(svg){flex:none}.instant-folders button{flex:none;min-height:44px}.confirmation-route{display:grid;gap:8px;overflow-wrap:anywhere;padding:12px 0;font-size:.875rem}
+  .queue-tools{display:flex;align-items:center;justify-content:space-between;gap:12px}.queue-tools h3{margin:0;font-size:.875rem}.queue-tools{margin:4px 0 2px}.text-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 4px;color:var(--ink);font-size:.8125rem;text-decoration:underline;text-underline-offset:3px}.text-button:hover{color:var(--accent)}.backup-file-types{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 0 8px;margin:10px 0 0;border:0;border-bottom:1px solid var(--line)}.backup-file-types legend{font-size:.75rem;color:var(--muted);padding:0}.backup-file-types label{display:flex;align-items:center;gap:7px;min-height:44px;font-size:.8125rem}.document-folder-button{margin-top:4px}.document-access{margin-bottom:12px}.document-access p{margin:0 0 8px;font-size:.8125rem}.confirmation-route{display:grid;gap:8px;overflow-wrap:anywhere;padding:12px 0;font-size:.875rem}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 
   :global(.modal.sheet-portal.backup-setup-dialog){position:fixed;top:50%;left:50%;right:auto;bottom:auto;translate:-50% -50%;z-index:var(--layer-dialog);width:calc(100vw - 48px);max-width:640px;height:min(720px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);padding:0!important;overflow:hidden}
@@ -696,13 +701,13 @@
   .wizard{overflow:clip}
   .wizard-header{display:flex;align-items:center;gap:12px;padding:16px 20px}.wizard-header>span{flex:1;font-size:1.125rem;font-weight:650}.back{width:44px;min-height:44px;padding:10px}
   .steps{display:flex;list-style:none;gap:6px;margin:0;padding:4px 24px 0}.steps li{display:flex;gap:6px;align-items:center;flex:1;min-width:0;padding:12px 0;border-top:4px solid var(--line);font-size:.8125rem;color:var(--muted)}.steps li.current{border-color:var(--signal);color:var(--ink);font-weight:650}.steps li.done{border-color:var(--accent);color:var(--ink)}.steps li>span{flex:none;font-size:max(10.5px,.6875rem);width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--control);display:grid;place-items:center}.steps li.done>span{background:var(--accent);box-shadow:none;color:var(--on-accent)}.steps li.current>span{background:var(--signal);box-shadow:inset 0 0 0 1.5px var(--on-signal);color:var(--on-signal)}
-  .wizard-body{padding:26px 24px 18px}.wizard-body h2{font-size:1.5rem;font-weight:700;letter-spacing:-.015em;margin-bottom:20px}.wizard-body .intro{margin-top:-10px}.setup-wizard small{font-size:.8125rem}.setup-wizard .option,.setup-wizard .local-folder{font-size:.875rem}.media-types{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}.media-types label{display:flex;align-items:center;gap:8px;padding:10px 16px;border:1.5px solid var(--control);border-radius:var(--radius-pill);min-height:44px;font-size:.9375rem;font-weight:600;cursor:pointer}
+  .wizard-body{padding:26px 24px 18px}.wizard-body h2{font-size:1.5rem;font-weight:700;letter-spacing:-.015em;margin-bottom:20px}.setup-wizard small{font-size:.8125rem}.setup-wizard .option,.setup-wizard .local-folder{font-size:.875rem}.media-types{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}.media-types label{display:flex;align-items:center;gap:8px;padding:10px 16px;border:1.5px solid var(--control);border-radius:var(--radius-pill);min-height:44px;font-size:.9375rem;font-weight:600;cursor:pointer}
   input[type=checkbox]{width:19px;height:19px;min-height:19px;padding:0;flex:0 0 auto;margin:0;accent-color:var(--accent);cursor:pointer}.option{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;padding:14px 0;border-bottom:1px solid var(--line);font-size:.8125rem}.option>span{display:grid;gap:5px}.option strong{font-weight:550}.option small{max-width:340px}.all-folders{margin-bottom:4px}
   .folder-list{max-height:none;overflow:visible}.local-folder{display:flex;align-items:center;gap:12px;min-height:68px;border-bottom:1px solid var(--line);padding:10px 2px;font-size:.8125rem}.local-folder>:global(svg){color:var(--muted);flex-shrink:0}.local-folder>span{flex:1;min-width:0;display:grid;gap:3px}.local-folder strong{font-weight:500}.local-folder>span small{overflow-wrap:anywhere}.selection-summary{font-size:.875rem;line-height:1.5;color:var(--muted);margin:0;padding:10px 24px;background:var(--tint)}
   .guidance{padding:16px;background:var(--gold-wash);border-radius:var(--radius-field);margin-bottom:14px}.guidance p{margin:0 0 10px;font-size:.8125rem}
-  .destination{border:1px solid var(--line);border-radius:var(--radius-field);overflow:hidden;margin-bottom:10px}.destination summary{list-style:none;display:flex;align-items:center;gap:12px;padding:14px 16px}.destination summary::-webkit-details-marker{display:none}.destination summary>span{display:grid;gap:6px;flex:1;min-width:0}.destination summary strong{display:flex;gap:8px;align-items:center;font-size:.875rem;overflow-wrap:anywhere}.destination[open] summary{border-bottom:1px solid var(--line)}
-  .destination[open]{position:relative;z-index:3}
-  .folder-name{display:grid;gap:8px;font-size:.75rem;margin:18px 0}.folder-name input{width:100%;font-size:max(16px,1rem);min-height:46px;padding:11px 14px;border-radius:var(--radius-field)}.destination-preview{display:grid;gap:11px;padding:16px;margin-top:20px;background:var(--tint);border-radius:var(--radius-field)}.destination-preview>small{font-size:.8125rem}.destination-preview>div{display:flex;gap:8px;align-items:center;font-size:.8125rem;overflow-wrap:anywhere}.destination-preview :global(svg){flex-shrink:0;color:var(--muted)}.preview-child{padding-left:24px;color:var(--muted)}
+
+
+  .folder-name{display:grid;gap:8px;font-size:.75rem;margin:18px 0}.folder-name input{width:100%;font-size:max(16px,1rem);min-height:46px;padding:11px 14px;border-radius:var(--radius-field)}.destination-preview{display:grid;gap:11px;padding:16px;margin-top:20px;background:var(--tint);border-radius:var(--radius-field)}.destination-preview>div{display:flex;gap:8px;align-items:center;font-size:.8125rem;overflow-wrap:anywhere}.destination-preview :global(svg){flex-shrink:0;color:var(--muted)}.preview-child{padding-left:24px;color:var(--muted)}
   .more-settings{padding-top:16px}.more-settings summary{color:var(--muted)}
   footer{position:sticky;bottom:0;z-index:2;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:flex-end;padding:16px 24px 20px}footer button{min-width:140px;min-height:46px;justify-content:center}.notice{display:flex;gap:10px;align-items:flex-start;border:0;border-radius:var(--radius-field);background:var(--tint);padding:14px 18px;font-size:.875rem}.notice>:global(svg){flex-shrink:0;color:var(--accent)}.error{margin:0;padding:14px 18px;border-radius:var(--radius-field);font-size:.875rem}
   button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}

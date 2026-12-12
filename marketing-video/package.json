@@ -1,0 +1,20 @@
+{
+  "name": "openbacky-marketing-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-media": "bun scripts/prepare-media.ts",
+    "studio": "remotion studio src/index.ts --public-dir=media",
+    "render:hero": "remotion render src/index.ts Hero out/hero-silent.mp4 --public-dir=media"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.539",
+    "remotion": "4.0.539",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}

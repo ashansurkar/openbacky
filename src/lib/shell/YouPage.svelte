@@ -10,14 +10,16 @@
   import ThemePicker from './ThemePicker.svelte';
   import {feedbackHref,ideasBoardUrl} from '$lib/feedback';
 
-  let {user,context,unread=0,onOpen,onSignOut,after}:{
+  let {user,context,unread=0,serverVersion=null,onOpen,onSignOut,after}:{
     user:{name:string;email:string;image?:string};context:DestinationContext;unread?:number;onOpen:(id:DestinationId)=>void;onSignOut:()=>void;
+    /** The version this server runs, shown under Sign out in both editions. */
+    serverVersion?:string|null;
     /** Extra content under a row, such as the phone cleanup entry under Free up space. */
     after?:Snippet<[DestinationId]>;
   }=$props();
   const icons:Partial<Record<DestinationId,typeof UserRound>>={account:UserRound,devices:MonitorSmartphone,inbox:Bell,storage:HardDrive,'free-up-space':Copy,trash:Trash2,'device-backup':Smartphone,users:House,billing:CreditCard,activity:Activity,operations:ShieldCheck,config:Settings2};
   let groups=$derived(youDestinations(context));
-  // Help and the Beta line are for the hosted service; self-hosted people ask whoever runs their server.
+  // Help is for the hosted service; self-hosted people ask whoever runs their server. Both show the version.
   const hosted=$derived(context.authProvider==='magic');
   let appVersion=$state<string|null>(null);
   const feedback=$derived(feedbackHref({appVersion,userAgent:typeof navigator==='undefined'?'':navigator.userAgent}));
@@ -62,5 +64,5 @@
   {/if}
   <ThemePicker/>
   <button type="button" class="secondary you-sign-out" onclick={onSignOut}><LogOut size={18} aria-hidden="true"/>Sign out</button>
-  {#if hosted}<p class="you-about"><strong>openBacky</strong> <small class="beta-tag">Beta</small>{#if appVersion}<span>Android app {appVersion}</span>{/if}</p>{/if}
+  {#if hosted||serverVersion||appVersion}<p class="you-about"><strong>openBacky</strong>{#if serverVersion}<span>{serverVersion}</span>{/if}{#if appVersion}<span>Android app {appVersion}</span>{/if}</p>{/if}
 </div>

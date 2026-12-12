@@ -52,6 +52,28 @@ test('Files pages keep every folder ahead of files for every sort direction',()=
   db.close();
 });
 
+test('zoned photo paging stays reversible through skipped and repeated local hours',()=>{
+  const db=new Database(':memory:');
+  db.exec('CREATE TABLE entries(id TEXT,name TEXT,kind TEXT,mime TEXT,created INTEGER,capture_time INTEGER)');
+  const insert=db.query("INSERT INTO entries VALUES(?,?,'file',?,?,?)");
+  for(const [id,type,created,clock] of [
+    ['gap','image/jpeg',3,'2025-03-09T02:30:00Z'],['edge','image/jpeg',1,'2025-03-09T03:00:00Z'],
+    ['spring','video/mp4',2,'2025-03-09T07:00:00Z'],['fall-photo','image/jpeg',1,'2025-11-02T01:30:00Z'],
+    ['first-fall','video/mp4',2,'2025-11-02T05:30:00Z'],['second-fall','video/mp4',1,'2025-11-02T06:30:00Z']
+  ] as const)insert.run(id,id,type,created,Date.parse(clock));
+  const ascending=['gap','edge','spring','fall-photo','first-fall','second-fall'];
+  for(const direction of ['asc','desc']){
+    const url=new URL('https://test/?view=media&sort=created&limit=1&timeZone=America%2FNew_York&direction='+direction),ids:string[]=[];
+    do{
+      const query=orderedPage({table:'entries',where:'1',scope:'calendar',url,photoRuntime:'self-hosted'});
+      const result=query.finish(db.query(query.sql).all(...query.params));ids.push(...result.items.map(item=>item.id));
+      if(!result.nextCursor)break;
+      url.searchParams.set('cursor',result.nextCursor);
+    }while(ids.length<=ascending.length);
+    expect(ids).toEqual(direction==='asc'?ascending:[...ascending].reverse());
+  }
+  db.close();
+});
 test('content sorting uses capture time within a day and upload time for equal captures',()=>{
   const morning=Date.parse('2026-09-21T09:00:00Z'),evening=Date.parse('2026-09-21T18:00:00Z');
   const items=[entry('a',3,evening),entry('z',2,evening),entry('m',4,morning)];

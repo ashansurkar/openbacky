@@ -168,3 +168,16 @@ for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+': external album permi
   expect((await f.list()).notifications).toHaveLength(1);
  }finally{f.sql.close();}
 });
+
+for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+': an album shared with an outside account reads and pushes as an album share',async()=>{
+ const f=await fixture(hosted);try{
+  f.sql.exec('DELETE FROM notifications;DELETE FROM device_push_jobs');resetFcmAccessCache();
+  f.sql.query('INSERT INTO recipient_shares(id,recipient,owner,album_id,created,permission,page_key) VALUES(?,?,?,?,?,?,?)').run('external-album','recipient','owner','album',Date.now(),'VIEW',9002);
+  const rows=(await f.list()).notifications;expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({kind:'album-shared',message:'Alex shared an album with you'});
+  expect(inboxPushText(rows[0])).toBe('An album was shared with you.');
+  const kinds:string[]=[];
+  await deliverDevicePush(f.db,env,(async(url:any,options:any)=>{if(String(url).includes('oauth2'))return Response.json({access_token:'synthetic-access',expires_in:3600});const message=JSON.parse(options.body).message;kinds.push(message.data.kind);expect(message.android.priority).toBe('high');expect(JSON.stringify(message)).not.toContain('Weekend trip');return Response.json({name:'synthetic-message'});}) as typeof fetch);
+  expect(kinds).toEqual(['album-shared']);
+ }finally{f.sql.close();}
+});

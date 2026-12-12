@@ -1,6 +1,8 @@
 import {mount,unmount} from 'svelte';
 import {installPreview} from './browser';
 installPreview();
+const {restoreTheme}=await import('../src/lib/theme');
+restoreTheme();
 // Install transports and the optional phone bridge before evaluating the app.
 const {default:App}=await import('virtual:preview-app');
 const target=document.getElementById('app')!;

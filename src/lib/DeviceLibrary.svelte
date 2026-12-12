@@ -2,6 +2,8 @@
   export type DeviceFilter='all'|'not-backed-up'|'backed-up';
 </script>
 <script lang="ts">
+  import VirtualPhotoGrid from './VirtualPhotoGrid.svelte';
+  import {virtualGridThreshold} from './photo-grid-layout';
   import {onMount,tick} from 'svelte';
   import {Check,Folder,Info,MoreHorizontal,RefreshCw,Search,Trash2,Upload,X} from '@lucide/svelte';
   import AppDialog from './AppDialog.svelte';
@@ -19,25 +21,22 @@
   import {NativeSync,nativeCaughtMessage,enrollNativeDevice,listenNativeSyncStatus} from './native-sync';
   import {backupFolderError,destinationValue,phoneFolderName} from './device-backup-setup';
   import {ownApi as requestAccountApi,ownsDevice as checkOwnsDevice,verifyDeviceMedia as checkDeviceMedia,nativeMissing,pendingDeviceMedia,selectionOf,unconfirmedCount,sameRevision,findDeviceCopies,deviceCopyDigests,recoverDeviceBackups,deviceMediaEntry,type DeviceCopyCandidate,type VerifiedDeviceMedia} from './device-library';
-  import type {Capabilities,DeviceMediaSelection,DeviceMediaSort,LocalMediaFolder,SyncDestination,SyncStatus} from './native-sync-contract';
+  import type {Capabilities,DeviceMediaSelection,DeviceMediaSort,SyncDestination,SyncStatus} from './native-sync-contract';
   export let userId:string;
   export let userName='';
-  export let onCount:(count:number)=>void=()=>{};
-  export let folderFilter='';
-  export let initialFilter:DeviceFilter='all';
-  let lastFolderFilter='';
-  $: if(folderFilter!==lastFolderFilter){lastFolderFilter=folderFilter;changeFolder(folderFilter);}
+  /** The phone album (phone media folder) this grid shows; native resolves the key. */
+  export let folder:string;
   type Pending={sessionId:string;origin:string;items:DeviceMediaSelection[]};
   const labels={'backed-up':'Uploaded','not-backed-up':'Not uploaded',uploading:'Uploading or waiting',failed:'Upload failed',unknown:'Backup status unavailable',checking:'Checking backup…'};
-  let capabilities:Capabilities|null=null,status:SyncStatus|null=null,items:VerifiedDeviceMedia[]=[],folders:LocalMediaFolder[]=[];
-  let selected=new Set<string>(),folder='',search='',filter:DeviceFilter=initialFilter,sort:DeviceMediaSort='newest',cursor:string|null=null,total=0,limited=false,loading=true,busy=false,error='',notice='',owned=false;
+  let capabilities:Capabilities|null=null,status:SyncStatus|null=null,items:VerifiedDeviceMedia[]=[];
+  let selected=new Set<string>(),search='',filter:DeviceFilter='all',sort:DeviceMediaSort='newest',cursor:string|null=null,total=0,limited=false,loading=true,busy=false,error='',notice='',owned=false;
   let matchItem:VerifiedDeviceMedia|null=null,matches:DeviceCopyCandidate[]=[],compareProgress=0;
   let detailItem:VerifiedDeviceMedia|null=null,viewing:VerifiedDeviceMedia|null=null;
   let selecting=false,mediaScroll:HTMLDivElement,selectionActions:HTMLDivElement;
   let dialog:'upload'|'trash'|'matches'|'details'|null=null,actionItems:VerifiedDeviceMedia[]=[],uploadAndTrash=false,trashItems:VerifiedDeviceMedia[]=[];
   let destinations:DestinationLocation[]=[],destinationFolders:DestinationFolder[]=[],choice='',choicePath='',preserveFolders=true,createAlbums=false,makeFolder=false,folderName='';
   let pending:Pending|null=null,checking=false,mounted=false,request=0,menuId='',refreshNeeded=false;
-  let actionSessionId:string|null=null,folderSessionId:string|null=null,folderRequest=0,foldersReady=false;
+  let actionSessionId:string|null=null;
   const recoveryChecked=new Set<string>();
   let recoveryContext='';
   const work=new AbortController();
@@ -52,35 +51,13 @@
   $: viewerIndex=viewing?viewerItems.findIndex(item=>sameRevision(item,viewing!)):-1;
   $: viewerCopy=owned&&viewing?.backupState==='backed-up'?(viewing.verifiedBackup?.entryId||viewing.cachedStatus?.entryId):null;
   $: viewerEntry=viewing?{...phoneEntry(viewing),...(viewerCopy?{id:viewerCopy,created:undefined}:{})}:null;
-  $: availableFolders=filter==='not-backed-up'?foldersWithRemainingFiles(folders,items,owned):folders;
-  $: if(filter==='not-backed-up'&&folder&&foldersReady&&!loading&&!verification&&!availableFolders.some(item=>item.id===folder))changeFolder('');
   $: selection=items.filter(item=>selected.has(item.id));
   $: unconfirmed=unconfirmedCount(trashItems);
   $: nameError=makeFolder?backupFolderError(folderName):'';
   const pendingKey='openbacky.device-cleanup.'+userId;
   function savePending(){try{if(pending)localStorage.setItem(pendingKey,JSON.stringify(pending));else localStorage.removeItem(pendingKey);}catch{}}
   function restorePending(){try{const value=JSON.parse(localStorage.getItem(pendingKey)||'null');if(value&&typeof value.sessionId==='string'&&typeof value.origin==='string'&&Array.isArray(value.items)&&value.items.length<=100&&value.items.every((item:DeviceMediaSelection)=>typeof item.id==='string'&&typeof item.revision==='string'))pending=value;}catch{}}
-  function foldersWithRemainingFiles(folders:LocalMediaFolder[],items:VerifiedDeviceMedia[],owned:boolean){
-    const remaining=new Set<string>(),verified=new Map<string,number>();
-    for(const item of items){
-      if(item.backupState!=='backed-up')remaining.add(item.folderId);
-      else if(item.verifiedBackup)verified.set(item.folderId,(verified.get(item.folderId)??0)+1);
-    }
-    return folders.filter(folder=>{
-      const count=folder.images+folder.videos;
-      const cached=owned&&folder.uploaded?folder.uploaded.images+folder.uploaded.videos:0;
-      return count>0&&(remaining.has(folder.id)||Math.max(verified.get(folder.id)??0,cached)<count);
-    });
-  }
-  async function refreshFolders(){
-    const token=++folderRequest;
-    const query=filter==='not-backed-up'&&folderSessionId&&capabilities?.deviceStatusCache?
-      {cacheAccountId:userId,deviceSessionId:folderSessionId}:undefined;
-    const result=await NativeSync.listMediaFolders(query).catch(()=>null);
-    if(result&&mounted&&token===folderRequest){folders=result.folders;foldersReady=true;}
-  }
-  function changeFolder(next:string){folder=next;selected=new Set();if(mounted)void refresh();}
-  function changeStatusFilter(next:DeviceFilter){filter=next;if(next==='not-backed-up')void refreshFolders();}
+  function changeStatusFilter(next:DeviceFilter){filter=next;}
   const statusFilters:[DeviceFilter,string][]=[['all','All'],['not-backed-up','Not uploaded'],['backed-up','Uploaded']];
   function statusFilterKey(event:KeyboardEvent){
     const step=event.key==='ArrowRight'||event.key==='ArrowDown'?1:event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:0;if(!step)return;
@@ -94,7 +71,6 @@
     const token=++request;verification?.abort();const controller=new AbortController();verification=controller;
     const abort=()=>controller.abort();work.signal.addEventListener('abort',abort,{once:true});
     loading=true;error='';
-    let folderCountsChanged=false;
     try{
       // Recheck every loaded card without returning a paginated gallery to its first page.
       const ids=loaded?items.map(item=>item.id):[];
@@ -115,13 +91,11 @@
       const local=pendingDeviceMedia(page.items);
       items=more?[...items,...local.filter(item=>!items.some(previous=>previous.id===item.id))]:local;
       loading=false;
-      if(!ids.length){cursor=page.nextCursor;total=page.total;onCount(page.deviceTotal??total);}limited=page.limitedAccess;
+      if(!ids.length){cursor=page.nextCursor;total=page.total;}limited=page.limitedAccess;
       selected=new Set([...selected].filter(id=>items.some(item=>item.id===id)));
       if(menuId&&!items.some(item=>item.id===menuId))menuId='';
       const account=await checkOwnsDevice(page,controller.signal).catch(()=>false);
       if(!mounted||token!==request)return;owned=account;
-      folderSessionId=account?page.deviceSessionId:null;
-      if(!more&&(!loaded||filter==='not-backed-up'))void refreshFolders();
       // Resume unfinished checks even when an earlier card already displays a cached tick.
       const toCheck=more?[...page.items,...items.filter(item=>!item.verifiedBackup&&!page.items.some(current=>current.id===item.id))]:page.items;
       const applyBatch=(batch:VerifiedDeviceMedia[])=>{
@@ -135,9 +109,8 @@
         for(let offset=0;offset<hints.length;offset+=100){
           if(controller.signal.aborted||!mounted||token!==request)return;
           const chunk=hints.slice(offset,offset+100);
-          const stored=await NativeSync.cacheDeviceMediaStatus({accountId:userId,origin:page.origin!,deviceSessionId:page.deviceSessionId!,
+          await NativeSync.cacheDeviceMediaStatus({accountId:userId,origin:page.origin!,deviceSessionId:page.deviceSessionId!,
             items:chunk.map(item=>({...selectionOf(item),state:item.backupState as 'backed-up'|'not-backed-up',entryId:item.verifiedBackup?.entryId||null}))}).catch(()=>null);
-          if(stored?.status==='accepted')folderCountsChanged||=chunk.some(item=>(item.cachedStatus?.state==='backed-up')!==(item.backupState==='backed-up'));
         }
       };
       const verified=await checkDeviceMedia(toCheck,account,controller.signal,applyBatch);
@@ -179,7 +152,6 @@
       if(verification===controller)verification=null;
       if(token===request){
         loading=false;
-        if(folderCountsChanged&&filter==='not-backed-up'&&!controller.signal.aborted)void refreshFolders();
       }
     }
   }
@@ -321,13 +293,13 @@
     mounted=true;let timer:ReturnType<typeof setInterval>,stop=()=>{};restorePending();
     const onVisible=()=>{if(document.visibilityState==='visible'){refreshNeeded=true;updateBackups();}};
     document.addEventListener('visibilitychange',onVisible);
-    void (async()=>{try{capabilities=await NativeSync.getCapabilities();if(!capabilities.deviceLibrary){loading=false;return;}status=await NativeSync.getStatus();void refreshFolders();await refresh();await checkPending();if(!mounted)return;stop=listenNativeSyncStatus(next=>{if(statusKey(next)!==statusKey(status))refreshNeeded=true;status=next;updateBackups();});timer=setInterval(updateBackups,5000);}catch(reason){error=nativeCaughtMessage(reason);loading=false;}})();
+    void (async()=>{try{capabilities=await NativeSync.getCapabilities();if(!capabilities.deviceLibrary){loading=false;return;}status=await NativeSync.getStatus();await refresh();await checkPending();if(!mounted)return;stop=listenNativeSyncStatus(next=>{if(statusKey(next)!==statusKey(status))refreshNeeded=true;status=next;updateBackups();});timer=setInterval(updateBackups,5000);}catch(reason){error=nativeCaughtMessage(reason);loading=false;}})();
     return()=>{mounted=false;request++;work.abort();thumbnails.dispose();clearInterval(timer);stop();document.removeEventListener('visibilitychange',onVisible);};
   });
 </script>
 
-<section class="device-library" aria-label="On this phone files">
-  <div class="device-intro"><div><div class="device-heading"><h2>Photos and videos</h2><small>{total.toLocaleString()} on this phone</small></div></div><div class="device-intro-actions">{#if capabilities?.deviceLibrary}<button class="secondary collection-action" aria-pressed={selecting} onclick={()=>{selecting=!selecting;if(!selecting)selected=new Set();}}>{selecting?'Done':'Select'}</button>{/if}<button class="icon-button" aria-label="Refresh device files" disabled={loading||busy} onclick={()=>refresh()}><RefreshCw size={18}/></button></div></div>
+<section class="device-library" aria-label="Phone album files">
+  <div class="device-intro"><div><div class="device-heading"><h2>Photos and videos</h2><small>{total.toLocaleString()} in this album</small></div></div><div class="device-intro-actions">{#if capabilities?.deviceLibrary}<button class="secondary collection-action" aria-pressed={selecting} onclick={()=>{selecting=!selecting;if(!selecting)selected=new Set();}}>{selecting?'Done':'Select'}</button>{/if}<button class="icon-button" aria-label="Refresh device files" disabled={loading||busy} onclick={()=>refresh()}><RefreshCw size={18}/></button></div></div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}{#if notice}<p class="device-notice" role="status">{notice}</p>{/if}
   {#if capabilities&&!capabilities.deviceLibrary}<div class="empty"><h2>Update your Android app</h2><p>Install the latest version to browse files on this device.</p></div>
   {:else}
@@ -341,24 +313,26 @@
           </select>
         {/if}
       </div>
-      <select name="device-folder" aria-label="Device folder" value={folder} onchange={event=>changeFolder(event.currentTarget.value)}>
-        <option value="">All local folders</option>{#each availableFolders as item (item.id)}<option value={item.id}>{item.path}</option>{/each}
-      </select>
       <div class="device-status-chips" role="radiogroup" aria-label="Backup status filter" tabindex="-1" onkeydown={statusFilterKey}>{#each statusFilters as [value,label] (value)}<button type="button" role="radio" aria-checked={filter===value} tabindex={filter===value?0:-1} class:active={filter===value} onclick={()=>changeStatusFilter(value)}>{label}</button>{/each}</div>
     </div>
     {#if pending}<div class="cleanup-progress" role="status"><span>Waiting for confirmed uploads before device cleanup.</span><button class="secondary" disabled={checking||busy} onclick={checkPending}>Check uploads</button><button class="text-button" disabled={busy} onclick={()=>{pending=null;savePending();notice='Cleanup cancelled. Uploads continue; files stay on your phone.';}}>Keep files on device</button></div>{/if}
     {#if selection.length}<div bind:this={selectionActions} class="device-selection"><div class="device-selection-count"><strong>{selection.length} selected</strong><button class="icon-button" aria-label="Clear device selection" onclick={()=>{selected=new Set();selecting=false;}}><X size={18}/></button></div><div class="device-selection-actions"><button class="secondary" aria-label="Upload" disabled={busy} onclick={()=>openUpload(selection)}><Upload size={16}/><span>Upload</span></button><button class="secondary" aria-label="Upload and move to trash" disabled={busy||!capabilities?.deviceTrash||!!pending} onclick={()=>openUpload(selection,true)}><Upload size={16}/><span class="wide-label">Upload and move to trash</span><span class="narrow-label">Upload and trash</span></button><button class="secondary device-trash" aria-label="Move to device trash" disabled={busy||!capabilities?.deviceTrash||!!pending} onclick={()=>prepareTrash(selection)}><Trash2 size={16}/><span class="wide-label">Move to device trash</span><span class="narrow-label">Trash</span></button></div></div>{:else if selecting&&visible.length}<button class="text-button device-select-loaded" onclick={selectLoaded}>Select loaded files</button>{/if}
     {#if capabilities?.deviceLibrary&&!capabilities.deviceTrash}<p class="muted">Moving media to device trash requires Android 11 or later.</p>{/if}
-    {#if loading&&!items.length}<p role="status">Loading device files…</p>{:else if !visible.length}<div class="empty"><Folder size={30}/><h2>{items.length?'No files match this filter':'No accessible photos or videos'}</h2><p>Choose local folders or allow photo and video access.</p><button class="secondary" disabled={busy} onclick={()=>access()}>Allow photos and videos</button></div>{/if}
+    {#if loading&&!items.length}<p role="status">Loading device files…</p>{:else if !visible.length}<div class="empty"><Folder size={30}/><h2>{items.length?'No files match this filter':'No accessible photos or videos'}</h2><p>{items.length?'Try another filter or search.':'Allow photo and video access, or check this album on your phone.'}</p><button class="secondary" disabled={busy} onclick={()=>access()}>Allow photos and videos</button></div>{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (scroll region needs keyboard access) -->
     <div bind:this={mediaScroll} class="device-media-scroll" role="region" aria-label="Phone photos and videos" tabindex="0">
-    <div class="media-grid album-style-grid device-shared-gallery">{#each visible as item (item.id+item.revision)}
+    {#snippet deviceTile(item:VerifiedDeviceMedia)}{#key item.revision}
       <MediaCard entry={deviceMediaEntry(item)} thumbnailPath="" square selectable selected={selected.has(item.id)} selectionMode={selecting||selection.length>0} onDragSelect={dragSelect} menuOpen={menuId===item.id} onOpen={()=>preview(item)} onSelect={()=>toggle(item)}>
         {#snippet thumbnail()}<DeviceMediaThumbnail {item} loadThumbnail={thumbnails.load}/>{/snippet}
         {#snippet statusHint()}<DeviceUploadHint state={item.backupState} name={item.name} disabled={busy} onUpload={()=>openUpload([item])}/>{/snippet}
         {#snippet actions()}<div class="row-menu"><Dropdown boundary={mediaScroll} open={menuId===item.id} mobileSheet sheetTitle={item.name} fitViewport label={'Actions for '+item.name} closeLabel="Close file actions" onClose={()=>menuId=''}><svelte:fragment slot="trigger"><button class="icon-button" type="button" aria-label={'Actions for '+item.name} aria-expanded={menuId===item.id} onclick={()=>menuId=menuId===item.id?'':item.id}><MoreHorizontal size={20}/></button></svelte:fragment><button type="button" disabled={busy} onclick={()=>{menuId='';void openUpload([item]);}}><Upload size={16}/>Upload</button>{#if item.backupState==='not-backed-up'||item.backupState==='failed'}<button type="button" disabled={busy} onclick={()=>{menuId='';void findCopies(item);}}><Search size={16} aria-hidden="true"/>Check for existing copy…</button>{/if}<button type="button" onclick={()=>{menuId='';detailItem=item;dialog='details';}}><Info size={16} aria-hidden="true"/>Details</button><button type="button" class="destructive" disabled={busy||!capabilities?.deviceTrash||!!pending} onclick={()=>{menuId='';void prepareTrash([item]);}}><Trash2 size={16}/>Move to device trash</button></Dropdown></div>{/snippet}
       </MediaCard>
-    {/each}</div>
+    {/key}{/snippet}
+    {#if visible.length>virtualGridThreshold&&mediaScroll}
+      <VirtualPhotoGrid groups={[{key:'all',label:'',stamp:0,entries:visible}]} tile={deviceTile} gridClass="media-grid album-style-grid device-shared-gallery" idPrefix="device-group-" scrollport={mediaScroll}/>
+    {:else}
+      <div class="media-grid album-style-grid device-shared-gallery">{#each visible as item (item.id)}{@render deviceTile(item)}{/each}</div>
+    {/if}
     {#if cursor}<div class="panel-footer"><button class="secondary" disabled={loading} onclick={()=>refresh(true)}>Load more device files</button></div>{/if}
     </div>
   {/if}
@@ -381,14 +355,14 @@
 .device-intro h2{font-size:1rem;line-height:1.3;font-weight:600}.device-intro .device-intro-actions{flex:none;gap:8px}.device-intro-actions .collection-action{min-height:44px;padding:8px 14px}.device-intro-actions .icon-button{width:44px;height:44px;min-height:44px}.device-heading{display:grid;gap:4px;min-width:0}
 .device-media-scroll{min-width:0;max-height:min(60dvh,640px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-color:var(--control) var(--surface);padding:4px}.device-media-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .device-library{display:grid;gap:18px;min-width:0}.device-intro,.device-intro>div{display:flex;align-items:center;gap:12px;min-width:0}.device-intro{justify-content:space-between}.device-intro small{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}.device-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(44px,auto);gap:8px}
-.device-search-tools{grid-column:1/-1;display:grid;gap:8px;min-width:0}.device-search-tools.with-sort{grid-template-columns:minmax(0,1fr) 8rem}.device-search-tools>label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:4px;padding:0 12px;min-width:0;min-height:44px;background:var(--surface)}.device-tools input{border:0!important;box-shadow:none;background:transparent!important;min-width:0;min-height:44px;padding:10px 0!important;outline:none}.device-search-tools>label:focus-within{outline:2px solid var(--accent);outline-offset:2px}.device-tools select{width:100%;height:100%;min-width:0;max-width:100%;min-height:44px;padding:10px 12px;font-size:.875rem}.device-notice,.cleanup-progress{padding:12px;background:var(--surface-raised);border-radius:12px;font-size:.85rem;line-height:1.6}.cleanup-progress{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.device-selection{scroll-margin-bottom:calc(88px + var(--safe-bottom,0px));display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.device-selection>div{display:flex;gap:8px;flex-wrap:wrap;min-width:0}.device-select-loaded{min-height:44px;justify-self:start;justify-content:flex-start;padding:0}.narrow-label{display:none}.device-shared-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:5px;width:100%;min-width:0}.device-shared-gallery::after{display:none}.text-button{padding:4px 0;border:0;background:none;color:var(--accent);font-size:.8rem;text-align:left;cursor:pointer;min-height:44px}.copy-candidate{display:flex;gap:12px;align-items:center;justify-content:space-between}.copy-candidate>span{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}.copy-candidate small{color:var(--muted)}.device-option{display:flex;align-items:center;gap:10px}.device-option input,fieldset input{width:18px;min-height:18px}.device-trash{color:var(--danger)!important}fieldset{display:grid;gap:10px;border:1px solid var(--line);padding:14px;border-radius:12px}fieldset label{display:flex;align-items:center;gap:10px}:global(.modal.sheet-portal.device-action-dialog){display:grid;gap:16px;position:fixed;z-index:var(--layer-dialog);top:50%;left:50%;right:auto;bottom:auto;translate:-50% -50%;width:calc(100vw - 40px);max-width:600px;max-height:calc(100dvh - 40px);overflow:auto}:global(.device-action-dialog .destination-tree){max-height:260px}
+.device-search-tools{grid-column:1/-1;display:grid;gap:8px;min-width:0}.device-search-tools.with-sort{grid-template-columns:minmax(0,1fr) 8rem}.device-search-tools>label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:4px;padding:0 12px;min-width:0;min-height:44px;background:var(--surface)}.device-tools input{border:0!important;box-shadow:none;background:transparent!important;min-width:0;min-height:44px;padding:10px 0!important;outline:none}.device-search-tools>label:focus-within{outline:2px solid var(--accent);outline-offset:2px}.device-tools select{width:100%;height:100%;min-width:0;max-width:100%;min-height:44px;padding:10px 12px;font-size:.875rem}.device-notice,.cleanup-progress{padding:12px;background:var(--surface-raised);border-radius:12px;font-size:.85rem;line-height:1.6}.cleanup-progress{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.device-selection{scroll-margin-bottom:calc(88px + var(--safe-bottom,0px));display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.device-selection>div{display:flex;gap:8px;flex-wrap:wrap;min-width:0}.device-select-loaded{min-height:44px;justify-self:start;justify-content:flex-start;padding:0}.narrow-label{display:none}.device-library :global(.device-shared-gallery){display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:5px;width:100%;min-width:0}.device-library :global(.device-shared-gallery)::after{display:none}.text-button{padding:4px 0;border:0;background:none;color:var(--accent);font-size:.8rem;text-align:left;cursor:pointer;min-height:44px}.copy-candidate{display:flex;gap:12px;align-items:center;justify-content:space-between}.copy-candidate>span{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}.copy-candidate small{color:var(--muted)}.device-option{display:flex;align-items:center;gap:10px}.device-option input,fieldset input{width:18px;min-height:18px}.device-trash{color:var(--danger)!important}fieldset{display:grid;gap:10px;border:1px solid var(--line);padding:14px;border-radius:12px}fieldset label{display:flex;align-items:center;gap:10px}:global(.modal.sheet-portal.device-action-dialog){display:grid;gap:16px;position:fixed;z-index:var(--layer-dialog);top:50%;left:50%;right:auto;bottom:auto;translate:-50% -50%;width:calc(100vw - 40px);max-width:600px;max-height:calc(100dvh - 40px);overflow:auto}:global(.device-action-dialog .destination-tree){max-height:260px}
 @media(max-width:720px){
-.device-shared-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+.device-library :global(.device-shared-gallery){grid-template-columns:repeat(3,minmax(0,1fr))}
 :global(.modal.sheet-portal.device-action-dialog){top:auto;left:0;right:0;bottom:0;translate:none;width:100%;max-height:min(88dvh,calc(100dvh - 12px));border-radius:22px 22px 0 0}:global(.device-action-dialog .modal-actions){display:grid;grid-template-columns:1fr}:global(.device-action-dialog .modal-actions button),.copy-candidate>button{width:100%;min-height:48px;white-space:normal}.copy-candidate{flex-direction:column;align-items:stretch}.device-library{gap:12px}.device-intro .icon-button{width:44px;height:44px;min-height:44px}.cleanup-progress{display:grid}.cleanup-progress button{width:100%;min-height:44px;white-space:normal;justify-content:center}.device-select-loaded{justify-content:flex-start}.device-selection{position:sticky;top:calc(var(--page-header-height,64px) + 8px + var(--safe-top,0px));z-index:8;display:grid;align-items:stretch}.device-selection-count{justify-content:space-between}.device-selection-count .icon-button{width:44px;height:44px;min-height:44px}.device-selection-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.device-selection-actions button{min-width:0;min-height:64px;padding:8px 6px;white-space:normal;font-size:.75rem;line-height:1.2;flex-direction:column;gap:4px}.wide-label{display:none}.narrow-label{display:inline}.device-library .panel-footer button{width:100%;min-height:44px}
 }
 @media(pointer:coarse){.device-tools{grid-template-rows:auto minmax(48px,auto)}.device-search-tools>label,.device-tools select{min-height:48px}}
 @media(max-width:350px){.device-search-tools.with-sort{grid-template-columns:minmax(0,1fr) 7rem}.device-search-tools>label{gap:6px;padding-inline:8px}.device-search-tools>label input{font-size:.875rem}.device-search-tools select{padding-inline:8px}.device-intro-actions{gap:4px}.device-intro-actions .collection-action{padding:8px 10px}}
-.device-tools{grid-template-columns:minmax(0,1fr)}.device-tools>select{grid-column:1/-1}
+.device-tools{grid-template-columns:minmax(0,1fr)}
 .device-status-chips{display:flex;gap:8px;flex-wrap:wrap;min-width:0}.device-status-chips:focus{outline:none}
 .device-status-chips button{min-height:44px;padding:8px 16px;border:1.5px solid var(--control);border-radius:var(--radius-pill);background:var(--surface);color:var(--ink);font-size:.9375rem;font-weight:600;cursor:pointer}
 .device-status-chips button.active{border-color:var(--accent);background:var(--tint);color:var(--accent)}.device-status-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

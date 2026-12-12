@@ -1,5 +1,5 @@
 import {fileTypeSQL} from './file-type-filter';
-import {collectionFilters} from './collection-query';
+import {libraryDateConditions,collectionFilters} from './collection-query';
 import {documentFilesSQL} from './document-files';
 import {imageNameSQL,videoNameSQL} from '../../media-container/media-types';
 
@@ -22,7 +22,6 @@ export function receivedFolderListing(url:URL,scope:{parent:string;owner:string;
   if(view==='documents')where.push(documentFilesSQL);
   if(filters.name){where.push('instr(lower(name),lower(?))>0');params.push(filters.name);}
   if(filters.favourite){where.push('EXISTS(SELECT 1 FROM entry_favourites f WHERE f.user_id=? AND f.entry_id=entries.id)');params.push(scope.viewerId);}
-  if(filters.from!==null){where.push('created>=?');params.push(filters.from);}
-  if(filters.to!==null){where.push('created<?');params.push(filters.to+86400000);}
-  return {where:where.join(' AND '),params,view,foldersFirst:view==='files',direction:view==='files'?'ASC' as const:'DESC' as const,scope:JSON.stringify(['received-folder',scope.shareId,scope.parent,scope.viewerId,view,filters.name,filters.favourite,filters.from,filters.to,...(filters.fileType?[filters.fileType]:[]),url.searchParams.get('sort'),url.searchParams.get('direction')])};
+  libraryDateConditions(filters,where,params,mediaSQL===hostedMediaSQL);
+  return {where:where.join(' AND '),params,view,foldersFirst:view==='files',direction:view==='files'?'ASC' as const:'DESC' as const,scope:JSON.stringify(['received-folder',scope.shareId,scope.parent,scope.viewerId,view,filters.name,filters.favourite,filters.from,filters.to,...(filters.taken?[filters.taken]:[]),...(filters.fileType?[filters.fileType]:[]),url.searchParams.get('sort'),url.searchParams.get('direction')])};
 }

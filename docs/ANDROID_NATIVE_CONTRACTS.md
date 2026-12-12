@@ -427,8 +427,12 @@ return an opaque ticket or `null`.
 
 The media element uses the ticket at `https://device-videos.openbacky.invalid/`.
 Android accepts video subrequests there and supports single byte ranges, including
-suffix seeks. Each request checks the foreground unlocked WebView, browser account,
-enrollment and MediaStore revision. A backed-up video also requires download access
+suffix seeks. WebView applies a range's start itself by skipping that many bytes of
+any intercepted stream, whatever status the response declares. The video stream
+already starts at the requested byte, so it absorbs that skip. Without it, a read
+starting at byte N lost N more bytes and camera MP4s never loaded. Each request
+checks the foreground unlocked WebView, browser account, enrollment and MediaStore
+revision. A backed-up video also requires download access
 and an existing fingerprint for the current stored version. Android verifies each
 8 MiB block the player needs and serves bytes from that verified block. A detected
 change in access, MediaStore revision, or backup contents invalidates the ticket
@@ -436,7 +440,10 @@ and stops its open readers. Opening
 a video creates no second file. The viewer releases the ticket on navigation or
 close, and Android clears it on pause. A local miss for a stored video uses the
 regular cloud playback path, preserving the position and playing or paused state.
-A device-only video stays on the phone.
+A device-only video stays on the phone. For a stored video only, the viewer also
+uses that cloud path when the phone check takes longer than 10 seconds, or when the
+phone stream loads nothing for 10 seconds, stops for 10 seconds while playing, or
+has no picture.
 
 `NativeSync.viewerNetwork()` returns `{unmetered:boolean}`. The automatic
 cloud upgrade requires unmetered Wi-Fi or Ethernet with Android Data Saver
@@ -492,6 +499,12 @@ flags never remove an existing cloud favourite. Unsupported or missing provider
 metadata leaves the upload unchanged. Some gallery apps keep favourites private
 and do not expose this flag. This imports the current mark during upload; it does
 not synchronize later gallery changes or backfill already completed uploads.
+
+A gallery metadata change can advance the MediaStore generation. Before creating
+another automatic upload for the same item, size, and backup location, Android
+can compare the current bytes with the previous entry's SHA-256 chunk digests.
+A verified match updates the local receipt to the current revision. Changed
+bytes or a missing remote copy follow the normal upload path.
 
 `listJobs` summaries include an additive nullable `name` from the local media
 record for both automatic backups and picked uploads. Older bridges may omit it;
@@ -608,6 +621,37 @@ cannot consume a newer selection. All bridge calls require the unlocked app and
 the configured origin’s `/share-import` page. No source URI or local path crosses
 the bridge. The fixture lives under `sharedImport` in `plugin-responses.json`.
 
+## Album links
+
+`https://app.openbacky.com/a/<token>` is an autoVerify App Link, next to `/login`.
+`AppLinkPolicy` accepts it only while the app is on hosted openBacky; a custom
+server keeps it in the browser. `access-request` (someone asked to see your
+album) is a native inbox kind. Push text stays generic and never names the
+album or the person; older apps fall back to the default text.
+
+## Sending links
+
+The additive `ShareSheet` plugin has one method, `sendText({text,title?})`. It
+opens Android's chooser for an `ACTION_SEND` `text/plain` intent with the text
+(at most 2,000 characters) and an optional title (at most 200), and resolves
+with `{}` once the chooser has opened. It never attaches files, streams or URI
+grants. It works only while the app is unlocked on the configured origin; unlike
+`SharedImport`, any page may call it. Apps installed before it existed do not
+register it, so the web falls back to the Web Share API or to copying. Builds
+whose `getCapabilities` reports `shareSheet: true` run the unlock check and the
+chooser on the main thread; 0.4.32 registered the plugin without that capability
+and crashed on `WebView.getUrl` from Capacitor's plugin thread, so the web uses the
+plugin only when the capability is present. The fixture lives under `shareSheet`
+in `plugin-responses.json`.
+
+
+### Photos timeline queries
+
+Bridges advertising `deviceContentDates` accept
+`sort: "content"` and optional `takenFromMs` (inclusive) and `takenUntilMs`
+(exclusive) on paged device listings. The range uses capture time with date
+added as the fallback and applies before pagination. The default device listing
+continues to use date added.
 
 ### Phone status display cache (Room 5)
 

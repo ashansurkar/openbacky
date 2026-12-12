@@ -3,6 +3,8 @@
   import {Check,Copy} from '@lucide/svelte';
   import {api} from './api';
   export let id:string;
+  /** Where to ask for the link's address; album links use their album route so administrators can copy too. */
+  export let endpoint='';
   export let disabled=false;
   export let quiet=false;
   let pending=false,copied=false,manual='',error='',field:HTMLInputElement,alive=true,timer:ReturnType<typeof setTimeout>;
@@ -10,7 +12,7 @@
     if(pending||disabled)return;
     pending=true;error='';manual='';copied=false;clearTimeout(timer);
     try{
-      const address=api('/shares/'+id+'/address','POST',{}).then(result=>location.origin+result.path);
+      const address=api(endpoint||'/shares/'+id+'/address','POST',{}).then(result=>location.origin+result.path);
       // Safari requires the clipboard write to start in the tap handler.
       const clipboard=navigator.clipboard;
       let written=false;

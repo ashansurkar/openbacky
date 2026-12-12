@@ -1,8 +1,10 @@
 import { test as base, expect } from '@playwright/test';
+import {chooseSort,openFilter} from './collection-controls';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 
 // Every test owns its API, database and browser context. No existing app is reused.
 const test = base.extend<{ app: { url: string } }>({
@@ -95,10 +97,89 @@ test('Albums Library picker ignores a stale search response',async({page,app})=>
  await page.goto(app.url+'/albums/'+id);await page.getByRole('button',{name:'Add media',exact:true}).click();await page.getByRole('button',{name:/From your library/}).click();const dialog=page.getByRole('region',{name:/^Add photos to /}),input=dialog.getByRole('searchbox',{name:'Search available media'});await input.fill('old');await started;await input.fill('new');await expect(dialog.getByRole('button',{name:/new.jpg/})).toBeVisible();const oldResponse=page.waitForResponse(response=>response.url().includes('filterName=old'));release();await oldResponse;await expect(dialog.getByRole('button',{name:/old.jpg/})).toHaveCount(0);await expect(dialog.getByRole('button',{name:/new.jpg/})).toBeVisible();
 });
 
+test('Album tiles show the owner’s stars beside your own, named after the owner',async({page,app})=>{
+ await setup(page,app);
+ await page.route('**/api/albums/'+id+'?*',route=>route.fulfill({json:{album:{...album,permission:'VIEW'},entries:[{...photo('theirs','theirs.jpg'),owner_favourite:true},{...photo('both','both.jpg'),favourite:true,owner_favourite:true},photo('plain','plain.jpg')],contributors:[{id:'fixture-owner',display_name:'Sam Rivers',username:'sam',avatar_version:0}],nextCursor:null}}));
+ await page.goto(app.url+'/albums/'+id);
+ const card=(name:string)=>page.locator('.media-card').filter({has:page.getByRole('button',{name:new RegExp('^Preview '+name.replace('.','\\.'))})});
+ await expect(card('theirs.jpg').locator('.tile-star.owner-star')).toBeVisible();await expect(card('theirs.jpg').locator('[hidden]')).toHaveText(/Favourite of Sam Rivers/);
+ await expect(card('both.jpg').locator('.tile-star:not(.owner-star)')).toBeVisible();await expect(card('both.jpg').locator('.owner-star')).toHaveCount(0);
+ await expect(card('plain.jpg').locator('.tile-star')).toHaveCount(0);
+ // The viewer shows the owner's star too, outlined, and named for screen readers.
+ await page.getByRole('button',{name:/^Preview theirs\.jpg/}).click();let star=page.locator('.media-viewer .viewer-favourite');
+ await expect(star).toHaveClass(/owner-starred/);await page.waitForTimeout(800);await page.screenshot({path:test.info().outputPath('viewer-owner-star.png')});await expect(star).toHaveAttribute('aria-label','Add to favourites. Favourite of Sam Rivers');await expect(star).toHaveAttribute('aria-pressed','false');
+ await page.keyboard.press('ArrowRight');await expect(star).toHaveClass(/chosen/);await expect(star).not.toHaveClass(/owner-starred/);
+ await page.keyboard.press('ArrowRight');await expect(star).not.toHaveClass(/owner-starred|chosen/);await page.keyboard.press('Escape');
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:test.info().outputPath('owner-star-tiles.png')});
+});
+
+test('Album View options filters by date taken in local days and keeps it on reload',async({page,app})=>{
+ await setup(page,app);const requests:URLSearchParams[]=[];
+ await page.route('**/api/albums/'+id+'?*',route=>{requests.push(new URL(route.request().url()).searchParams);return route.fulfill({json:{album,entries:[photo('photo')],contributors:[],nextCursor:null}});});
+ await page.goto(app.url+'/albums/'+id);await page.getByRole('button',{name:'View options',exact:true}).click();let panel=page.getByRole('dialog',{name:'View options'});
+ await expect(panel.locator('summary',{hasText:'Date taken'})).toContainText('Any time');await expect(panel.locator('summary',{hasText:'Date added'})).toBeVisible();
+ await openFilter(panel,'Date taken');const taken=panel.getByRole('group',{name:'Date taken'});await taken.getByLabel('From').fill('2024-06-01');await taken.getByLabel('To').fill('2024-06-30');
+ await panel.getByRole('button',{name:'Show results'}).click();await expect(page).toHaveURL(/takenFrom=2024-06-01/);await expect(page).toHaveURL(/takenTo=2024-06-30/);
+ const sent=requests.at(-1)!;expect(sent.get('takenFrom')).toBe('2024-06-01');expect(sent.get('takenTo')).toBe('2024-06-30');expect(sent.has('takenFromOffset')).toBe(true);expect(sent.has('takenUntilOffset')).toBe(true);
+ // Date added keeps its existing bounds, and the album request stays outside the Photos view.
+ expect(sent.has('fromOffset')).toBe(false);expect(sent.has('view')).toBe(false);
+ await page.reload();await page.getByRole('button',{name:'View options',exact:true}).click();panel=page.getByRole('dialog',{name:'View options'});await expect(panel.locator('summary',{hasText:'Date taken'}).locator('.row-value')).not.toHaveText('Any time');
+ await panel.getByRole('button',{name:'Clear filters'}).click();await panel.getByRole('button',{name:'Show results'}).click();await expect(page).not.toHaveURL(/takenFrom/);expect(requests.at(-1)!.has('takenFrom')).toBe(false);
+});
+
+test('Reveal in Files opens your own album photo in its folder, and Back returns to the album',async({page,app})=>{
+ await setup(page,app);const headers={'X-Openbacky':'1'};
+ const folder=(await(await page.request.post(app.url+'/api/folders',{headers,data:{name:'Summer trip'}})).json()).entry;
+ for(const name of ['another.png','beach.png']){const uploaded=await page.request.put(app.url+'/api/upload?name='+name+'&parent='+folder.id,{headers:{...headers,'X-Upload-Id':crypto.randomUUID(),'Content-Type':'image/png'},data:await sharp({create:{width:400,height:300,channels:3,background:'#62a8e8'}}).png().toBuffer()});expect(uploaded.status()).toBe(201);if(name==='beach.png'){const made=(await(await page.request.post(app.url+'/api/albums',{headers,data:{title:'Reveal album'}})).json()).album;expect((await page.request.post(app.url+'/api/albums/'+made.id+'/items',{headers,data:{entryId:(await uploaded.json()).entry.id}})).status()).toBe(201);await page.goto(app.url+'/albums/'+made.id);}}
+ const albumUrl=page.url();await page.getByRole('button',{name:'Preview beach.png',exact:true}).click();const viewer=page.locator('.media-viewer');await viewer.getByRole('button',{name:'More actions'}).click();
+ await viewer.getByRole('button',{name:'Reveal in Files'}).click();await expect(page).toHaveURL(new RegExp('/library/'+folder.id));await expect(page.locator('.media-viewer')).toHaveCount(0);
+ const row=page.locator('.file-row',{hasText:'beach.png'});await expect(row).toHaveClass(/revealed/);await expect(row).toBeInViewport();await expect(row.locator('.file-name')).toBeFocused();await expect(page.locator('.file-row',{hasText:'another.png'})).not.toHaveClass(/revealed/);
+ await expect(page.getByRole('status').filter({hasText:'Showing beach.png in its folder.'})).toBeVisible();
+ await page.goBack();await expect(page).toHaveURL(albumUrl);await expect(page.getByRole('button',{name:'Preview beach.png',exact:true})).toBeVisible();
+});
+
+test('Reveal in Files is offered only for your own album photos',async({page,app})=>{
+ await setup(page,app);await detail(page,album,[photo('theirs','theirs.jpg')]);
+ await page.goto(app.url+'/albums/'+id);await page.getByRole('button',{name:'Preview theirs.jpg',exact:true}).click();const viewer=page.locator('.media-viewer');await viewer.getByRole('button',{name:'More actions'}).click();
+ await expect(viewer.getByRole('button',{name:'Details'})).toBeVisible();await expect(viewer.getByRole('button',{name:'Reveal in Files'})).toHaveCount(0);
+});
+
+test('Album selection copies photos to another album, or moves them out of this one',async({page,app})=>{
+ await setup(page,app);const headers={'X-Openbacky':'1'},api=async(path:string,data?:unknown)=>{const response=data===undefined?await page.request.get(app.url+'/api'+path,{headers}):await page.request.post(app.url+'/api'+path,{headers,data});expect(response.ok()).toBe(true);return response.json();};
+ const png=await sharp({create:{width:400,height:300,channels:3,background:'#62a8e8'}}).png().toBuffer(),ids:string[]=[];
+ for(const name of ['a-beach.png','b-dunes.png','c-pier.png']){const uploaded=await page.request.put(app.url+'/api/upload?name='+name,{headers:{...headers,'X-Upload-Id':crypto.randomUUID(),'Content-Type':'image/png'},data:png});expect(uploaded.status()).toBe(201);ids.push((await uploaded.json()).entry.id);}
+ const summer=(await api('/albums',{title:'Summer'})).album.id,winter=(await api('/albums',{title:'Winter'})).album.id;
+ for(const entryId of ids)await api('/albums/'+summer+'/items',{entryId});
+ const inAlbum=async(album:string)=>(await api('/albums/'+album+'?sort=name&direction=asc')).entries.map((entry:any)=>entry.name);
+ await page.goto(app.url+'/albums/'+summer);const bar=page.getByRole('region',{name:'Selected album item actions'});
+ await page.getByRole('button',{name:'Select',exact:true}).click();for(const name of ['a-beach.png','b-dunes.png'])await page.getByRole('button',{name:'Select '+name,exact:true}).click();await expect(bar).toContainText('2 selected');
+ await bar.getByRole('button',{name:'Copy or move'}).click();let sheet=page.getByRole('dialog',{name:'Copy 2 photos to an album',exact:true});
+ await expect(sheet.getByRole('radio',{name:'Copy to album'})).toBeChecked();await expect(sheet).toContainText('They stay in Summer too.');
+ await expect(sheet.locator('.album-choice',{hasText:'Summer'})).toHaveCount(0);await sheet.locator('.album-choice',{hasText:'Winter'}).click();await sheet.getByRole('button',{name:'Copy to Winter'}).click();
+ let done=page.getByRole('dialog',{name:'Copied to Winter',exact:true});await expect(done).toContainText('Copied 2 photos to Winter.');await expect(done).toContainText('No files were duplicated.');
+ expect(await inAlbum(winter)).toEqual(['a-beach.png','b-dunes.png']);expect(await inAlbum(summer)).toEqual(['a-beach.png','b-dunes.png','c-pier.png']);
+ await done.getByRole('button',{name:'Done',exact:true}).click();await expect(bar).toHaveCount(0);
+ await page.getByRole('button',{name:'Select',exact:true}).click();await page.getByRole('button',{name:'Select c-pier.png',exact:true}).click();
+ await bar.getByRole('button',{name:'Copy or move'}).click();await page.getByRole('dialog',{name:'Copy 1 photo to an album',exact:true}).getByRole('radio',{name:'Move to album'}).click();
+ sheet=page.getByRole('dialog',{name:'Move 1 photo to an album',exact:true});await expect(sheet).toContainText('They leave Summer once they are in the other album.');await expect(sheet.getByRole('radio',{name:/Winter/})).toBeVisible();
+ await sheet.locator('.album-choice',{hasText:'Winter'}).click();await sheet.getByRole('button',{name:'Move to Winter'}).click();
+ done=page.getByRole('dialog',{name:'Moved to Winter',exact:true});await expect(done).toContainText('Moved 1 photo to Winter.');
+ expect(await inAlbum(winter)).toEqual(['a-beach.png','b-dunes.png','c-pier.png']);expect(await inAlbum(summer)).toEqual(['a-beach.png','b-dunes.png']);
+ await done.getByRole('button',{name:'Done',exact:true}).click();await expect(page.getByRole('button',{name:'Preview c-pier.png',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Preview a-beach.png',exact:true})).toBeVisible();
+ // Neither copy nor move touches the files themselves.
+ expect((await api('/entries?view=media')).entries.map((entry:any)=>entry.id).sort()).toEqual([...ids].sort());
+});
+
+test('Copy or move is not offered for other people’s album photos',async({page,app})=>{
+ await setup(page,app);await detail(page,{...album,owner:'browser-owner'},[photo('theirs','theirs.jpg')]);
+ await page.goto(app.url+'/albums/'+id);await page.getByRole('button',{name:'Select',exact:true}).click();await page.getByRole('button',{name:'Select theirs.jpg',exact:true}).click();
+ const bar=page.getByRole('region',{name:'Selected album item actions'});await expect(bar).toContainText('1 selected');await expect(bar.getByRole('button',{name:/Copy or move|Copy to album/})).toHaveCount(0);await expect(bar.getByRole('button',{name:'Remove from album'})).toBeVisible();
+});
+
 test('Albums preserves list and detail controls on Back, reload and history navigation',async({page,app})=>{
  await setup(page,app);
  await page.route('**/api/albums?*',route=>route.fulfill({json:{albums:new URL(route.request().url()).searchParams.has('filterName')?[album]:[album,{...album,id:secondId,title:'Winter memories'}],nextCursor:null}}));await detail(page);
- await page.goto(app.url+'/albums');await page.getByRole('button',{name:'View options',exact:true}).click();let panel=page.getByRole('dialog',{name:'View options'});await panel.getByRole('button',{name:'Name: A–Z'}).click();await panel.getByRole('searchbox',{name:'Filter by name'}).fill('Summer');await panel.getByRole('button',{name:'Show results'}).click();await expect(page).toHaveURL(/filterName=Summer/);await expect(page.locator('.album-grid article')).toHaveCount(1);const saved=page.url();
+ await page.goto(app.url+'/albums');await page.getByRole('button',{name:'View options',exact:true}).click();let panel=page.getByRole('dialog',{name:'View options'});await chooseSort(panel,'Name','A–Z');await panel.getByRole('searchbox',{name:'Filter by name'}).fill('Summer');await panel.getByRole('button',{name:'Show results'}).click();await expect(page).toHaveURL(/filterName=Summer/);await expect(page.locator('.album-grid article')).toHaveCount(1);const saved=page.url();
  await page.getByRole('button',{name:'Open album Summer memories'}).click();await expect(page).toHaveURL(/list.filterName=Summer/);await page.getByRole('button',{name:'View options',exact:true}).click();panel=page.getByRole('dialog',{name:'View options'});await panel.getByRole('button',{name:'Month',exact:true}).click();await panel.getByRole('button',{name:'Favourites',exact:true}).click();await panel.getByRole('button',{name:'Show results'}).click();await expect(page).toHaveURL(/favourite=1/);await page.reload();await page.getByRole('button',{name:'View options'}).click();panel=page.getByRole('dialog',{name:'View options'});await expect(panel.getByRole('button',{name:'Month',exact:true})).toHaveAttribute('aria-pressed','true');await expect(panel.getByRole('button',{name:'Favourites',exact:true})).toHaveAttribute('aria-pressed','true');await panel.getByRole('button',{name:'Show results'}).click();
  await page.getByRole('button',{name:'All albums',exact:true}).click();await expect(page).toHaveURL(saved);await expect(page.locator('.album-grid article')).toHaveCount(1);await page.reload();await expect(page).toHaveURL(saved);await expect(page.locator('.album-grid article')).toHaveCount(1);await page.goBack();await expect(page).toHaveURL(/\/albums\/.*favourite=1/);await page.getByRole('button',{name:'All albums',exact:true}).click();await expect(page).toHaveURL(saved);await capture(page,'07-return-preserves-filter');
 });

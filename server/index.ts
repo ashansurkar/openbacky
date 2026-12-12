@@ -1,3 +1,5 @@
+import {filmPath,highlightPath} from './album-films';
+import {localAlbumFilms} from './local-album-films';
 import {albumCopyName,albumCopySource,finishAlbumCopy,listFileOperations,personalCopyFailure} from './album-upload-copies';
 import {fileTypeSQL} from '../src/lib/file-type-filter';
 import {receivedAlbumBrowse,receivedAlbumCandidates,addReceivedAlbumItem,removeReceivedAlbumReference,receivedAlbumSessionGuard} from './received-albums';
@@ -10,6 +12,7 @@ import {diagnosticId} from '../src/lib/diagnostic-id';
 import {recipientDirectory,saveAccountContact,removeAccountContact,recipientAvatarAllowed,recipientPublicIdentity} from './recipient-directory';
 import {androidPasskeyOrigins} from './android-assetlinks';
 import {SERVER_INFO_PATH,serverInfo} from '../src/lib/server-info';
+import {availableUpdate,fetchLatestRelease,readBuildInfo,releasesAddress,updateCheckEnabled,RELEASE_CHECK_INTERVAL,type AvailableUpdate} from '../src/lib/release-updates';
 import {isPasskeyPath,passkeyConfiguration,passkeyRoute,limitLocalPasskeys} from './passkey-routes';
 import {createAuthentication,browserSessionQuery,browserToken,sessionCookie} from './authentication.ts';
 import {acquireDataLock} from './data-lock';
@@ -24,7 +27,7 @@ import {sharedFolder,folderPermission,folderPeople} from './shared-folder.ts';
 import {notifications} from './notifications.ts';
 import {searchResponse} from './search-api.ts';
 import {tagRoute} from './organization.ts';
-import {collectionFilters,hasCollectionFilters} from '../src/lib/collection-query';
+import {libraryDateConditions,collectionFilters,hasCollectionFilters} from '../src/lib/collection-query';
 import {documentFilesSQL} from '../src/lib/document-files';
 import {receivedItemAccess} from '../src/lib/library-access';
 import {libraryMediaSQL,receivedFolderListing,usesReceivedLibraryListing} from '../src/lib/library-listing';
@@ -46,8 +49,14 @@ import {deletionImpact,entryAudience} from './deletion-impact.ts';
 import {copyShareAddress,saveAddressSQL,sharedFiles} from './share-management';
 import { createAlbums } from './albums.ts';
 import {resolveDeviceBackupTarget,addDeviceBackupAlbumItem} from './device-backup.ts';
+import {editPath,rebuildEdit,revertInPlace,saveInPlace,saveLibraryPhoto,sendRawSource} from './edit-photo';
+import {editRevision,storedRecipe,wantsOriginal} from '../media-container/photo-edit/in-place';
 import { createUploads } from './uploads.ts';
 import { createSharing } from './sharing.ts';
+import {SHARE_PAGE_PATH,albumLinkPreviewTags,sharePreviewTags,withSharePreview} from './share-preview.ts';
+import {linkDownloads,linkExpires,linkMinutes,linkPassword} from './link-rules.ts';
+import {ALBUM_LINK_PATH,albumLinkPreview,openAlbumLink,requestAlbumAccess} from './album-links.ts';
+import {sharingOverview} from './sharing-overview.ts';
 import { createTrash } from './trash.ts';
 import { Database } from 'bun:sqlite';
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash } from 'node:crypto';
@@ -69,6 +78,7 @@ const scrypt = promisify(scryptCallback);
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DATA = resolve(process.env.DATA_DIR || join(ROOT, 'data'));
 const BLOBS = join(DATA, 'blobs');
+const EDITS = join(DATA, 'edits');
 const AVATARS = join(DATA, 'avatars');
 const BUILD = join(ROOT, 'build');
 const shellPath = join(BUILD, 'index.html');
@@ -93,6 +103,8 @@ const storage = createStorage(db, DATA);
 const users = createUsers(db, { passwordHash, passwordMatches, maxMembers:()=>entitlements().maxMembers });
 migrateCore(db);
 const media = createMedia(db, DATA, storage);
+// Rebuild edited versions whose files are missing, one at a time, without holding up startup.
+setTimeout(async()=>{for(const row of db.prepare("SELECT * FROM entries WHERE edit_key IS NOT NULL AND deleted_at IS NULL").all()){const path=editPath(EDITS,row.edit_key);if(!path||!existsSync(path))await rebuildEdit({entry:row,storage,blobs:BLOBS,edits:EDITS,db,refresh:id=>{const latest=db.prepare('SELECT * FROM entries WHERE id=?').get(id);if(latest)media.refresh(latest);}}).catch(()=>{});}},2000).unref();
 const video = createVideo(db, DATA, storage);
 const trash = createTrash(db, DATA, storage, media);
 void storage.cleanup();
@@ -108,9 +120,13 @@ const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
 if (!Object.values(entitlementDefaults).every(value => Number.isSafeInteger(value) && value > 0)) throw new Error('Entitlement limits must be positive safe integers.');
 const PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN?.replace(/\/$/, '');
-// The release image records its version and source revision in build-info.json; a source checkout reports package.json.
-const RELEASE=(()=>{try{const info=JSON.parse(readFileSync(join(ROOT,'build-info.json'),'utf8'));if(typeof info.version==='string'&&info.version)return{version:info.version,revision:typeof info.revision==='string'&&/^[0-9a-f]{7,40}$/.test(info.revision)?info.revision:null};}catch{}
-  return{version:String(JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')).version),revision:null};})();
+// Images record their version and source revision in build-info.json; a source checkout reports package.json.
+const RELEASE=readBuildInfo((()=>{try{return readFileSync(join(ROOT,'build-info.json'),'utf8');}catch{return null;}})(),String(JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')).version));
+// Published release images ask GitHub for the latest release twice a day so administrators hear about
+// updates. Images built from source do not, unless OPENBACKY_UPDATE_CHECK=1; =0 turns it off everywhere.
+const UPDATE_CHECK=updateCheckEnabled(process.env.OPENBACKY_UPDATE_CHECK,RELEASE.published);
+const RELEASES_URL=releasesAddress(process.env.OPENBACKY_RELEASES_URL);
+let latestRelease:AvailableUpdate|null=null;
 const SECURE = PUBLIC_ORIGIN?.startsWith('https://');
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const now = () => Date.now();
@@ -172,7 +188,8 @@ function connectorFor(parent, requested, owner, actorId=owner) {
   if (parent && requested && requested !== inherited) throw error(400, 'The folder belongs to another storage location.');
   return storage.assertConnector(parent ? inherited : requested || null, actorId);
 }
-function used(owner) { return db.prepare('SELECT COALESCE(SUM(size),0) AS bytes FROM entries WHERE owner=? AND connector_id IS NULL').get(owner).bytes; }
+// Edited versions (edits/) are stored here whatever the original's location, so they count for every photo.
+function used(owner) { return db.prepare('SELECT COALESCE(SUM(CASE WHEN connector_id IS NULL THEN size ELSE 0 END),0)+COALESCE(SUM(edit_size),0) AS bytes FROM entries WHERE owner=?').get(owner).bytes; }
 function safeUser(user) { return { id: user.id, email: user.email, displayName:user.display_name, username:user.username, avatarVersion:Number(user.avatar_version||0), hasAvatar:!!user.avatar_mime, role:user.role, mustChangePassword:!!user.must_change_password }; }
 function avatarMime(bytes){if(bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff)return'image/jpeg';if(bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return'image/png';if(bytes.length>=12&&bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP')return'image/webp';throw error(415,'Choose a JPEG, PNG or WebP image.');}
 async function avatarBytes(req){let size=0,chunks=[];for await(const chunk of req){size+=chunk.length;if(size>2*1024*1024)throw error(413,'Avatar images must be 2 MB or smaller.');chunks.push(chunk);}if(!size)throw error(400,'Choose an avatar image.');return Buffer.concat(chunks);}
@@ -249,6 +266,7 @@ async function download(req, res, entry, inline=false) {
     res.writeHead(200,{'Content-Type':'image/webp','Content-Length':statSync(result.file).size,'Cache-Control':'private, no-store','Content-Disposition':`attachment; filename="preview.webp"; filename*=UTF-8''${encodeURIComponent(entry.name.replace(/\.[^.]+$/,'')+'-preview.webp').replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16))}`});if(req.method==='HEAD')return res.end();const stream=createReadStream(result.file);stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
   }
   const videoURL=new URL(req.url,'http://localhost');if(videoURL.searchParams.has('video'))return video.serve(req,res,entry,videoURL);
+  if(!inline&&entry.edit_key&&!wantsOriginal(videoURL))return downloadEdit(req,res,entry,videoURL);
   const path = join(BLOBS, entry.id);
   if (!entry.connector_id && !existsSync(path)) throw error(404, 'File data is unavailable.');
   const viewer=!inline&&privateViewerRequest(videoURL,req.headers['x-openbacky-viewer'],req.headers.range);
@@ -292,6 +310,34 @@ async function download(req, res, entry, inline=false) {
   const stream = remote ? remote.Body : file?file.createReadStream({start,end}):createReadStream(path, { start, end });
   stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
 }
+// The edited version of a photo: the same headers, ranges and private viewer caching as an original,
+// keyed by the edit's own revision so a browser never keeps showing the previous version.
+const editRefresh=id=>{const latest=db.prepare('SELECT * FROM entries WHERE id=?').get(id);if(latest)media.refresh(latest);};
+async function downloadEdit(req,res,entry,url){
+  let path=editPath(EDITS,entry.edit_key);
+  if(!path||!existsSync(path)){
+    const rebuilt=await rebuildEdit({entry,storage,blobs:BLOBS,edits:EDITS,db,refresh:editRefresh}).catch(()=>null);
+    path=rebuilt?editPath(EDITS,rebuilt.edit_key):null;if(rebuilt)entry=rebuilt;
+    if(!path||!existsSync(path))throw error(409,'The edited photo is being prepared. Try again, or download the original.');
+  }
+  const file=await openFile(path,'r');res.once('close',()=>{void file.close().catch(()=>{});});
+  const size=(await file.stat()).size,viewer=privateViewerRequest(url,req.headers['x-openbacky-viewer'],req.headers.range);
+  const viewerHeaders=viewer?originalCacheHeaders({...entry,object_key:entry.edit_key},editRevision(entry)):{};
+  if(viewer&&req.headers['if-none-match']&&viewerHeaders.ETag===req.headers['if-none-match']){res.writeHead(304,{'Cache-Control':'private, no-store',...viewerHeaders});return res.end();}
+  let start=0,end=size-1,status=200;
+  if(req.headers.range&&size>0){
+    const match=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+    if(!match||(!match[1]&&!match[2]))throw error(416,'Invalid byte range.');
+    if(!match[1])start=Math.max(0,size-Number(match[2]));else{start=Number(match[1]);if(match[2])end=Math.min(end,Number(match[2]));}
+    if(start>end||start>=size){res.setHeader('Content-Range',`bytes */${size}`);throw error(416,'Range is outside the file.');}
+    status=206;
+  }
+  res.writeHead(status,{'Content-Type':'application/octet-stream','Content-Length':size?end-start+1:0,
+    'Content-Disposition':`attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(entry.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16))}`,
+    'Cache-Control':'private, no-store','Accept-Ranges':'bytes','X-Openbacky-Edited':'1',...viewerHeaders,...(status===206?{'Content-Range':`bytes ${start}-${end}/${size}`}:{})});
+  if(req.method==='HEAD'||!size)return res.end();
+  const stream=file.createReadStream({start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);
+}
 async function moveFileStorage(entry, connectorId, parent, name, beforeCommit=()=>{}) {
   if(entry.kind!=='file')throw error(400,'Moving folders between storage locations is not available yet. Move the files inside first.');
   const duplicate=db.prepare('SELECT id FROM entries WHERE owner=? AND connector_id IS ? AND parent IS ? AND name=? AND id!=? AND deleted_at IS NULL').get(entry.owner,connectorId,parent,name,entry.id);
@@ -320,6 +366,8 @@ async function moveFileStorage(entry, connectorId, parent, name, beforeCommit=()
 async function copyEntryTree(entry,connectorId,parent,destinationOwner=entry.owner,rootName=entry.name,options={}){
   const rows=options.albumCopy?[entry]:db.prepare("WITH RECURSIVE tree(id,depth) AS (SELECT id,0 FROM entries WHERE id=? UNION ALL SELECT e.id,t.depth+1 FROM entries e JOIN tree t ON e.parent=t.id WHERE e.deleted_at IS NULL) SELECT e.*,tree.depth FROM entries e JOIN tree ON tree.id=e.id ORDER BY tree.depth,e.created,e.id LIMIT 101").all(entry.id);
   if(rows.length>100)throw error(413,'Copy folders with at most 100 items at a time.');
+  // A photo edited in place is copied as people see it: its edited version becomes the new photo.
+  for(const [index,row] of rows.entries()){const edited=row.kind==='file'?editPath(EDITS,row.edit_key):null;if(edited&&existsSync(edited))rows[index]={...row,copySource:edited,size:Number(row.edit_size),mime:row.edit_mime||row.mime};}
   const verify=()=>{
     users.active(destinationOwner);storage.assertConnector(connectorId,destinationOwner);
     if(parent){const target=getEntry(parent,destinationOwner);if(target.kind!=='folder'||target.connector_id!==connectorId)throw error(409,'The destination folder changed.');}
@@ -333,12 +381,12 @@ async function copyEntryTree(entry,connectorId,parent,destinationOwner=entry.own
   const ids=new Map(rows.map(row=>[row.id,randomUUID()])),created=[],temporaryFiles=[];let published=false;
   try{
     for(const row of rows.filter(row=>row.kind==='file')){
-      verify();const id=ids.get(row.id),temporary=join(BLOBS,`${id}.copy`),sourcePath=join(BLOBS,row.id);
-      if(row.connector_id&&connectorId){temporaryFiles.push(temporary);const source=await storage.get(row);await pipeline(source.Body,createWriteStream(temporary,{flags:'wx',mode:0o600}));}
-      const path=row.connector_id?temporary:sourcePath;
+      verify();const id=ids.get(row.id),temporary=join(BLOBS,`${id}.copy`),sourcePath=row.copySource||join(BLOBS,row.id),remoteSource=!!row.connector_id&&!row.copySource;
+      if(remoteSource&&connectorId){temporaryFiles.push(temporary);const source=await storage.get(row);await pipeline(source.Body,createWriteStream(temporary,{flags:'wx',mode:0o600}));}
+      const path=remoteSource?temporary:sourcePath;
       if(connectorId){const object=await storage.put({...row,id,owner:destinationOwner,connector_id:connectorId},path);storage.complete(id);row.newKey=object.objectKey;row.newVersion=object.version;created.push({id:randomUUID(),connector_id:connectorId,object_key:object.objectKey,version_id:object.version});}
       else{
-        const source=row.connector_id?(await storage.get(row)).Body:createReadStream(path);
+        const source=remoteSource?(await storage.get(row)).Body:createReadStream(path);
         created.push({id,connector_id:null});await pipeline(source,createWriteStream(join(BLOBS,id),{flags:'wx',mode:0o600}));
         if(options.albumCopy&&statSync(join(BLOBS,id)).size!==row.size)throw error(409,'The source file size changed.');
       }
@@ -528,13 +576,16 @@ function inheritedFileShares(file,owner){return db.prepare(inheritedFileSharesSQ
 function receivedFolderStats(owner,ids){const stats=new Map();if(!ids.length)return stats;const rows=db.prepare(`SELECT parent,COUNT(*) AS total,SUM(CASE WHEN ${libraryMediaSQL} THEN 1 ELSE 0 END) AS media,SUM(CASE WHEN kind='file' AND NOT (${libraryMediaSQL}) THEN 1 ELSE 0 END) AS other_files,SUM(size) AS total_size,MAX(CASE WHEN ${libraryMediaSQL} THEN id END) AS cover_id FROM entries WHERE owner=? AND deleted_at IS NULL AND parent IN (${ids.map(()=>'?').join(',')}) GROUP BY parent`).all(owner,...ids);for(const row of rows)stats.set(row.parent,{total:Number(row.total),media:Number(row.media),other_files:Number(row.other_files),total_size:Number(row.total_size),cover_id:row.cover_id||null});return stats;}
 function receivedFavourites(userId,ids){return new Set(ids.length?db.prepare(`SELECT entry_id FROM entry_favourites WHERE user_id=? AND entry_id IN (${ids.map(()=>'?').join(',')})`).all(userId,...ids).map(row=>row.entry_id):[]);}
 function decorateReceived(items,grant,actorId,parentKind){const favourites=receivedFavourites(actorId,items.map(item=>item.id)),stats=parentKind==='folder'?receivedFolderStats(grant.owner,items.filter(item=>item.kind==='folder').map(item=>item.id)):new Map();return items.map(item=>({...recipientSafe(item),parent:item.parent??null,connector_id:item.connector_id??null,favourite:favourites.has(item.id),...receivedItemAccess(item,grant,actorId,parentKind),...(item.kind==='folder'?{folder_stats:stats.get(item.id)||{total:0,media:0,other_files:0,total_size:0,cover_id:null}}:{})}));}
-async function recipientAccess(req,res,url,actor,id,action){const grant=db.prepare('SELECT r.* FROM recipient_shares r JOIN users o ON o.id=r.owner AND o.disabled=0 WHERE r.id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?)').get(id,actor.id,now());if(!grant)throw error(404,'Shared item not found.');const entry=recipientResource(grant,url.searchParams.get('entry'));if(action==='/download'){if(!grant.allow_download)throw error(403,'Downloads are disabled for this share.');if(entry.kind!=='file')throw error(400,'Download individual files from this collection.');return download(req,res,entry);}if(action)return mediaRequest(req,res,url,entry,action,true);if(!action&&entry.kind==='album')return json(res,200,await receivedAlbumBrowse(catalogDb,actor,id,url));let listing={items:[],nextCursor:null,limit:100};if(entry.kind==='folder'&&usesReceivedLibraryListing(url)){const built=receivedFolderListing(url,{parent:entry.id,owner:grant.owner,connectorId:entry.connector_id,viewerId:actor.id,shareId:grant.id});listing=page(db,{table:'entries',where:built.where,params:built.params,url,scope:built.scope,direction:built.direction,foldersFirst:built.foldersFirst});}else if(entry.kind==='folder')listing=page(db,{table:'entries',where:'parent=? AND owner=? AND connector_id IS ? AND deleted_at IS NULL',params:[entry.id,grant.owner,entry.connector_id],url,scope:'recipient:'+grant.id+':'+entry.id});if(entry.kind==='album')listing=page(db,{table:'entries',where:'id IN (SELECT entry_id FROM album_items WHERE album_id=?) AND deleted_at IS NULL AND '+entryAvailableSQL('entries'),params:[grant.album_id],url,scope:'recipient-album:'+grant.id});return json(res,200,{...recipientSafe(entry),...(entry.kind==='album'?{hidden:!!entry.hidden}:{}),...recipientContext(grant,entry),root:grant.entry_id||grant.album_id,allowDownload:!!grant.allow_download,permission:grant.permission,expiresAt:grant.expires_at,entries:decorateReceived(listing.items.filter(item=>entryAvailable(db,item)),grant,actor.id,entry.kind==='album'?'album':'folder'),nextCursor:listing.nextCursor,shareId:grant.id,limit:listing.limit});}
+async function recipientAccess(req,res,url,actor,id,action){const grant=db.prepare('SELECT r.* FROM recipient_shares r JOIN users o ON o.id=r.owner AND o.disabled=0 WHERE r.id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?)').get(id,actor.id,now());if(!grant)throw error(404,'Shared item not found.');const entry=recipientResource(grant,url.searchParams.get('entry'));if(action==='/download'){if(!grant.allow_download)throw error(403,'Downloads are disabled for this share.');if(entry.kind!=='file')throw error(400,'Download individual files from this collection.');return download(req,res,entry);}if(action)return mediaRequest(req,res,url,entry,action,true);if(!action&&entry.kind==='album')return json(res,200,await receivedAlbumBrowse(catalogDb,actor,id,url));let listing={items:[],nextCursor:null,limit:100};if(entry.kind==='folder'&&usesReceivedLibraryListing(url)){const built=receivedFolderListing(url,{parent:entry.id,owner:grant.owner,connectorId:entry.connector_id,viewerId:actor.id,shareId:grant.id});listing=page(db,{table:'entries',where:built.where,params:built.params,url,scope:built.scope,direction:built.direction,foldersFirst:built.foldersFirst,photoRuntime:built.view==='media'?'self-hosted':undefined});}else if(entry.kind==='folder')listing=page(db,{table:'entries',where:'parent=? AND owner=? AND connector_id IS ? AND deleted_at IS NULL',params:[entry.id,grant.owner,entry.connector_id],url,scope:'recipient:'+grant.id+':'+entry.id});if(entry.kind==='album')listing=page(db,{table:'entries',where:'id IN (SELECT entry_id FROM album_items WHERE album_id=?) AND deleted_at IS NULL AND '+entryAvailableSQL('entries'),params:[grant.album_id],url,scope:'recipient-album:'+grant.id});return json(res,200,{...recipientSafe(entry),...(entry.kind==='album'?{hidden:!!entry.hidden}:{}),...recipientContext(grant,entry),root:grant.entry_id||grant.album_id,allowDownload:!!grant.allow_download,permission:grant.permission,expiresAt:grant.expires_at,entries:decorateReceived(listing.items.filter(item=>entryAvailable(db,item)),grant,actor.id,entry.kind==='album'?'album':'folder'),nextCursor:listing.nextCursor,shareId:grant.id,limit:listing.limit});}
 async function recipientSocial(req,res,url,actor,id,action){const grant=db.prepare('SELECT r.* FROM recipient_shares r JOIN users o ON o.id=r.owner AND o.disabled=0 WHERE r.id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?)').get(id,actor.id,now());if(!grant)throw error(404,'Shared item not found.');const entry=recipientResource(grant,url.searchParams.get('entry'));if(!['image','video'].includes(media.info(entry).kind))throw error(400,'Choose shared photo or video.');if(action==='favourite'){if(req.method==='PUT')db.prepare('INSERT OR IGNORE INTO entry_favourites(user_id,entry_id,created) VALUES(?,?,?)').run(actor.id,entry.id,now());else if(req.method==='DELETE')db.prepare('DELETE FROM entry_favourites WHERE user_id=? AND entry_id=?').run(actor.id,entry.id);return json(res,200,{favourite:!!db.prepare('SELECT 1 FROM entry_favourites WHERE user_id=? AND entry_id=?').get(actor.id,entry.id)});}if(!grant.album_id)throw error(400,'Reactions are available for media in shared albums.');if(req.method==='PUT'){const input=await body(req),latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');db.prepare('INSERT OR REPLACE INTO album_reactions(album_id,target,user_id,reaction,created) VALUES(?,?,?,?,?)').run(grant.album_id,entry.id,latest.id,reactionValue(input.reaction),now());}else if(req.method==='DELETE'){await body(req);db.prepare('DELETE FROM album_reactions WHERE album_id=? AND target=? AND user_id=?').run(grant.album_id,entry.id,actor.id);}return json(res,200,{reactions:db.prepare(reactionSummarySQL).all(actor.id,grant.album_id,entry.id)});}
+// Album links ("people with access"): self-hosted accounts all share one household.
+const albumLinkDeps=()=>({db:catalogDb,vault:storage.shareVault,digest:hash,random:()=>randomBytes(32).toString('base64url'),now:Date.now,sameHouseholdSQL:'1'});
 const catalogDb={all:async(sql,args=[])=>db.prepare(sql).all(...args),get:async(sql,args=[])=>db.prepare(sql).get(...args),run:async(sql,args=[])=>db.prepare(sql).run(...args)};
 let albums;
 const uploads=createUploads(db,DATA,{storage,media,maxFile:()=>entitlements().maxUploadBytes,quota:()=>entitlements().maxStorageBytes,reserved:owner=>(reservations.get(owner)||0)+db.prepare("SELECT COALESCE(SUM(reserved_bytes),0) n FROM batch_operations WHERE owner=? AND destination_connector IS NULL AND status IN ('pending','running')").get(owner).n,scheduleBatch,legacyBusy:id=>activeUploadIds.has(id),validateName:nameOf,validateParent:parentOf,connectorFor,async authorizeRequest(req,entry){const actor=session(req);if(!actor)throw error(401,'Sign in to continue.');assertDeviceUploadScope(actor,entry);if(actor.id===entry.owner&&(req.method==='DELETE'||(req.method==='GET'&&entry.personal_copy_batch))){users.active(entry.owner);return;}if(entry.personal_copy_batch&&actor.id!==entry.contributor)throw error(403,'This upload belongs to another contributor.');if(entry.folder_share_id){if(!actor)throw error(401,'Sign in to continue.');await sharedFolder(catalogDb,actor,entry.folder_share_id,entry.parent,true);}else if(entry.album_share_id){if(!actor)throw error(401,'Sign in to continue.');const grant=db.prepare("SELECT r.*,a.archived FROM recipient_shares r JOIN albums a ON a.id=r.album_id AND a.owner=r.owner JOIN users o ON o.id=r.owner AND o.disabled=0 WHERE r.id=? AND r.recipient=? AND r.permission IN ('CONTRIBUTE','MANAGE') AND (r.expires_at IS NULL OR r.expires_at>?)").get(entry.album_share_id,actor.id,now());if(!grant||grant.album_id!==entry.album_id||grant.owner!==entry.owner||grant.archived)throw error(403,'Album contribution access changed.');}else if(entry.album_id)albums.permission(actor,db.prepare('SELECT * FROM albums WHERE id=?').get(entry.album_id),'contribute');else authorize({actor,space:entry.owner,action:'write'});users.active(entry.owner);parentOf(entry.parent,entry.owner);storage.assertConnector(entry.connector_id,entry.owner);}});
-albums=createAlbums(db,{storage,media,json,body,download,mediaRequest,session,async saveCopy(entry,actor,input,beforeCommit){const targetParent=parentOf(input.parent,actor.id),parentEntry=targetParent?getEntry(targetParent,actor.id):null,targetConnector=storage.assertConnector(parentEntry?parentEntry.connector_id:input.connectorId||null,actor.id),name=Object.hasOwn(input,'name')?nameOf(input.name):entry.name,pending=db.prepare("SELECT COALESCE(SUM(size),0) n FROM upload_sessions WHERE owner=? AND connector_id IS NULL AND status!='complete' AND expires>?").get(actor.id,now()).n,batches=db.prepare("SELECT COALESCE(SUM(reserved_bytes),0) n FROM batch_operations WHERE owner=? AND destination_connector IS NULL AND status IN ('pending','running')").get(actor.id).n;if(!targetConnector&&used(actor.id)+pending+batches+(reservations.get(actor.id)||0)+entry.size>entitlements().maxStorageBytes)throw error(413,'Storage quota exceeded.');return copyEntryTree(entry,targetConnector,targetParent,actor.id,name,{beforeCommit});}});
+albums=createAlbums(db,{storage,media,json,body,download,mediaRequest,session,albumLinks:albumLinkDeps,hashPassword:async password=>{if(authBusy>=4)throw error(429,'Server is busy. Try again shortly.');authBusy++;try{return await passwordHash(password);}finally{authBusy--;}},copyAddress:(owner,id)=>copyShareAddress(catalogDb,{id:owner},id,false,storage.shareVault),async saveCopy(entry,actor,input,beforeCommit){const targetParent=parentOf(input.parent,actor.id),parentEntry=targetParent?getEntry(targetParent,actor.id):null,targetConnector=storage.assertConnector(parentEntry?parentEntry.connector_id:input.connectorId||null,actor.id),name=Object.hasOwn(input,'name')?nameOf(input.name):entry.name,pending=db.prepare("SELECT COALESCE(SUM(size),0) n FROM upload_sessions WHERE owner=? AND connector_id IS NULL AND status!='complete' AND expires>?").get(actor.id,now()).n,batches=db.prepare("SELECT COALESCE(SUM(reserved_bytes),0) n FROM batch_operations WHERE owner=? AND destination_connector IS NULL AND status IN ('pending','running')").get(actor.id).n;if(!targetConnector&&used(actor.id)+pending+batches+(reservations.get(actor.id)||0)+entry.size>entitlements().maxStorageBytes)throw error(413,'Storage quota exceeded.');return copyEntryTree(entry,targetConnector,targetParent,actor.id,name,{beforeCommit});}});
 const publicSharing=createSharing(db,{passwordMatches,json,body,download,mediaRequest,media,secure:SECURE});
+const albumVideos=localAlbumFilms(catalogDb,DATA,BLOBS,storage);
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -591,6 +642,21 @@ const server = http.createServer(async (req, res) => {
     }
     const publicMatch = /^\/api\/public\/([A-Za-z0-9_-]{43})(\/(?:download|thumbnail|media|playback|stream|unlock))?$/.exec(path);
     if(publicMatch)return await publicSharing(req,res,url,publicMatch);
+    // Album links work signed out (to sign in or show an opted-in title) and signed in (to open or ask).
+    const albumLink=/^\/api\/album-links\/([A-Za-z0-9_-]{43})(\/(?:requests|cover))?$/.exec(path);
+    if(albumLink){
+      const token=albumLink[1],action=albumLink[2]||'';
+      if(action==='/cover'&&method==='GET'){
+        const facts=await albumLinkPreview(albumLinkDeps(),token),cover=facts&&publicSharing.cover(facts.albumId);
+        if(!cover)throw error(404,'This link has no preview.');
+        url.searchParams.set('variant','library');return await mediaRequest(req,res,url,cover,'/thumbnail',true);
+      }
+      if(req.headers.authorization)throw error(403,'Open the album link in openBacky.');
+      const viewer=await authenticationCore.actor(browserToken(req.headers.cookie));
+      if(!action&&method==='GET')return json(res,200,await openAlbumLink(albumLinkDeps(),token,viewer));
+      if(action==='/requests'&&method==='POST'){if(!viewer)throw error(401,'Sign in to ask for access.');return json(res,200,await requestAlbumAccess(albumLinkDeps(),token,viewer));}
+      throw error(405,'Method not allowed.');
+    }
     if (path.startsWith('/api/')) {
       const actor = req.headers.authorization?session(req):await authenticationCore.actor(browserToken(req.headers.cookie));
       if(actor&&!actor.kind)actor.kind='browser';
@@ -660,6 +726,7 @@ const server = http.createServer(async (req, res) => {
         });if(result)return json(res,200,result);
       }
       if(path==='/api/profile'&&method==='PATCH')return json(res,200,{user:safeUser(users.updateProfile(actor,await body(req)))});
+      if(path==='/api/release'&&method==='GET')return json(res,200,{edition:'self-hosted',version:RELEASE.version,...(actor.role==='ADMIN'?{update:availableUpdate(RELEASE.version,latestRelease)}:{})});
       if(path==='/api/entitlements'&&method==='GET')return json(res,200,{entitlements:entitlements()});
       if(path==='/api/entitlements'&&method==='PATCH'){users.admin(actor);const values=entitlementInput(await body(req));db.prepare(`INSERT INTO workspace_entitlements(workspace,definition_version,max_storage_bytes,max_upload_bytes,max_members,max_connectors,max_private_shares,updated,updated_by) VALUES('installation',?,?,?,?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET definition_version=excluded.definition_version,max_storage_bytes=excluded.max_storage_bytes,max_upload_bytes=excluded.max_upload_bytes,max_members=excluded.max_members,max_connectors=excluded.max_connectors,max_private_shares=excluded.max_private_shares,updated=excluded.updated,updated_by=excluded.updated_by`).run(ENTITLEMENT_VERSION,values.max_storage_bytes,values.max_upload_bytes,values.max_members,values.max_connectors,values.max_private_shares,now(),actor.id);audit(db,{actor:actor.id,space:actor.id,action:'PATCH /api/entitlements',target:'installation',requestId});return json(res,200,{entitlements:entitlements()});}
       if(path==='/api/profile/avatar'&&method==='PUT'){const bytes=await avatarBytes(req),mime=avatarMime(bytes),latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Your session changed. Sign in again.');const temporary=join(AVATARS,actor.id+'.upload'),target=join(AVATARS,actor.id);writeFileSync(temporary,bytes,{mode:0o600});renameSync(temporary,target);db.prepare('UPDATE users SET avatar_mime=?,avatar_version=avatar_version+1 WHERE id=?').run(mime,actor.id);return json(res,200,{user:safeUser(users.get(actor.id))});}
@@ -669,12 +736,14 @@ const server = http.createServer(async (req, res) => {
       if(path==='/api/contacts'&&method==='POST'){const data=await body(req),latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in again.');return json(res,200,await saveAccountContact(catalogDb,actor,data.recipientId));}
       const contactMatch=/^\/api\/contacts\/([a-f0-9-]{36})$/.exec(path);if(contactMatch&&method==='DELETE'){await body(req);const latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in again.');return json(res,200,await removeAccountContact(catalogDb,actor,contactMatch[1]));}
       const recipientAvatar=/^\/api\/recipient-avatars\/([a-f0-9-]{36})$/.exec(path);if(recipientAvatar&&method==='GET'){if(!await recipientAvatarAllowed(catalogDb,actor,url,recipientAvatar[1]))throw error(404,'Avatar not found.');const target=users.active(recipientAvatar[1]),file=join(AVATARS,target.id);if(!target.avatar_mime||!existsSync(file))throw error(404,'Avatar not found.');res.writeHead(200,{'Content-Type':target.avatar_mime,'Content-Length':statSync(file).size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});return createReadStream(file).pipe(res);}
-      const folderAccess=/^\/api\/folders\/([a-f0-9-]{36})\/(access|guests)$/.exec(path);if(folderAccess){const folder=getEntry(folderAccess[1],actor.id);if(folder.kind!=='folder')throw error(404,'Folder not found.');if(folderAccess[2]==='guests')throw error(503,'Email-only invitations require hosted email delivery.');if(method!=='GET')throw error(405,'Method not allowed.');const stamp=now(),recipients=db.prepare('SELECT r.id,r.recipient,r.allow_download,r.permission,r.expires_at,r.created,(SELECT username FROM users WHERE id=r.invited_by) invited_by_username,(SELECT display_name FROM users WHERE id=r.invited_by) invited_by_name,u.display_name,u.username,u.avatar_version,u.email,u.avatar_mime FROM recipient_shares r JOIN users u ON u.id=r.recipient AND u.disabled=0 WHERE r.entry_id=? AND r.owner=? ORDER BY r.created,r.id').all(folder.id,actor.id).map(item=>({...recipientPublicIdentity(item),household:true,status:item.expires_at!==null&&item.expires_at<=stamp?'expired':'active'}));return json(res,200,{recipients,guests:[],canManageExternal:true});}
+      const folderAccess=/^\/api\/(?:folders|files)\/([a-f0-9-]{36})\/(access|guests)$/.exec(path);if(folderAccess){const guestKind=path.startsWith('/api/files/')?'file':'folder',folder=getEntry(folderAccess[1],actor.id);if(folder.kind!==guestKind)throw error(404,guestKind==='file'?'File not found.':'Folder not found.');if(folderAccess[2]==='guests')throw error(503,'Email-only invitations require hosted email delivery.');if(method!=='GET')throw error(405,'Method not allowed.');const stamp=now(),recipients=db.prepare('SELECT r.id,r.recipient,r.allow_download,r.permission,r.expires_at,r.created,(SELECT username FROM users WHERE id=r.invited_by) invited_by_username,(SELECT display_name FROM users WHERE id=r.invited_by) invited_by_name,u.display_name,u.username,u.avatar_version,u.email,u.avatar_mime FROM recipient_shares r JOIN users u ON u.id=r.recipient AND u.disabled=0 WHERE r.entry_id=? AND r.owner=? ORDER BY r.created,r.id').all(folder.id,actor.id).map(item=>({...recipientPublicIdentity(item),household:true,status:item.expires_at!==null&&item.expires_at<=stamp?'expired':'active'}));return json(res,200,{recipients,guests:[],canManageExternal:true});}
       const inheritedFile=/^\/api\/files\/([a-f0-9-]{36})\/inherited-access$/.exec(path);if(inheritedFile&&method==='GET'){const file=getEntry(inheritedFile[1],actor.id);if(file.kind!=='file')throw error(404,'File not found.');return json(res,200,{shares:inheritedFileShares(file,actor.id).map(share=>({...share,household:true}))});}
       if(path==='/api/library-feed/months'&&method==='GET')return json(res,200,await libraryFeedMonths(catalogDb,actor,url));
       if(path==='/api/library-feed'&&method==='GET'){const result=await libraryFeed(catalogDb,actor,url);return json(res,200,{...result,entries:result.entries.map(entry=>{const info=media.info(entry);return {...entry,preview_kind:info.kind,thumbnail_status:info.status};})});}
       if(path.startsWith('/api/pinned-folders')){const result=await pinnedFolderRoute(catalogDb,actor,path,method);if(result)return json(res,200,result);}
       if(path==='/api/library-shares'&&method==='GET')return json(res,200,await libraryShares(catalogDb,actor,url));
+      // Everything this account shares, and every way it is shared, for the Shared page.
+      if(path==='/api/sharing/overview'&&method==='GET'){if(actor.kind==='device')throw deviceFail(403,'DEVICE_SCOPE_DENIED');return json(res,200,await sharingOverview(catalogDb,actor,false,now()));}
       if(path==='/api/recipient-shares'&&method==='GET'){const received=url.searchParams.get('direction')==='received',stamp=now(),result=page(db,{table:'recipient_shares',where:(received?'recipient=? AND (expires_at IS NULL OR expires_at>?)':'owner=?')+" AND EXISTS(SELECT 1 FROM users o WHERE o.id=recipient_shares.owner AND o.disabled=0) AND (album_id IS NOT NULL OR EXISTS(SELECT 1 FROM entries e WHERE e.id=recipient_shares.entry_id AND e.owner=recipient_shares.owner AND e.deleted_at IS NULL AND "+entryAvailableSQL('e')+"))",params:received?[actor.id,stamp]:[actor.id],url,scope:'recipient-shares:'+actor.id+':'+received,direction:'DESC'});return json(res,200,{shares:result.items.map(grant=>{const resource=recipientResource(grant,null),identity=db.prepare('SELECT id,display_name,username,avatar_version'+(received?'':',email,avatar_mime')+' FROM users WHERE id=?').get(received?grant.owner:grant.recipient),person={...(received?identity:recipientPublicIdentity(identity)),household:true};return{...grant,...recipientSafe(resource),id:grant.id,resourceId:resource.id,person,status:grant.expires_at!==null&&grant.expires_at<=stamp?'expired':'active'};}),nextCursor:result.nextCursor});}
       if(path==='/api/recipient-shares'&&method==='POST'){const data=await body(req),recipient=typeof data.recipientId==='string'?db.prepare('SELECT * FROM users WHERE id=? AND disabled=0').get(data.recipientId):db.prepare('SELECT * FROM users WHERE username=? COLLATE NOCASE AND disabled=0').get(username(data.username));if(!recipient)throw error(404,'OpenBacky account not found.');if(recipient.id===actor.id)throw error(400,'Choose another person.');let entry=null,album=null;if(data.albumId){album=db.prepare('SELECT * FROM albums WHERE id=?').get(data.albumId);if(!album)throw error(404,'Album not found.');albums.permission(actor,album,'share-external');}else entry=getEntry(data.entryId,actor.id);if(data.allowDownload!==undefined&&typeof data.allowDownload!=='boolean')throw error(400,'Choose whether downloads are allowed.');const latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Your session changed. Sign in again.');if(album){albums.permission(latest,album,'share-external');if(recipient.id===album.owner)throw error(400,'The album owner already has access.');}if(db.prepare('SELECT COUNT(*) n FROM recipient_shares WHERE owner=?').get(album?.owner||latest.id).n>=entitlements().maxPrivateShares)throw error(409,'Private share limit reached. Revoke an existing private share to continue.');if(entry?.kind==='file'&&inheritedFileShares(entry,actor.id).some(share=>share.recipient===recipient.id))throw error(409,'This person already has access through a shared folder.');const id=randomUUID(),created=now(),expiresAt=recipientExpiry(data.hours??0,created,true);try{db.prepare('INSERT INTO recipient_shares(id,owner,recipient,entry_id,album_id,allow_download,created,page_key,permission,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,album?.owner||actor.id,recipient.id,entry?.id||null,album?.id||null,data.allowDownload===false?0:1,created,created,folderPermission(data.permission,entry?.kind||'album'),expiresAt);}catch(cause){if(String(cause).includes('UNIQUE'))throw error(409,'This item is already shared with that person.');throw cause;}audit(db,{actor:actor.id,space:album?.owner||actor.id,action:'POST /api/recipient-shares',target:id,requestId});return json(res,201,{id,expiresAt});}
       const folderPeopleMatch=/^\/api\/received\/([a-f0-9-]{36})\/people$/.exec(path);if(folderPeopleMatch){const input=method==='PUT'?await body(req):{},latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');const result=await folderPeople(catalogDb,latest,folderPeopleMatch[1],method,input,entitlements().maxPrivateShares);if(method==='PUT')audit(db,{actor:latest.id,space:result.owner,action:'PUT /api/received/[share]/people',target:folderPeopleMatch[1],requestId});return json(res,200,result);}
@@ -693,8 +762,25 @@ const server = http.createServer(async (req, res) => {
       }
       const receivedMatch=/^\/api\/received\/([a-f0-9-]{36})(\/(?:download|thumbnail|media|playback|stream|save))?$/.exec(path);if(receivedMatch&&(['GET','HEAD'].includes(method)||(method==='POST'&&receivedMatch[2]==='/save'))){if(receivedMatch[2]==='/save'){const grant=db.prepare('SELECT r.* FROM recipient_shares r JOIN users o ON o.id=r.owner AND o.disabled=0 WHERE r.id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?)').get(receivedMatch[1],actor.id,now());if(!grant||!grant.allow_download)throw error(403,'Saving is not allowed for this share.');const data=await body(req),latest=session(req),fresh=latest&&db.prepare('SELECT r.* FROM recipient_shares r JOIN users o ON o.id=r.owner AND o.disabled=0 WHERE r.id=? AND r.recipient=? AND r.allow_download=1 AND (r.expires_at IS NULL OR r.expires_at>?)').get(grant.id,latest.id,now());if(!fresh)throw error(403,'This share expired, was revoked, or saving was disabled.');const source=recipientResource(fresh,typeof data.entryId==='string'?data.entryId:null);if(source.kind!=='file')throw error(400,'Save individual files from this collection.');const targetParent=parentOf(data.parent,latest.id),parentEntry=targetParent?getEntry(targetParent,latest.id):null,targetConnector=storage.assertConnector(parentEntry?parentEntry.connector_id:data.connectorId||null,latest.id),name=Object.hasOwn(data,'name')?nameOf(data.name):source.name;if(!targetConnector&&used(latest.id)+(reservations.get(latest.id)||0)+source.size>entitlements().maxStorageBytes)throw error(413,'Storage quota exceeded.');const saved=await copyEntryTree(source,targetConnector,targetParent,latest.id,name,{beforeCommit(){const current=session(req),grant=current&&db.prepare('SELECT * FROM recipient_shares WHERE id=? AND recipient=? AND allow_download=1 AND (expires_at IS NULL OR expires_at>?)').get(fresh.id,current.id,now());if(!current||current.id!==latest.id||!grant)throw error(403,'This share expired, was revoked, or saving was disabled.');recipientResource(grant,source.id);}});audit(db,{actor:latest.id,space:latest.id,action:'POST /api/received/[share]/save',target:saved.id,requestId});return json(res,201,{entry:saved});}return await recipientAccess(req,res,url,actor,receivedMatch[1],receivedMatch[2]||'');}
       const receivedSocial=/^\/api\/received\/([a-f0-9-]{36})\/(favourite|reactions)$/.exec(path);if(receivedSocial&&['GET','PUT','DELETE'].includes(method))return await recipientSocial(req,res,url,actor,receivedSocial[1],receivedSocial[2]);
+      if(path==='/api/highlights'&&method==='GET')return json(res,200,await albumVideos.playlist(actor,url.searchParams.get('after'),url.searchParams.get('covers')));
+      // One album's highlight story: its photos, for the owner and members the owner shares it with.
+      const highlightMatch=highlightPath.exec(path);if(highlightMatch&&method==='GET')return json(res,200,await albumVideos.highlight(actor,highlightMatch[1]));
+      const filmMatch=filmPath.exec(path);
+      if(filmMatch){
+        const data=method==='POST'?await body(req):{},latest=session(req);
+        if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');
+        const offset=Math.max(0,Math.min(1000000,Number(url.searchParams.get('offset'))||0));
+        const range=req.headers.range;
+        const result=await albumVideos.route(latest,filmMatch,method,data,Math.floor(offset),url.searchParams.get('status')==='1',Number(url.searchParams.get('part')||0),method==='GET'&&(!range||/^bytes=0-/.test(range)));
+        if(result.asset){
+          // Members may save the original only when their own grant or share allows downloads.
+          if(url.searchParams.has('download')&&!result.download)throw error(403,'Downloads are turned off for this album.');
+          return await albumVideos.play(req,res,result.asset,url.searchParams.has('download'),result.title);
+        }
+        albumVideos.wake();return json(res,200,result);
+      }
       if(path==='/api/albums')return await albums.handle(req,res,url,actor,null);
-      const albumMatch=/^\/api\/albums\/([a-f0-9-]{36})(?:\/(grants|links|items|order|reactions|candidates|uploaders)(?:\/([a-f0-9-]{36})(?:\/(download|thumbnail|media|playback|stream|favourite|copy))?)?)?$/.exec(path);
+      const albumMatch=/^\/api\/albums\/([a-f0-9-]{36})(?:\/(grants|links|items|order|reactions|candidates|uploaders|member-link|access-requests)(?:\/([a-f0-9-]{36})(?:\/(download|thumbnail|media|playback|stream|favourite|copy|replace))?)?)?$/.exec(path);
       if(albumMatch){if(albumMatch[2]==='order'&&method==='POST'){auditAction='POST /api/albums/[album]/order';auditActor=actor.id;auditSpace=actor.id;auditTarget=albumMatch[3]||albumMatch[1];}if(albumMatch[2]==='items'&&albumMatch[4]==='copy'&&method==='POST'){auditAction='POST /api/albums/[album]/items/[entry]/copy';auditActor=actor.id;auditSpace=actor.id;auditTarget=albumMatch[3];}return await albums.handle(req,res,url,actor,albumMatch);}
       if(path==='/api/users'&&method==='GET'){users.admin(actor);const result=page(db,{table:'users',url,scope:'users:'+actor.id,columns:'id,created'});return json(res,200,{users:users.list(actor,result.items.map(i=>i.id)),nextCursor:result.nextCursor,capacity:users.capacity()});}
       if(path==='/api/users'&&method==='POST')return json(res,201,await users.create(actor,await body(req)));
@@ -773,7 +859,7 @@ const server = http.createServer(async (req, res) => {
         if (!connectorMatch[2] && method==='DELETE') {storage.disconnect(actor.id,id);return json(res,200,{ok:true});}
       }
       if (path === '/api/storage' && method === 'GET') {
-        const limits=entitlements(),usage=db.prepare("SELECT COALESCE(SUM(size),0) used,COALESCE(SUM(CASE WHEN connector_id IS NULL THEN size ELSE 0 END),0) managedUsed,COALESCE(SUM(CASE WHEN connector_id IS NOT NULL THEN size ELSE 0 END),0) connectedUsed FROM entries WHERE owner=? AND kind='file'").get(user.id);
+        const limits=entitlements(),usage=db.prepare("SELECT COALESCE(SUM(size),0)+COALESCE(SUM(edit_size),0) used,COALESCE(SUM(CASE WHEN connector_id IS NULL THEN size ELSE 0 END),0)+COALESCE(SUM(edit_size),0) managedUsed,COALESCE(SUM(CASE WHEN connector_id IS NOT NULL THEN size ELSE 0 END),0) connectedUsed FROM entries WHERE owner=? AND kind='file'").get(user.id);
         return json(res,200,{...usage,quota:limits.maxStorageBytes,maxUpload:limits.maxUploadBytes,files:db.prepare("SELECT COUNT(*) AS n FROM entries WHERE owner=? AND kind='file' AND deleted_at IS NULL").get(user.id).n});
       }
       if (path === '/api/entries' && method === 'GET') {
@@ -791,13 +877,12 @@ const server = http.createServer(async (req, res) => {
         if(filters.name){extraWhere.push('instr(lower(name),lower(?))>0');extraParams.push(filters.name);}
         if(filters.tag){extraWhere.push('EXISTS(SELECT 1 FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE et.entry_id=entries.id AND t.id=? AND t.owner=? AND t.album_id IS NULL)');extraParams.push(filters.tag,user.id);}
         if(filters.favourite){extraWhere.push('EXISTS(SELECT 1 FROM entry_favourites f WHERE f.user_id=? AND f.entry_id=entries.id)');extraParams.push(user.id);}
-        if(filters.from!==null){extraWhere.push('created>=?');extraParams.push(filters.from);}
-        if(filters.to!==null){extraWhere.push('created<?');extraParams.push(filters.to+86400000);}
+        libraryDateConditions(filters,extraWhere,extraParams);
         const filterWhere=(type==='image'?" AND (mime LIKE 'image/%' OR "+imageNameSQL+')':type==='video'?" AND (mime LIKE 'video/%' OR "+videoNameSQL+')':'')+(favouritesOnly?' AND EXISTS(SELECT 1 FROM entry_favourites f WHERE f.user_id=? AND f.entry_id=entries.id)':'')+dateWhere;
         const yearStart=new Date(new Date().getFullYear(),0,1).getTime(),dateParams=date==='30d'?[Date.now()-30*86400000]:date==='year'?[yearStart,new Date(new Date().getFullYear()+1,0,1).getTime()]:[];
         const mediaWhere=' AND '+libraryMediaSQL;
         const documentsWhere=' AND ('+documentFilesSQL+')';
-        const result=page(db,{table:'entries',where:'owner=? '+(allLocations?'':'AND connector_id IS ? ')+'AND deleted_at IS NULL'+(q?' AND instr(lower(name),lower(?))>0'+(documentsView?documentsWhere+filterWhere+(parent?' AND parent IS ?':''):''):mediaView?mediaWhere+filterWhere+(parent?' AND parent IS ?':''):documentsView?documentsWhere+filterWhere+(parent?' AND parent IS ?':''):recent?" AND kind='file'"+filterWhere:' AND parent IS ?')+(extraWhere.length?' AND '+extraWhere.join(' AND '):''),params:[user.id,...(allLocations?[]:[connectorId]),...(q?[q,...(documentsView?[...(favouritesOnly?[user.id]:[]),...dateParams,...(parent?[parent]:[])]:[])]:mediaView?[...(favouritesOnly?[user.id]:[]),...dateParams,...(parent?[parent]:[])]:recent?[...(favouritesOnly?[user.id]:[]),...dateParams]:documentsView?[...(favouritesOnly?[user.id]:[]),...dateParams,...(parent?[parent]:[])]:[parent]),...extraParams],url,scope:JSON.stringify([user.id,allLocations?'all':connectorId,parent,q,recent,view,type,favouritesOnly,date,filters]),direction:recent||mediaView||documentsView?'DESC':'ASC',foldersFirst:view==='files'});
+        const result=page(db,{table:'entries',where:'owner=? '+(allLocations?'':'AND connector_id IS ? ')+'AND deleted_at IS NULL'+(q?' AND instr(lower(name),lower(?))>0'+(documentsView?documentsWhere+filterWhere+(parent?' AND parent IS ?':''):''):mediaView?mediaWhere+filterWhere+(parent?' AND parent IS ?':''):documentsView?documentsWhere+filterWhere+(parent?' AND parent IS ?':''):recent?" AND kind='file'"+filterWhere:' AND parent IS ?')+(extraWhere.length?' AND '+extraWhere.join(' AND '):''),params:[user.id,...(allLocations?[]:[connectorId]),...(q?[q,...(documentsView?[...(favouritesOnly?[user.id]:[]),...dateParams,...(parent?[parent]:[])]:[])]:mediaView?[...(favouritesOnly?[user.id]:[]),...dateParams,...(parent?[parent]:[])]:recent?[...(favouritesOnly?[user.id]:[]),...dateParams]:documentsView?[...(favouritesOnly?[user.id]:[]),...dateParams,...(parent?[parent]:[])]:[parent]),...extraParams],url,scope:JSON.stringify([user.id,allLocations?'all':connectorId,parent,q,recent,view,type,favouritesOnly,date,filters]),direction:recent||mediaView||documentsView?'DESC':'ASC',foldersFirst:view==='files',photoRuntime:mediaView?'self-hosted':undefined});
         const entries=result.items;
         const favourites=new Set(entries.length?db.prepare(`SELECT entry_id FROM entry_favourites WHERE user_id=? AND entry_id IN (${entries.map(()=>'?').join(',')})`).all(user.id,...entries.map(entry=>entry.id)).map(row=>row.entry_id):[]);
         const folderIds=entries.filter(entry=>entry.kind==='folder').map(entry=>entry.id);
@@ -835,13 +920,53 @@ const server = http.createServer(async (req, res) => {
         return json(res,200,result);}
       if (path === '/api/upload' && method === 'PUT') return await upload(req, res, url, user);
       const matchingAlias=/^\/api\/device-sync\/matches\/([a-f0-9-]{36})\/(fingerprint|status)$/.exec(path);
-      const match = /^\/api\/entries\/([a-f0-9-]{36})(\/(?:fingerprint|download|thumbnail|media|playback|stream|retry-preview|copy|favourite|focal-point|deletion-impact|audience|keep-out-of-photos))?$/.exec(path)||
+      const match = /^\/api\/entries\/([a-f0-9-]{36})(\/(?:fingerprint|download|thumbnail|media|playback|stream|retry-preview|copy|edited-copy|edit-source|edit|favourite|focal-point|deletion-impact|audience|keep-out-of-photos))?$/.exec(path)||
         (matchingAlias?[matchingAlias[0],matchingAlias[1],'/'+matchingAlias[2]]:null);
       if (match) {
         const entry = getEntry(match[1], user.id);
         storage.assertConnector(entry.connector_id,actor.id);
         const requestWrite=connectorId=>{const current=session(req);if(!current||current.id!==actor.id)throw error(401,'Your session changed. Sign in again.');authorize({actor:current,space:user.id,entry:getEntry(entry.id,user.id),action:'write'});storage.assertConnector(entry.connector_id,current.id);storage.assertConnector(connectorId,current.id);};
         authorize({actor,space:user.id,entry,action:method==='DELETE'?'trash':method==='PATCH'||method==='POST'?'write':match[2]==='/download'?'download':match[2]==='/stream'?'stream':match[2]==='/thumbnail'?'thumbnail':'view'});
+        if(match[2]==='/edit'){
+          // Edit in place: owner only. GET returns the recipe to reopen; PUT saves; DELETE reverts.
+          if(actor.kind==='device'||actor.id!==user.id||entry.owner!==actor.id)throw error(403,'Edit a photo in your own Library.');
+          if(method==='GET')return json(res,200,{recipe:storedRecipe(entry.edit_recipe),edited:entry.edited||null});
+          if(!['PUT','DELETE'].includes(method))throw error(405,'Method not allowed.');
+          requestWrite(entry.connector_id);users.active(user.id);
+          const refresh=id=>{const latest=db.prepare('SELECT * FROM entries WHERE id=?').get(id);if(latest)media.refresh(latest);};
+          if(method==='DELETE'){const reverted=await revertInPlace({entry,edits:EDITS,db,refresh});return json(res,200,{entry:withoutUploader(getEntry(reverted.id,user.id))});}
+          const check=async()=>{
+            requestWrite(entry.connector_id);users.active(user.id);
+            const latest=getEntry(entry.id,user.id);
+            authorize({actor:session(req),space:user.id,entry:latest,action:'download'});
+            if(latest.modified!==entry.modified||latest.size!==entry.size||latest.object_key!==entry.object_key||latest.version_id!==entry.version_id||latest.edit_key!==entry.edit_key)throw error(409,'The photo changed. Reopen it and try again.');
+          };
+          const quota=delta=>{if(delta<=0)return;const pending=db.prepare("SELECT COALESCE(SUM(size),0) n FROM upload_sessions WHERE owner=? AND connector_id IS NULL AND status!='complete' AND expires>?").get(user.id,now()).n;if(used(user.id)+pending+delta>entitlements().maxStorageBytes)throw error(413,'Storage quota exceeded.');};
+          const saved=await saveInPlace({entry,data:await body(req),storage,blobs:BLOBS,edits:EDITS,db,check,quota,refresh});
+          return json(res,200,{entry:withoutUploader(getEntry(saved.id,user.id))});
+        }
+        if(match[2]==='/edit-source'){
+          // A camera RAW opened in the editor: the picture it edits. A saved copy is rendered from the same picture.
+          if(method!=='GET')throw error(405,'Method not allowed.');
+          if(actor.kind==='device'||actor.id!==user.id)throw error(403,'Edit a photo in your own Library.');
+          authorize({actor,space:user.id,entry,action:'download'});
+          if(entry.connector_id&&entry.object_key!==storage.objectKey(entry.connector_id,entry.id))throw error(404,'File bytes are unavailable.');
+          users.active(user.id);
+          return await sendRawSource(res,entry,storage,BLOBS);
+        }
+        if(match[2]==='/edited-copy'){
+          if(method!=='POST')throw error(405,'Method not allowed.');
+          if(actor.kind==='device'||actor.id!==user.id)throw error(403,'Edit a photo in your own Library.');
+          const check=async()=>{
+            requestWrite(entry.connector_id);users.active(user.id);
+            const latest=getEntry(entry.id,user.id);
+            authorize({actor:session(req),space:user.id,entry:latest,action:'download'});
+            if(latest.connector_id!==entry.connector_id||entry.connector_id&&entry.object_key!==storage.objectKey(entry.connector_id,entry.id))throw error(404,'File bytes are unavailable.');
+            if(latest.modified!==entry.modified||latest.size!==entry.size||latest.object_key!==entry.object_key||latest.version_id!==entry.version_id)throw error(409,'The original changed. Reopen the photo.');
+          };
+          const result=await saveLibraryPhoto({req,entry,data:await body(req),uploads,storage,blobs:BLOBS,check});
+          return json(res,201,result);
+        }
         if((match[2]==='/fingerprint'||matchingAlias&&match[2]==='/status')&&method==='GET'){
           if(actor.kind==='device'&&!matchingAlias||actor.id!==entry.owner||entry.kind!=='file'||matchingAlias&&!/^(image|video)\//.test(entry.mime||''))throw error(403,'Only the file owner can check this copy.');
           authorize({actor,space:user.id,entry,action:'download'});
@@ -916,23 +1041,21 @@ const server = http.createServer(async (req, res) => {
         return json(res,200,{shares:result.items.map(s=>({...s,...db.prepare('SELECT display_name owner_display_name,username owner_username FROM users WHERE id=?').get(s.owner),...(s.entry_id?db.prepare('SELECT name,size,kind FROM entries WHERE id=?').get(s.entry_id):{name:db.prepare('SELECT title FROM albums WHERE id=?').get(s.album_id)?.title,size:0,kind:'album'})})),nextCursor:result.nextCursor});
       }
       if (path === '/api/shares' && method === 'POST') {
-        const data = await body(req), album=data.albumId?db.prepare('SELECT * FROM albums WHERE id=?').get(data.albumId):null;
-        if(data.albumId&&!album)throw error(404,'Album not found.');
-        if(album)albums.permission(actor,album,'share');
-        const entry=album?{id:null,owner:user.id,connector_id:null}:getEntry(data.entryId, user.id);
+        const data = await body(req);
+        // Album links have one creation path and one rule set, whichever endpoint asks.
+        if(data.albumId!==undefined){const album=typeof data.albumId==='string'&&db.prepare('SELECT * FROM albums WHERE id=?').get(data.albumId);if(!album)throw error(404,'Album not found.');users.active(user.id);return json(res,201,await albums.createLink(req,actor,album,data));}
+        const entry=getEntry(data.entryId, user.id);
         storage.assertConnector(entry.connector_id,actor.id);
         users.active(user.id);
         authorize({actor,space:user.id,entry,action:'share'});
-        if(data.password!==undefined&&(typeof data.password!=='string'||data.password.length>1024))throw error(400,'Use a password of up to 1024 characters.');
-        if(data.allowDownload!==undefined&&typeof data.allowDownload!=='boolean')throw error(400,'Choose whether downloads are allowed.');
+        const minutes=linkMinutes(data),password=linkPassword(data),allowDownload=linkDownloads(data);
         if(authBusy>=4)throw error(429,'Server is busy. Try again shortly.');
-        let protectedPassword=null;authBusy++;try{protectedPassword=data.password?await passwordHash(data.password):null;}finally{authBusy--;}
-        const latestActor=session(req);if(!latestActor)throw error(401,'Sign in again.');if(album)albums.permission(latestActor,album,'share');else authorize({actor:latestActor,space:user.id,entry:getEntry(entry.id,user.id),action:'share'});storage.assertConnector(entry.connector_id,latestActor.id);
-        if (![0, 1, 24, 168, 720].includes(data.hours)) throw error(400, 'Choose a supported expiry.');
-        const id = randomUUID(), token = randomBytes(32).toString('base64url'), expires = data.hours===0?0:now() + data.hours * 3600000;
+        let protectedPassword=null;authBusy++;try{protectedPassword=password?await passwordHash(password):null;}finally{authBusy--;}
+        const latestActor=session(req);if(!latestActor)throw error(401,'Sign in again.');authorize({actor:latestActor,space:user.id,entry:getEntry(entry.id,user.id),action:'share'});storage.assertConnector(entry.connector_id,latestActor.id);
+        const id = randomUUID(), token = randomBytes(32).toString('base64url'), expires = linkExpires(minutes,now());
         const digest=hash(token);
         db.transaction(()=>{
-          db.prepare('INSERT INTO shares(id,token_hash,entry_id,owner,expires,created,password_hash,allow_download,album_id) VALUES(?,?,?,?,?,?,?,?,?)').run(id,digest,entry.id,user.id,expires,now(),protectedPassword,data.allowDownload===false?0:1,album?.id||null);
+          db.prepare('INSERT INTO shares(id,token_hash,entry_id,owner,expires,created,password_hash,allow_download) VALUES(?,?,?,?,?,?,?,?)').run(id,digest,entry.id,user.id,expires,now(),protectedPassword,allowDownload?1:0);
           db.prepare(saveAddressSQL).run(digest,storage.shareVault.seal(token,id),id,digest);
         })();
         return json(res, 201, { id, path: `/s/${token}`, expires });
@@ -951,6 +1074,23 @@ const server = http.createServer(async (req, res) => {
     if (file !== BUILD && !file.startsWith(BUILD + '/')) throw error(403, 'Invalid path.');
     if (!existsSync(file) || !statSync(file).isFile()) file = join(BUILD, 'index.html');
     if (!existsSync(file)) throw error(503, 'Build the frontend with bun run build first.');
+    const albumPage=file===shellPath&&ALBUM_LINK_PATH.exec(path);
+    if(albumPage){
+      // An album link previews its title and cover only when the owner chose to; every failure reads the same.
+      let facts=null;try{const found=await albumLinkPreview(albumLinkDeps(),albumPage[1]);facts=found&&{title:found.title,cover:!!publicSharing.cover(found.albumId)};}catch{}
+      const html=withSharePreview(readFileSync(shellPath,'utf8'),albumLinkPreviewTags(facts,PUBLIC_ORIGIN||null,albumPage[1]));
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Content-Length':Buffer.byteLength(html)});
+      return res.end(method==='HEAD'?undefined:html);
+    }
+    const sharePage=file===shellPath&&SHARE_PAGE_PATH.exec(path);
+    if(sharePage){
+      // A shared link's first response carries its preview for chat apps. Every failure looks like an unknown
+      // link, so the page never reveals whether a link was valid.
+      let facts=null;try{facts=publicSharing.preview(sharePage[1]);}catch{}
+      const html=withSharePreview(readFileSync(shellPath,'utf8'),sharePreviewTags(facts,PUBLIC_ORIGIN||null,sharePage[1]));
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Content-Length':Buffer.byteLength(html)});
+      return res.end(method==='HEAD'?undefined:html);
+    }
     const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.png':'image/png', '.ico':'image/vnd.microsoft.icon', '.webmanifest':'application/manifest+json', '.txt':'text/plain; charset=utf-8', '.json':'application/json', '.woff2':'font/woff2' }[extname(file)] || 'application/octet-stream';
     res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': file.includes('/_app/immutable/') ? 'public,max-age=31536000,immutable' : 'no-cache' });
     if (method === 'HEAD') return res.end();
@@ -974,8 +1114,12 @@ server.listen(PORT, HOST, () => {
   console.log(`OpenBacky listening on ${HOST}:${server.address().port}`);
   if (!userCount()) console.log(setupKeyProblem() || 'Create the owner account with your SETUP_TOKEN. You can remove it afterwards.');
 });
-function shutdown() { server.close(async () => { await uploads.close(); trash.close(); await video.close(); await media.close(); await storage.close(); db.close(); process.exit(0); }); setTimeout(() => process.exit(1), 10000).unref(); }
+function shutdown() { server.close(async () => { await albumVideos.close(); await uploads.close(); trash.close(); await video.close(); await media.close(); await storage.close(); db.close(); process.exit(0); }); setTimeout(() => process.exit(1), 10000).unref(); }
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
 setInterval(() => { for (const [key, value] of failures) if (value.until < now()) failures.delete(key); }, 60000).unref();
+
+// A failed check keeps the last answer; the next one runs on schedule.
+async function checkForUpdate(){try{latestRelease=await fetchLatestRelease(RELEASES_URL);}catch(error){console.warn('Update check failed:',error instanceof Error?error.message:'unknown error');}}
+if(UPDATE_CHECK){void checkForUpdate();setInterval(()=>void checkForUpdate(),RELEASE_CHECK_INTERVAL).unref();}
 
 let pushRunning=false;setInterval(()=>{if(pushRunning)return;pushRunning=true;void deliverPush(catalogDb,process.env).then(()=>deliverDevicePush(catalogDb,process.env)).catch(()=>{}).finally(()=>pushRunning=false);},60000).unref();

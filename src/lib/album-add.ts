@@ -61,3 +61,35 @@ export function pickerItemState(entry:{in_album?:boolean},selected:boolean){
   const inAlbum=!!entry.in_album;
   return{inAlbum,dimmed:inAlbum,selectable:!inAlbum,selected:selected&&!inAlbum,mark:inAlbum?'In album':''};
 }
+
+// Copy or move between albums (album page selection): your own photos only. Copy keeps them in
+// this album too; Move adds them to the other album first and then takes them out of this one.
+// Neither duplicates nor deletes a file.
+export type TransferMode='copy'|'move';
+export type AlbumTransfer={from:{id:string;title:string};movable:string[];others:number;onMoved:(ids:string[])=>Promise<{removed:string[];failed:number}>};
+export const transferSheetTitle=(mode:TransferMode,count:number)=>`${mode==='move'?'Move':'Copy'} ${plural(count,'photo','photos')} to an album`;
+/** "Copy to Biscuit", "Move to Biscuit", "Create and copy", "Copy to 2 albums". */
+export function transferButtonLabel(chosen:AlbumChoice[],creating:boolean,mode:TransferMode){
+  const verb=mode==='move'?'Move':'Copy';
+  if(creating&&!chosen.length)return 'Create and '+verb.toLowerCase();
+  const total=chosen.length+(creating?1:0);
+  if(total===1&&chosen[0])return verb+' to '+chosen[0].title;
+  return total?`${verb} to ${total} albums`:'Choose an album';
+}
+/** Notes for what stays behind: other people's photos, and your own that this album won't let you take out. */
+export function transferNote(others:number,unmovable:number,mode:TransferMode){
+  const notes=[];
+  if(others)notes.push(`Only your own photos can be copied or moved. ${plural(others,'photo','photos')} added by other people ${others===1?'stays':'stay'} here.`);
+  if(mode==='move'&&unmovable)notes.push(`${plural(unmovable,'photo','photos')} can't be taken out of this album, so ${unmovable===1?'it is':'they are'} left out.`);
+  return notes.join(' ');
+}
+export function transferSummary(results:AlbumAddResult[],mode:TransferMode,from:string,moved:{removed:number;failed:number}|null=null){
+  const done=results.filter(result=>result.added);
+  if(!done.length)return `None of the photos could be ${mode==='move'?'moved':'copied'}.`;
+  const names=done.length===1?done[0].album.title:plural(done.length,'album','albums'),added=Math.max(...done.map(result=>result.added)),failed=failedItems(results).length;
+  const missed=failed?` ${plural(failed,'photo','photos')} could not be ${mode==='move'?'moved':'copied'} and ${failed===1?'stays':'stay'} selected.`:'';
+  if(mode==='copy')return `Copied ${plural(added,'photo','photos')} to ${names}.`+missed;
+  const removed=moved?.removed??0,kept=moved?.failed??0;
+  if(!removed)return `Added ${plural(added,'photo','photos')} to ${names}, but ${added===1?'it':'they'} could not be taken out of ${from}.`+missed;
+  return `Moved ${plural(removed,'photo','photos')} to ${names}.`+(kept?` ${plural(kept,'photo','photos')} ${kept===1?'is':'are'} in ${names} but still in ${from} too.`:'')+missed;
+}

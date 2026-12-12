@@ -248,7 +248,8 @@ describe('private accounts, administrator controls and real media processing',()
     const address='/shares/'+first.value.id+'/address',files='/shares/'+first.value.id+'/files';
     assert.equal((await api(address,{method:'POST',cookie:alice,data:{}})).value.path===first.value.path,true);
     for(const other of [bob,admin]){assert.equal((await api(address,{method:'POST',cookie:other,data:{}})).status,404);assert.equal((await api(files,{cookie:other})).status,404);}
-    const copied=await api('/albums/'+album.id+'/links/'+first.value.id+'/copy',{method:'POST',cookie:alice,data:{}}),replacement=copied.value.path.split('/').at(-1);assert.equal(copied.status,200);assert.equal((await api('/public/'+firstToken,{cookie:''})).status,404);assert.equal((await api('/public/'+replacement,{cookie:''})).status,200);assert.equal((await api('/public/'+secondToken,{cookie:''})).status,200);
+    const same=await api('/albums/'+album.id+'/links/'+first.value.id+'/copy',{method:'POST',cookie:alice,data:{}});assert.equal(same.status,200);assert.equal(same.value.path.split('/').at(-1),firstToken);
+    const copied=await api('/albums/'+album.id+'/links/'+first.value.id+'/replace',{method:'POST',cookie:alice,data:{}}),replacement=copied.value.path.split('/').at(-1);assert.equal(copied.status,200);assert.equal((await api('/public/'+firstToken,{cookie:''})).status,404);assert.equal((await api('/public/'+replacement,{cookie:''})).status,200);assert.equal((await api('/public/'+secondToken,{cookie:''})).status,200);
     const detail=await api('/albums/'+album.id,{cookie:alice});assert.equal(detail.value.accessSummary.linkCount,2);assert.equal(detail.value.contributorCount,1);assert.equal(detail.value.contributors[0].id,aliceId);assert.equal(detail.value.contributors[0].display_name,'Alice');assert.equal((await api('/albums/'+album.id+'/items/'+imageFile.id+'/media',{cookie:alice})).value.libraryPath,'OpenBacky / private.png');assert.equal((await api('/public/'+secondToken+'/media?entry='+imageFile.id,{cookie:''})).value.libraryPath,undefined);assert.equal((await api('/albums/'+album.id+'/links/'+first.value.id,{method:'DELETE',cookie:alice})).status,200);assert.equal((await api('/public/'+replacement,{cookie:''})).status,404);assert.equal((await api('/public/'+secondToken,{cookie:''})).status,200);
     await api('/albums/'+album.id,{method:'DELETE',cookie:alice});
   });
@@ -282,8 +283,13 @@ describe('private accounts, administrator controls and real media processing',()
     const clip=(await api('/upload?name=shared-clip.mp4',{method:'PUT',cookie:alice,upload:{bytes:videoBytes,mime:'video/mp4'}})).value.entry;
     for(const item of [imageFile,clip])assert.equal((await api('/albums/'+album.id+'/items',{method:'POST',cookie:alice,data:{entryId:item.id}})).status,201);
     await api('/albums/'+album.id+'/grants',{method:'PUT',cookie:alice,data:{userId:bobId,permission:'MANAGE'}});
-    const created=await api('/shares',{method:'POST',cookie:bob,data:{albumId:album.id,hours:0,allowDownload:false}});assert.equal(created.status,201);
-    const root='/public/'+created.value.path.split('/').at(-1);
+    // Public album links are made by the owner or an administrator; a manager cannot make one through either endpoint.
+    assert.equal((await api('/shares',{method:'POST',cookie:bob,data:{albumId:album.id,hours:0,allowDownload:false}})).status,403);
+    assert.equal((await api('/albums/'+album.id+'/links',{method:'POST',cookie:bob,data:{minutes:0,allowDownload:false}})).status,403);
+    // Links a manager made before that rule keep working only while the manager keeps Manage.
+    const legacyToken='M'.repeat(43),legacy=new Database(join(directory,'openbacky.sqlite'));
+    legacy.prepare('INSERT INTO shares(id,token_hash,album_id,owner,expires,created,allow_download) VALUES(?,?,?,?,0,?,0)').run(randomUUID(),new Bun.CryptoHasher('sha256').update(legacyToken).digest('hex'),album.id,bobId,Date.now());legacy.close();
+    const root='/public/'+legacyToken;
     assert.equal((await api(root+'/thumbnail?entry='+imageFile.id,{cookie:''})).status,200);
     assert.equal((await api(root+'/download?entry='+clip.id,{cookie:''})).status,403);
     const stream=await fetch(base+'/api'+root+'/stream?entry='+clip.id,{headers:{Range:'bytes=0-19'}});assert.equal(stream.status,206);assert.deepEqual(Buffer.from(await stream.arrayBuffer()),videoBytes.subarray(0,20));

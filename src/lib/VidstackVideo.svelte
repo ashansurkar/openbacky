@@ -20,6 +20,7 @@
   export let onOriginalChange:((original:boolean)=>void)|undefined=undefined;
   export let originalSize=0;
   export let onSettingsChange:(open:boolean)=>void=()=>{};
+  export let phoneFallback=false;
   let player:CustomVideoPlayer;
   export function currentTime(){return player?.currentTime()||0;}
   export function wantsPlayback(){return player?.wantsPlayback()??false;}
@@ -29,4 +30,4 @@
   export function revealControls(){player?.revealControls();}
 </script>
 
-<CustomVideoPlayer bind:this={player} {source} {playbackType} {qualities} {title} {onError} {resumeAt} {resumePlaying} {posterPath} {spaceId} {aspect} {presentation} {onEnded} {fullscreenTarget} {controlsPinned} {onControlsVisibleChange} {original} {onOriginalChange} {originalSize} {onSettingsChange}/>
+<CustomVideoPlayer bind:this={player} {source} {playbackType} {qualities} {title} {onError} {resumeAt} {resumePlaying} {posterPath} {spaceId} {aspect} {presentation} {onEnded} {fullscreenTarget} {controlsPinned} {onControlsVisibleChange} {original} {onOriginalChange} {originalSize} {onSettingsChange} {phoneFallback}/>

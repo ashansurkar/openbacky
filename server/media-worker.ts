@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import {photoCaptureTime} from '../media-container/photo-capture-time.ts';
 import {posterFilter,posterFailure,posterErrorMessage,POSTER_PROBE_FIELDS} from '../media-container/poster.ts';
 import {FFMPEG_INPUT_LIMITS} from '../media-container/video-contract.ts';
 import {IMAGE_PIXEL_LIMIT,viewerRecipe} from '../media-container/preview-contract.ts';
@@ -48,7 +49,7 @@ try {
   const metadata=await sharp(image,{limitInputPixels:IMAGE_PIXEL_LIMIT,failOn:'error'}).metadata();
   if(!['jpeg','png','webp','avif','heif','gif','tiff'].includes(metadata.format))throw new Error('Unsupported raster format.');
   if(rawDetails)details={...rawDetails,durationMs:null,codec:'raw',container:'raw'};
-  else if(kind==='image'){const exif=metadata.exif?.toString('latin1')||'',swap=[5,6,7,8].includes(metadata.orientation||0);details={captureTime:captured(exif),width:swap?metadata.height||null:metadata.width||null,height:swap?metadata.width||null:metadata.height||null,durationMs:null,orientation:metadata.orientation||null,codec:metadata.format||null,container:metadata.format||null};}
+  else if(kind==='image'){const swap=[5,6,7,8].includes(metadata.orientation||0);details={captureTime:photoCaptureTime(metadata.exif),width:swap?metadata.height||null:metadata.width||null,height:swap?metadata.width||null:metadata.height||null,durationMs:null,orientation:metadata.orientation||null,codec:metadata.format||null,container:metadata.format||null};}
   else if(kind==='pdf'){details.width=metadata.width||null;details.height=metadata.height||null;details.container='pdf';}
   if(stage==='library'||stage==='all'){
     const library=join(destination,'library-420.webp');

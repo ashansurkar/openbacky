@@ -30,6 +30,9 @@ services:
       # Optional features: set to 1 to enable.
       OPENBACKY_ADAPTIVE_VIDEO: ${OPENBACKY_ADAPTIVE_VIDEO:-}
       OPENBACKY_TRACE_MEDIA: ${OPENBACKY_TRACE_MEDIA:-}
+      # Images built from source check for releases only when this is 1.
+      OPENBACKY_UPDATE_CHECK: ${OPENBACKY_UPDATE_CHECK:-}
+      OPENBACKY_RELEASES_URL: ${OPENBACKY_RELEASES_URL:-}
     volumes:
       - openbacky_data:/data
     security_opt:

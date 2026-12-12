@@ -28,7 +28,7 @@
   .media{aspect-ratio:1}
   .media .caption{position:absolute;inset:auto 0 6px;justify-items:center;padding:0;pointer-events:none}
   .media strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .media small{padding:2px 8px;border-radius:var(--radius-pill);background:rgb(255 255 255 / .9);color:var(--ink);font-size:.75rem;font-weight:700}
+  .media small{padding:2px 8px;border-radius:var(--radius-pill);background:var(--media-chip);color:var(--ink);font-size:.75rem;font-weight:700}
   :global(.media-group:has([data-pending-upload]) .media-group-heading),:global(.file-section:has([data-pending-upload]) .file-group-heading){min-height:48px}
   .row{display:flex;align-items:center;gap:12px;padding:8px 18px;min-height:70px;border-bottom:1px solid var(--line)}.row .preview{width:40px;flex:none}
   /* A soft apricot sheen only while a file is moving. */

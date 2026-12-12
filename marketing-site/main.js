@@ -20,6 +20,8 @@ function drawTides(){$$('[data-tides]').forEach(svg=>{const cs=getComputedStyle(
 drawTides();
 
 requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.add('ready')));
+// Once the prints have been dealt onto the table, scrolling moves them directly (no transform easing).
+setTimeout(()=>$('.prints')?.classList.add('settled'),2000);
 
 // Rolling headline word.
 const roll=$('#roll');
@@ -29,40 +31,96 @@ if(roll&&!reduce){let i=0;const n=roll.children.length;setInterval(()=>{i++;roll
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -12% 0px'});
 $$('[data-rise],[data-wipe]').forEach(el=>io.observe(el));
 
+// Keep the silent preview idle until it is visible. Opening the film is a user gesture.
+const dialog=$('#film-dialog');
+if(dialog){
+  const preview=$('#film-loop'),film=$('#full-film'),watch=$('.film-watch'),toggle=$('.film-toggle');
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let visible=false,pausedByVisitor=false;
+  function syncPreview(){
+    if(visible&&!document.hidden&&!motion.matches&&!pausedByVisitor&&!dialog.open){
+      if(!preview.childElementCount){
+        preview.append($('#film-loop-sources').content.cloneNode(true));
+        preview.load();
+      }
+      preview.play().catch(()=>{});
+    }else preview.pause();
+  }
+  function syncMotion(){
+    toggle.hidden=motion.matches;
+    if(motion.matches&&preview.childElementCount){
+      preview.replaceChildren();
+      preview.load(); // Restore the poster after a live preference change.
+    }
+    syncPreview();
+  }
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;syncPreview()}).observe(preview);
+  motion.addEventListener('change',syncMotion);
+  document.addEventListener('visibilitychange',syncPreview);
+  toggle.addEventListener('click',()=>{
+    pausedByVisitor=!pausedByVisitor;
+    toggle.textContent=pausedByVisitor?'Play preview':'Pause preview';
+    syncPreview();
+  });
+  watch.hidden=false;
+  watch.addEventListener('click',()=>{
+    dialog.showModal();
+    syncPreview();
+    film.play().catch(()=>{}); // Native controls remain available if playback is blocked.
+  });
+  $('.film-close').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{
+    film.pause();
+    film.currentTime=0;
+    watch.focus({preventScroll:true});
+    syncPreview();
+  });
+  syncMotion();
+}
+
 // Smooth wheel glide on desktop pointers.
 let smooth=null;
 if(!reduce&&matchMedia('(pointer:fine)').matches){
   let target=st(),cur=target,running=false;
   const max=()=>scrollEl.scrollHeight-VH();
   const loop=()=>{cur+=(target-cur)*.09;if(Math.abs(target-cur)<.5){cur=target;running=false}scrollEl.scrollTop=cur;if(running)requestAnimationFrame(loop)};
-  addEventListener('wheel',e=>{if(e.ctrlKey||e.defaultPrevented)return;if(e.target instanceof Element&&e.target.closest('pre,.docs-table,.code'))return;const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?VH():1);if(Math.abs(e.deltaX)>Math.abs(dy))return;if(!running){target=st();cur=target}const m=max();if((dy<0&&target<=0)||(dy>0&&target>=m-1))return;e.preventDefault();target=clamp(target+dy,0,m);if(!running){running=true;requestAnimationFrame(loop)}},{passive:false});
+  addEventListener('wheel',e=>{if(e.ctrlKey||e.defaultPrevented)return;if(e.target instanceof Element&&e.target.closest('pre,.docs-table,.code,dialog'))return;const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?VH():1);if(Math.abs(e.deltaX)>Math.abs(dy))return;if(!running){target=st();cur=target}const m=max();if((dy<0&&target<=0)||(dy>0&&target>=m-1))return;e.preventDefault();target=clamp(target+dy,0,m);if(!running){running=true;requestAnimationFrame(loop)}},{passive:false});
   addEventListener('scroll',()=>{if(!running){target=st();cur=target}},{passive:true});
   smooth={to:y=>{target=clamp(y,0,max());if(!running){cur=st();running=true;requestAnimationFrame(loop)}}};
 }
-// Where an in-page anchor should land. A chapter inside the pinned film strip lands where the strip shows it.
-const reelTrack=$('.r-track'),chaps=$$('.chap');
-function anchorY(el){
-  const i=chaps.indexOf(el.closest?.('.chap')??el);
-  if(reelTrack&&i>=0){const t=reelTrack.getBoundingClientRect().top+st(),span=reelTrack.offsetHeight-VH();return t+span*(chaps.length>1?i/(chaps.length-1):0)}
-  return el.getBoundingClientRect().top+st()-96;
-}
+// Where an in-page anchor should land.
+const anchorY=el=>el.getBoundingClientRect().top+st()-96;
 function go(hash,instant){const el=hash&&hash.length>1&&document.getElementById(decodeURIComponent(hash.slice(1)));if(!el)return false;const y=anchorY(el);if(smooth&&!instant)smooth.to(y);else scrollEl.scrollTo({top:y,behavior:instant||reduce?'auto':'smooth'});return true}
 document.addEventListener('click',e=>{const a=e.target instanceof Element&&e.target.closest('a[href*="#"]');if(!a)return;const url=new URL(a.href,location.href);if(url.origin!==location.origin||url.pathname!==location.pathname||url.search!==location.search)return;if(go(url.hash)){e.preventDefault();history.pushState(null,'',url.hash)}});
-if(location.hash&&reelTrack)addEventListener('load',()=>go(location.hash,true));
 
 // Scroll-linked scenes, each only if present.
 const bar=$('#bar'),tidePath=$('#tidePath'),barTide=$('#barTide');
-const hero=$('.hero'),prints=$$('.print').map(el=>({el,depth:+(el.dataset.depth||1)}));
+const hero=$('.home-hero'),heroTrack=$('.hero-track'),pile=$('.prints'),tidy=$('#tidy');
+const prints=$$('.print').map(el=>{const v=n=>parseFloat(el.style.getPropertyValue(n))||0;return{el,x:v('--x'),y:v('--y'),r:v('--r'),o:+(el.dataset.order||0)}});
 const sweeps=$$('.sweep');
-const row=$('#row'),strip=$('.r-strip'),scrubFill=$('#scrubFill'),bubble=$('#bubble');
+const chaps=$$('.chap'),rlist=$('#rlist'),rindex=$('#rindex'),roomLinks=$$('#rindex a');
 const cTrack=$('.c-track'),scene=$('#cscene'),svg=$('#csvg'),ghost=$('#ghost'),wake=$('#wake'),phone=$('#cphone'),shelf=$('#shelf'),targets=$$('.slot.target'),travs=$$('.trav'),tide=$('#tide'),ccount=$('#ccount'),cstate=$('#cstate');
 const arch=$('#arch'),sphone=$('#sphone'),archStage=$('#archStage'),horizon=$('.horizon'),swimmer=$('#swimmer');
 const tocLinks=$$('.toc a'),tocTargets=tocLinks.map(a=>document.getElementById(decodeURIComponent(a.hash.slice(1)))).filter(Boolean);
-let L=0,start={x:0,y:0},end={x:0,y:0},slotPts=[],lastChap=-1,lastDone=-1;
+let L=0,start={x:0,y:0},end={x:0,y:0},slotPts=[],lastDone=-1,lastRoom=-1,pinned=false,tidied=false,pileStart=0;
 
 function measure(){
   setVH();
   if(bar&&barTide&&tidePath){const bw=bar.clientWidth;barTide.setAttribute('viewBox',`0 0 ${bw} 22`);tidePath.setAttribute('d',`M0,0 A${bw/2},22 0 0 0 ${bw},0`)}
+  // The tidy library: three columns, newest first, sized to fit the space beside (or below) the headline.
+  if(hero&&pile&&tidy&&prints.length){
+    hero.style.setProperty('--hero-top',Math.min(0,VH()-hero.offsetHeight)+'px');
+    pinned=getComputedStyle(hero).position==='sticky';
+    // Phones: start once the pile is in the lower part of the screen, never before the first scroll.
+    pileStart=Math.max(0,pile.getBoundingClientRect().top+st()-VH()*.66);
+    const tf=getComputedStyle(pile).transform,k=tf&&tf!=='none'?new DOMMatrix(tf).a:1;
+    const room=(k<1?root.clientWidth-24:pile.clientWidth)/k,pw=prints[0].el.offsetWidth,ph=prints[0].el.offsetHeight;
+    const g=14,pad=16,head=54,s=clamp(Math.min((room-2*g-2*pad)/(3*pw),(pile.clientHeight+40-head-pad-g)/(2*ph)),.4,.66),tw=pw*s,th=ph*s,fw=3*tw+2*g+2*pad,fh=head+2*th+g+pad;
+    // A print's own centre sits (ph/2-140)px below the pile's centre (see .print's margin).
+    const top=-fh/2+head+th/2,dy=ph/2-140;
+    prints.forEach(p=>{const c=p.o%3,r=Math.floor(p.o/3);p.gx=(c-1)*(tw+g);p.gy=top+r*(th+g)-dy;p.s=s});
+    tidy.style.setProperty('--fw',fw.toFixed(1)+'px');tidy.style.setProperty('--fh',fh.toFixed(1)+'px');tidy.style.setProperty('--head',head+'px');
+  }
   if(scene&&wake){
     const s=scene.getBoundingClientRect(),p=phone.getBoundingClientRect(),h=shelf.getBoundingClientRect();
     svg.setAttribute('viewBox',`0 0 ${s.width} ${s.height}`);
@@ -83,16 +141,26 @@ function update(){
   if(tidePath)tidePath.style.strokeDashoffset=(1-page).toFixed(4);
   sweeps.forEach(h=>{const r=rect(h),q=reduce?1:clamp((vh*.9-r.top)/(vh*.5));h.style.setProperty('--f',(q*114-4).toFixed(1)+'%')});
   if(tocTargets.length){let on=0;tocTargets.forEach((t,i)=>{if(t.getBoundingClientRect().top<vh*.35)on=i});tocLinks.forEach((a,i)=>a.classList.toggle('on',i===on))}
-  if(row&&reelTrack){
-    const t=rect(reelTrack),rp=clamp(-t.top/(t.h-vh)),travel=Math.max(0,row.scrollWidth-strip.clientWidth+64),n=chaps.length;
-    row.style.transform=reduce&&innerWidth<=860?'none':`translateX(${(-rp*travel).toFixed(1)}px)`;
-    chaps.forEach((c,i)=>{if(Math.abs(rp*(n-1)-i)<.6||reduce)c.classList.add('on')});
-    const ci=Math.min(n-1,Math.round(rp*(n-1)));
-    if(scrubFill)scrubFill.style.transform=`scaleX(${rp.toFixed(4)})`;
-    if(bubble){bubble.style.left=(rp*100).toFixed(2)+'%';if(ci!==lastChap){lastChap=ci;bubble.textContent=chaps[ci].dataset.label}}
+  // Rooms: each card plays in as its room arrives; the index marks the room you are reading.
+  chaps.forEach(c=>{if(reduce||c.getBoundingClientRect().top<vh*.82)c.classList.add('on')});
+  if(rindex&&rlist){
+    let on=0;chaps.forEach((c,i)=>{if(c.getBoundingClientRect().top<vh*.45)on=i});
+    const l=rlist.getBoundingClientRect();rindex.style.setProperty('--rp',clamp((vh*.45-l.top)/l.height).toFixed(4));
+    if(on!==lastRoom){lastRoom=on;roomLinks.forEach((a,i)=>{a.classList.toggle('on',i===on);if(i===on)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')})}
   }
   if(reduce){finishReduced();return}
-  if(hero)prints.forEach(({el,depth})=>{el.style.translate=`0 ${(-through(hero)*depth*160).toFixed(1)}px`});
+  // Hero: the scattered pile files itself into a tidy library as you scroll from the top. On desktop the hero
+  // holds still while it happens; on phones it follows the pile up the screen.
+  if(hero&&pile&&tidy){
+    let p;
+    if(pinned){const t=rect(heroTrack);p=clamp((-t.top/Math.max(1,t.h-vh)-.04)/.8)}
+    else p=clamp((st()-pileStart)/(vh*.26));
+    if(p>0||tidied){
+      if(!tidied){tidied=true;pile.classList.add('settled')}
+      prints.forEach(q=>{const e=easeInOut(clamp((p-q.o*.05)/.75));q.el.style.transform=`translate(${lerp(q.x,q.gx,e).toFixed(1)}px,${lerp(q.y,q.gy,e).toFixed(1)}px) rotate(${lerp(q.r,0,e).toFixed(2)}deg) scale(${lerp(1,q.s,e).toFixed(3)})`});
+      pile.style.setProperty('--done',clamp((p-.7)/.3).toFixed(3));tidy.style.setProperty('--frame',clamp((p-.45)/.4).toFixed(3));
+    }
+  }
   if(cTrack&&wake){
     const c=rect(cTrack),bp=clamp(-c.top/(c.h-vh));
     wake.style.strokeDashoffset=(L*(1-clamp(bp*1.2))).toFixed(1);

@@ -1,15 +1,18 @@
 import type {Entry} from './api';
 import {matchesFileType,type FileTypeFilter} from './file-type-filter';
+import {localDateBounds} from './collection-query';
 import {isDocumentFile} from './document-files';
 import {compareEntries,type MediaSort,type SortDirection} from './media-presentation';
 
 export type PendingUpload=Pick<Entry,'id'|'name'|'size'|'mime'|'created'|'parent'|'connector_id'>;
 export type LibrarySlot=Entry & {pendingUpload?:true};
-export function librarySlots(entries:Entry[],pending:PendingUpload[],scope:{mode:string;parent:string|null;location:string;feed:boolean;name:string;fileType?:FileTypeFilter;from:string;to:string;sort:MediaSort;direction:SortDirection;more:boolean}):LibrarySlot[]{
+export function librarySlots(entries:Entry[],pending:PendingUpload[],scope:{mode:string;parent:string|null;location:string;feed:boolean;name:string;fileType?:FileTypeFilter;from:string;to:string;takenFrom?:string;takenTo?:string;sort:MediaSort;direction:SortDirection;more:boolean}):LibrarySlot[]{
   if(!pending.length)return entries;
   const ids=new Set(entries.map(e=>e.id)),result:LibrarySlot[]=[...entries];
   const compare=compareEntries(scope.sort,scope.direction,scope.mode==='files');
-  const from=scope.from?Date.parse(scope.from+'T00:00:00Z'):-Infinity,to=scope.to?Date.parse(scope.to+'T00:00:00Z')+86400000:Infinity;
+  const bounds=scope.mode==='media'?localDateBounds(scope.from,scope.to):{from:scope.from?Date.parse(scope.from):undefined,until:scope.to?Date.parse(scope.to)+86400000:undefined};
+  const taken=scope.mode==='media'?localDateBounds(scope.takenFrom||'',scope.takenTo||''):undefined;
+  const from=Math.max(bounds.from??-Infinity,taken?.from??-Infinity),to=Math.min(bounds.until??Infinity,taken?.until??Infinity);
   for(const upload of pending){
     if(ids.has(upload.id)||!scope.feed&&upload.parent!==scope.parent)continue;
     if(!['root','all'].includes(scope.location)&&(upload.connector_id||'')!==scope.location)continue;

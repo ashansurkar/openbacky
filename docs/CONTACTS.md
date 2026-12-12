@@ -41,6 +41,20 @@ Sharing tabs support arrow keys, Home/End and a single tab stop. Contacts keeps
 loading failures separate from empty state, retains confirmed changes when a
 refresh fails, and restores keyboard focus to search or Undo after mutations.
 
+## One contact list (2026-12-10, local)
+
+On hosted openBacky, the Contacts page also lists people you invited by email
+who have no account, with the same Remove and Undo as accounts. Storage stays
+in two tables, `account_contacts` and `guest_contacts`. Account contacts carry
+an account reference that email-only contacts cannot, and merging the tables
+would rewrite data without changing what people see. The directory, the
+Contacts page and the sharing picker read them as one list.
+- `POST /api/contacts` with `{email}` remembers an email contact (hosted).
+- `DELETE /api/contacts?email=` forgets one.
+
+Both take a complete address and touch only the caller's list. Self-hosted
+servers have no email guests and keep accounts only.
+
 ## API contract
 
 - `GET /api/recipients?scope=contacts` returns the signed-in account’s saved

@@ -16,7 +16,7 @@
  let removeBack:(()=>void)|undefined,systemBars:SystemBarsRequest|undefined,pendingAlbum:string|null=null;
  function hide(){open=false;removeBack?.();removeBack=undefined;systemBars?.release();systemBars=undefined;}
  function close(){if(history.state?.archiveSearch)history.back();else hide();}
- export function show(){state=readSearchViewState(new URLSearchParams(albumId?{album:albumId}:{}));history.pushState({...history.state,archiveSearch:true},'');open=true;removeBack?.();removeBack=registerBackLayer(close);systemBars??=requestSystemBars('light');void expand();}
+ export function show(){state=readSearchViewState(new URLSearchParams(albumId?{album:albumId}:{}));history.pushState({...history.state,archiveSearch:true},'');open=true;removeBack?.();removeBack=registerBackLayer(close);systemBars??=requestSystemBars('page');void expand();}
  async function expand(){
   await tick();const from=origin?.isConnected?origin.getBoundingClientRect():null;
   if(!content||!from||prefersReducedMotion())return;

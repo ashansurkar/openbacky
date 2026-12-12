@@ -28,9 +28,20 @@ class NativePushTextTest {
         assertEquals("1 new item in a shared folder.", NativePush.body(mapOf("kind" to "contribution", "target" to "folder", "count" to "1")))
         assertEquals("2 new photos in a shared album.", NativePush.body(mapOf("kind" to "contribution", "target" to "album", "count" to "2", "media" to "photos")))
         assertEquals("An album was shared with you.", NativePush.body(mapOf("kind" to "album-shared")))
+        assertEquals("Someone asked to see your album.", NativePush.body(mapOf("kind" to "access-request", "title" to "secret-album")))
+        assertEquals("Access request", NativePush.title(mapOf("kind" to "access-request", "title" to "secret-album")))
         assertEquals("Your shared-folder permissions changed.", NativePush.body(mapOf("kind" to "share-access")))
         assertEquals("New items were added to shared content.", NativePush.body(mapOf("kind" to "contribution", "target" to "private-folder")))
         assertEquals("openBacky", NativePush.TITLE)
+    }
+
+    @Test
+    fun titlesNameTheEventWithoutPayloadText() {
+        assertEquals("Album shared with you", NativePush.title(mapOf("kind" to "album-shared", "title" to "secret-album")))
+        assertEquals("New in a shared album", NativePush.title(mapOf("kind" to "contribution", "target" to "album")))
+        assertEquals("New shared items", NativePush.title(mapOf("kind" to "contribution")))
+        assertEquals(NativePush.TITLE, NativePush.title(mapOf("kind" to "secret-event")))
+        assertEquals(NativePush.TITLE, NativePush.title(emptyMap()))
     }
 
 }

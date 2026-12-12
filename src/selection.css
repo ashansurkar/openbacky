@@ -8,11 +8,11 @@
 :is(.file-list:not(.grid) .file-row.selected-row,.library-workspace .grid .selected-row .file-icon,.device-card.selected .device-image,.selected-album .album-cover,.candidate-grid>button.selected .candidate-thumb,.cover-options button.chosen)::after{opacity:1}
 
 /* Option edges share one weight; the check and mint surface still carry state. */
-:is(.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row){position:relative}
-:is(.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{
+:is(.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row){position:relative}
+:is(.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{
   content:'';position:absolute;inset:0;z-index:1;border:1px solid var(--selection-edge);border-radius:inherit;opacity:0;pointer-events:none;
 }
-:is(.choice-list button.chosen,.group-choices button.chosen,.filter-chip.chosen,.uploader-choices button.chosen,.destination-tree-choice.selected,.household-chips button.selected,.share-mode.active,.media-types label.selected,.organization label.selected,.share-row:has(.share-list-selector input:checked))::after{opacity:1}
+:is(.group-choices button.chosen,.filter-chip.chosen,.uploader-choices button.chosen,.destination-tree-choice.selected,.household-chips button.selected,.share-mode.active,.media-types label.selected,.organization label.selected,.share-row:has(.share-list-selector input:checked))::after{opacity:1}
 
 /* Tabs and compact view choices use the lighter option edge too. */
 :is(.library-tabs button,.media-kind-filters button,.filter-chips button,.sharing-tabs button,.select-options [role=option]){position:relative}
@@ -23,10 +23,15 @@
 
 @media(prefers-reduced-motion:no-preference){
   :is(.library-tabs button,.media-kind-filters button,.filter-chips button,.sharing-tabs button,.select-options [role=option])::after{transition:opacity var(--selection-duration) var(--selection-ease)}
-  :is(.file-list:not(.grid) .file-row,.library-workspace .grid .file-icon,.device-image,.album-cover,.candidate-thumb,.cover-options button,.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{transition:opacity var(--selection-duration) var(--selection-ease)}
+  :is(.file-list:not(.grid) .file-row,.library-workspace .grid .file-icon,.device-image,.album-cover,.candidate-thumb,.cover-options button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{transition:opacity var(--selection-duration) var(--selection-ease)}
 }
 @media(forced-colors:active){
   :root{--selection-edge:Highlight}
   :is(.library-tabs button,.media-kind-filters button,.filter-chips button,.sharing-tabs button,.select-options [role=option])::after{forced-color-adjust:none}
-  :is(.file-list:not(.grid) .file-row,.library-workspace .grid .file-icon,.device-image,.album-cover,.candidate-thumb,.cover-options button,.choice-list button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{forced-color-adjust:none;box-shadow:none}
+  :is(.file-list:not(.grid) .file-row,.library-workspace .grid .file-icon,.device-image,.album-cover,.candidate-thumb,.cover-options button,.group-choices button,.filter-chip,.uploader-choices button,.destination-tree-choice,.household-chips button,.share-mode,.media-types label,.organization label,.share-row)::after{forced-color-adjust:none;box-shadow:none}
 }
+/* Reveal in Files: the revealed file wears a full accent outline and tint, which fade out over the eight seconds it stays marked. */
+.file-row.revealed{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:var(--radius-field)}
+@media(prefers-reduced-motion:no-preference){.file-row.revealed{animation:file-revealed 8s cubic-bezier(.7,0,.84,0) forwards}}
+@keyframes file-revealed{to{outline-color:transparent;background-color:transparent}}
+@media(forced-colors:active){.file-row.revealed{outline-color:Highlight}}
