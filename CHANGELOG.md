@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-12-13
+
+- First stable self-hosted release. It is 0.3.0-rc.2 promoted unchanged: the same application
+  code, rebuilt and published as `0.3.0`. Servers on 0.3.0-rc.1 or 0.3.0-rc.2 see it as an
+  update. Set `OPENBACKY_VERSION=0.3.0` and redeploy.
+
 ## 0.3.0-rc.2 — 2026-12-12
 
 - Show the server version on the You and Account pages, and tell administrators when GitHub has a

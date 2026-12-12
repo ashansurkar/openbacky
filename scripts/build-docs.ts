@@ -7,7 +7,7 @@ import {join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 
 const root=new URL('..',import.meta.url).pathname,source=join(root,'docs/self-hosting'),site=join(root,'marketing-site');
-export const RELEASE='0.3.0-rc.2',REPOSITORY='https://github.com/ashansurkar/openbacky';
+export const RELEASE='0.3.0',REPOSITORY='https://github.com/ashansurkar/openbacky';
 export const DOCS_URL='https://openbacky.com/docs/',MARKDOWN_PATH='/docs/self-hosting.md';
 export type Page={slug:string;title:string;description:string;order:number;body:string;updated:string};
 export type Heading={id:string;html:string;level:2|3};

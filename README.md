@@ -2,7 +2,7 @@
 
 A self-hosted personal file manager. SvelteKit static PWA, a Bun API, SQLite metadata, local disk by default, and optional Backblaze B2 / Amazon S3 / S3-compatible connections. PostgreSQL and cloud accounts are not required for local storage.
 
-**Self-hosted release preparation.** Application metadata is `0.3.0`. Public images and supported platforms are established by a published release, not by this branch. See the [release checklist](docs/SELF_HOSTED_RELEASE.md), [changelog](CHANGELOG.md) and [security policy](SECURITY.md).
+**Self-hosted release 0.3.0.** Images for linux/amd64 and linux/arm64 are published on Docker Hub as `ashishansurkar/openbacky:0.3.0`, with the matching source and Compose file on GitHub. See the [release checklist](docs/SELF_HOSTED_RELEASE.md), [changelog](CHANGELOG.md) and [security policy](SECURITY.md).
 
 ## Run with a published Docker image
 

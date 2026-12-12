@@ -3,17 +3,16 @@ title: Install with Docker Compose
 description: Start openBacky on your server in a few minutes, create the administrator account and invite your household.
 slug: install
 order: 2
-updated: 12 December 2026
+updated: 13 December 2026
 ---
 
-These steps install openBacky **0.3.0-rc.2**, a release candidate. Every command runs
-on the server.
+These steps install openBacky **0.3.0**. Every command runs on the server.
 
 ## 1. Create a folder and download the Compose file
 
 ```sh
 mkdir openbacky && cd openbacky
-curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0-rc.2/compose.release.yaml
+curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0/compose.release.yaml
 ```
 
 The Compose file runs the container with a read-only filesystem, no extra privileges and a named volume,
@@ -25,7 +24,7 @@ Create a file named `.env` next to `compose.yaml`:
 
 ```sh
 cat > .env <<EOF
-OPENBACKY_VERSION=0.3.0-rc.2
+OPENBACKY_VERSION=0.3.0
 PUBLIC_ORIGIN=http://localhost:8080
 SETUP_TOKEN=$(openssl rand -base64 32)
 EOF

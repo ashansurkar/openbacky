@@ -2,9 +2,9 @@
 
 This is the distribution checklist for the Bun/SQLite edition. Hosted Cloudflare
 deployment, Android store publishing and remote migrations have separate gates.
-Application metadata is currently `0.3.0`; select a unique prerelease tag such as
-`0.3.0-rc.1` only after the candidate is finalized. Do not publish a stable or
-`latest` tag while qualification gates remain open.
+0.3.0 is the first stable release: on 2026-12-13 the owner promoted 0.3.0-rc.2 to
+it unchanged. Publish later versions through `self-hosted-release.json`, use a prerelease
+tag such as `0.3.1-rc.1` for candidates, and never publish a `latest` tag.
 
 ## Release inputs and acceptance
 
