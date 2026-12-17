@@ -1,0 +1,23 @@
+name: Idea or request
+description: Suggest something openBacky could do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the situation, for example sharing a holiday album with grandparents.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Where do you use openBacky?
+      options:
+        - Self-hosted
+        - Hosted at openbacky.com
+        - Both

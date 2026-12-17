@@ -56,7 +56,7 @@ export function createSharing(db,{passwordMatches,json,body,download,mediaReques
         if(!db.prepare('SELECT 1 FROM shares WHERE id=? AND (expires=0 OR expires>?)').get(share.id,Date.now())||!accessible(root))throw fail(404,'This share link was revoked.');
         db.prepare('INSERT INTO share_sessions VALUES(?,?,?)').run(hash(session),share.id,Math.min(share.expires||Infinity,Date.now()+3600000));
         attempts.delete(key);
-        return json(res,200,{ok:true},{'Set-Cookie':`openbacky_share_${share.id}=${session}; Path=/api/public/${token}; HttpOnly; SameSite=Strict; Max-Age=3600${secure?'; Secure':''}`});
+        return json(res,200,{ok:true},{'Set-Cookie':`openbacky_share_${share.id}=${session}; Path=/api/public/${token}; HttpOnly; SameSite=Strict; Max-Age=3600${(typeof secure==='function'?secure(req):secure)?'; Secure':''}`});
       }
       if(!['GET','HEAD'].includes(req.method))throw fail(405,'Method not allowed.');
       if(share.password_hash){

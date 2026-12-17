@@ -30,6 +30,9 @@ import com.getcapacitor.BridgeActivity
 class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, app.openbacky.plugin.SharedImportHost, app.openbacky.plugin.ShareSheetHost, app.openbacky.plugin.PhonePhotoHost, app.openbacky.plugin.PhoneVideoHost {
     override var phoneVideos: app.openbacky.plugin.PhoneVideoDisplay? = null
         private set
+    private var homeReads: app.openbacky.plugin.HomeRouteReads? = null
+    /** The top-level page, kept as navigation happens so background threads can read it without the main thread. */
+    @Volatile private var pageUrl: String? = null
     private var phonePhotos: app.openbacky.plugin.PhonePhotoDisplay? = null
     override fun prepareDevicePhoto(selection: app.openbacky.sync.media.DeviceMediaSelection) = phonePhotos?.prepare(selection)
     // Native Google sign-in returns a hosted openBacky ID token, so only hosted openBacky's pages may request it.
@@ -101,10 +104,21 @@ class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, ap
         val localPhotos = app.openbacky.plugin.LocalPhotoViewer(applicationContext, origin, trustedMediaPage)
         phonePhotos = app.openbacky.plugin.PhonePhotoDisplay(applicationContext, origin, trustedMediaPage)
         phoneVideos = app.openbacky.plugin.PhoneVideoDisplay(applicationContext, origin, trustedMediaPage)
+        // Self-hosted reads go over the home network when the server's home route is verified (docs/HOME_NETWORK.md).
+        homeReads = if (customServer) app.openbacky.plugin.HomeRouteReads(applicationContext, origin, trustedPage = { AppLockOrigin.matches(pageUrl, origin) }) else null
         bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {
             private var reported = false
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                phoneVideos?.intercept(request) ?: phonePhotos?.intercept(request) ?: localPhotos.intercept(request) ?: super.shouldInterceptRequest(view, request)
+                phoneVideos?.intercept(request) ?: phonePhotos?.intercept(request) ?: localPhotos.intercept(request) ?:
+                    homeReads?.intercept(request) ?: super.shouldInterceptRequest(view, request)
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                pageUrl = url
+                super.onPageStarted(view, url, favicon)
+            }
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                pageUrl = url
+                super.doUpdateVisitedHistory(view, url, isReload)
+            }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 super.onReceivedError(view, request, error)
                 // A self-hosted server that can't be reached must never trap the user in a blank app.
@@ -163,6 +177,8 @@ class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, ap
     override fun onStart() { super.onStart(); appLock?.start() }
     override fun onResume() {
         super.onResume()
+        // Returning to the app may mean a new network; check the home route again in the background.
+        homeReads?.prepare(force = true)
         appLock?.resume()
         if (appLock?.isLocked() == false) flushAuthUrl()
     }

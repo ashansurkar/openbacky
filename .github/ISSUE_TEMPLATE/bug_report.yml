@@ -1,0 +1,67 @@
+name: Something isn't working
+description: Report a problem with self-hosted openBacky.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please leave out setup keys, passwords, share links, email addresses and personal photos.
+  - type: input
+    id: version
+    attributes:
+      label: openBacky version
+      description: Shown on the You page, or run `docker compose images openbacky` on the server.
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker Compose with a published release
+        - A server panel (Dokploy, Portainer or similar)
+        - Docker built from source
+        - Without Docker (Bun)
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Server architecture
+      options:
+        - amd64 (x86_64)
+        - arm64 (aarch64)
+        - Not sure
+  - type: input
+    id: client
+    attributes:
+      label: Browser or device
+      placeholder: Firefox 134 on Windows, Android app on a Pixel 8
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open an album
+        2. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of `docker compose logs --tail 200 openbacky`, or in a server panel the service's log view or `docker logs --tail 200 <container>`, with tokens, emails and links removed.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed setup keys, passwords, share links and personal details from this report.
+          required: true

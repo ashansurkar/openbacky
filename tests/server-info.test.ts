@@ -12,7 +12,7 @@ const worker=HOSTED_RUNTIME?(await hostedModule('../cloudflare/worker.ts')).defa
 const version=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
 const shape=(info:ServerInfo)=>{
  expect(Object.keys(info).sort()).toEqual(['edition','features','nativeContract','origin','product','revision','version']);
- expect(Object.keys(info.features).sort()).toEqual(['deviceBackup','emailSignIn','googleSignIn','nativePush','passkeys']);
+ expect(Object.keys(info.features).sort()).toEqual(['deviceBackup','emailSignIn','googleSignIn','homeRoutes','nativePush','passkeys']);
  expect(info.product).toBe('openBacky');expect(info.nativeContract).toEqual({min:ANDROID_NATIVE_CONTRACT_VERSION,max:ANDROID_NATIVE_CONTRACT_VERSION});
 };
 
@@ -39,7 +39,7 @@ test('a self-hosted server describes itself without authentication or caching',a
   const info=await response.json() as ServerInfo;shape(info);
   // Without PUBLIC_ORIGIN the request's Host may be a proxy-internal name, so no canonical origin is claimed.
   expect(info).toMatchObject({edition:'self-hosted',version,revision:null,origin:null,
-   features:{deviceBackup:true,nativePush:false,emailSignIn:false,googleSignIn:false,passkeys:false}});
+   features:{deviceBackup:true,nativePush:false,emailSignIn:false,googleSignIn:false,passkeys:false,homeRoutes:false}});
   // The Android app only uses passkeys on hosted openBacky, so self-hosted servers publish no asset links,
   // even though the web build contains hosted openBacky's file.
   for(const method of ['GET','HEAD'])expect((await fetch(url+'/.well-known/assetlinks.json',{method})).status).toBe(404);
@@ -59,7 +59,7 @@ test.skipIf(!HOSTED_RUNTIME)('the hosted Worker describes itself with its config
  const plain=await call({PUBLIC_ORIGIN:'https://app.example.test/'});
  expect(plain.status).toBe(200);expect(plain.headers.get('cache-control')).toBe('no-store');
  const info=await plain.json() as ServerInfo;shape(info);
- expect(info).toMatchObject({edition:'hosted',version,origin:'https://app.example.test',features:{deviceBackup:true,nativePush:false,passkeys:false,googleSignIn:false}});
+ expect(info).toMatchObject({edition:'hosted',version,origin:'https://app.example.test',features:{deviceBackup:true,nativePush:false,passkeys:false,googleSignIn:false,homeRoutes:false}});
  const configured=await (await call({PUBLIC_ORIGIN:'https://app.example.test',BETTER_AUTH_SECRET:'s'.repeat(40),AUTH_PROVIDER:'magic',GOOGLE_WEB_CLIENT_ID:'123456-abcdef.apps.googleusercontent.com'})).json() as ServerInfo;
  expect(configured.features.passkeys).toBe(true);expect(configured.features.googleSignIn).toBe(true);
 });

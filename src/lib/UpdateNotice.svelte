@@ -9,7 +9,7 @@
   <span class="update-well" aria-hidden="true"><CircleArrowUp size={20}/></span>
   <span class="update-text">
     <strong id="update-notice-title">openBacky {update.version} is available</strong>
-    <small>This server runs {current}. To update, set <code>OPENBACKY_VERSION={update.version}</code> and redeploy.</small>
+    <small>This server runs {current}. To update, follow the release notes.</small>
   </span>
   {#if update.url}<a class="secondary button small" href={update.url} target="_blank" rel="noopener noreferrer">Release notes<ArrowUpRight size={16} aria-hidden="true"/></a>{/if}
 </section>
@@ -21,6 +21,5 @@
   .update-text{display:grid;gap:2px;flex:1;min-width:180px}
   .update-text strong{font-size:.9375rem;font-weight:600}
   .update-text small{color:var(--muted);font-size:.8125rem;line-height:1.35;overflow-wrap:anywhere}
-  .update-text code{font-size:.75rem}
   .update-notice a{display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:var(--radius-pill)}
 </style>

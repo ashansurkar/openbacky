@@ -15,7 +15,8 @@ export const WEB_APP_LOCK_STATUS:NativeAppLockStatus={enabled:false,available:fa
  * server picker. It never receives sessions or credentials; switching servers signs the phone out natively.
  */
 export const SERVER_CHOICE_PLUGIN_VERSION = 1 as const;
-export type ServerChoiceStatus = {origin:string;custom:boolean;version:number};
+/** `homeRoute`: the verified home-network address in use for a self-hosted server, if any (docs/HOME_NETWORK.md). Older builds omit it. */
+export type ServerChoiceStatus = {origin:string;custom:boolean;version:number;homeRoute?:string|null};
 export interface ServerChoicePlugin {
   current():Promise<ServerChoiceStatus>;
   open():Promise<void>;

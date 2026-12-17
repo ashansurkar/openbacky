@@ -3,7 +3,7 @@
   // account, email guest, link, or a shared folder above), each with role, expiry
   // and a separate downloads switch. Rows come from access-rows.ts; the sheet that
   // owns them makes the API calls, so every permission gate stays where it was.
-  import {tick} from 'svelte';
+  import {tick,type Snippet} from 'svelte';
   import './you-sections.css';
   import {ChevronDown,Mail,Copy,RefreshCw,Link2,FolderOpen} from '@lucide/svelte';
   import RecipientIdentity from './RecipientIdentity.svelte';
@@ -11,8 +11,8 @@
   import SelectMenu from './SelectMenu.svelte';
   import {roleLabel,rowSummary,type AccessRow,type Role,type RowAction} from './access-rows';
 
-  let {rows=[],busy=false,empty='Only you can see this so far.',onRole=async()=>{},onHours=async()=>{},onDownloads=async()=>{},onAction=async()=>{},onRevoke=async()=>{}}:{
-    rows?:AccessRow[];busy?:boolean;empty?:string;
+  let {rows=[],busy=false,empty='Only you can see this so far.',listNotice,onRole=async()=>{},onHours=async()=>{},onDownloads=async()=>{},onAction=async()=>{},onRevoke=async()=>{}}:{
+    rows?:AccessRow[];busy?:boolean;empty?:string;listNotice?:Snippet;
     onRole?:(row:AccessRow,role:Role)=>Promise<void>;onHours?:(row:AccessRow,hours:string)=>Promise<void>;onDownloads?:(row:AccessRow,on:boolean)=>Promise<void>;
     onAction?:(row:AccessRow,action:RowAction)=>Promise<void>;onRevoke?:(row:AccessRow)=>Promise<void>;
   }=$props();
@@ -25,8 +25,8 @@
 </script>
 
 <section class="shared-people" aria-label="People with access" tabindex="-1" bind:this={root}>
-  <h4>People with access <span>{rows.length}</span></h4>
-  {#if !rows.length}<p class="no-access">{empty}</p>{/if}
+  <h4>People with access{#if !listNotice}{' '}<span>{rows.length}</span>{/if}</h4>
+  {#if listNotice}{@render listNotice()}{:else if !rows.length}<p class="no-access">{empty}</p>{/if}
   <ul>{#each rows as row (row.key)}<li class="shared-person" class:expanded={editing===row.key} data-kind={row.kind}>
     <div class="person-heading">
       {#if row.kind==='link'}<span class="row-icon" aria-hidden="true"><Link2 size={18}/></span><span class="row-name"><strong>{row.name}</strong><small>{row.detail}</small></span>

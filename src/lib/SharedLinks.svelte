@@ -3,6 +3,7 @@
   import {onMount,onDestroy,tick} from 'svelte';
   import {Link2,Users,Trash2,LockKeyhole,ChevronRight,SquareCheck,Clock3,Folder,Images,FileText} from '@lucide/svelte';
   import {api,bytes,type Share,type User} from './api';
+  import {eventLink} from './event-links';
   import ShareFiles from './ShareFiles.svelte';
   import CopyShareLink from './CopyShareLink.svelte';
   import CollectionControls from './CollectionControls.svelte';
@@ -10,9 +11,8 @@
   import BulkActionBar from './BulkActionBar.svelte';
   import GroupSelectionCheckbox from './GroupSelectionCheckbox.svelte';
   import SelectMenu from './SelectMenu.svelte';
-  import {groupEntries} from './media-presentation';
   import {toggleSectionSelection} from './section-selection';
-  import {readSharedLinksViewState,sharedLinksQuery,type SharedLinksViewState} from './shared-links-view-state';
+  import {groupLinks,linkDate,readSharedLinksViewState,sharedLinksQuery,type SharedLinksViewState} from './shared-links-view-state';
 
   export let user:User;
   export let state:SharedLinksViewState=readSharedLinksViewState(new URLSearchParams());
@@ -20,12 +20,13 @@
   export let notify:(message:string)=>void=()=>{};
   export let onBrowse:()=>void=()=>{};
   type RecipientShare={id:string;name:string;type:'file'|'folder'|'album';permission:'VIEW'|'CONTRIBUTE'|'MANAGE';allow_download:number|boolean;expires_at:number|null;person:{display_name:string|null;username:string|null;household?:boolean}};
-  let shares:Share[]=[],people:RecipientShare[]=[],selected=new Set<string>();
+  type ListedShare=Share&{shared_gallery?:number;collection_id?:string;link_type?:'share'|'guest-upload'};
+  let shares:ListedShare[]=[],people:RecipientShare[]=[],selected=new Set<string>();
   let linksCursor:string|null=null,peopleCursor:string|null=null,linksLoading=false,peopleLoading=false,linksLoaded=false,peopleLoaded=false;
   let linksError='',peopleError='',actionError='',linksAction:'refresh'|'more'='refresh',peopleAction:'refresh'|'more'='refresh',busy=false,linksRefreshPending=false,peopleRefreshPending=false;
   let mounted=false,requestedQuery='',linksVersion=0,peopleVersion=0,now=Date.now(),expiryTimer:ReturnType<typeof setTimeout>|undefined;
   $: query=sharedLinksQuery(state,user.role==='ADMIN');
-  $: groups=groupEntries(shares,state.grouping,state.direction,state.sort);
+  $: groups=groupLinks(shares,state);
   $: filtered=!!(state.name.trim()||state.favourite||state.tag||state.from||state.to);
   $: if(mounted&&query!==requestedQuery){requestedQuery=query;void loadLinks();}
   $: if(mounted)scheduleExpiry(shares,people,now);
@@ -59,9 +60,24 @@
   }
   function timestamp(value:number){return new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});}
   function expiry(value:number|null,stamp:number){return !value?'Until revoked':(value<=stamp?'Expired ':'Expires ')+timestamp(value);}
-  function scheduleExpiry(links:Share[],grants:RecipientShare[],stamp:number){
+  function scheduleExpiry(links:ListedShare[],grants:RecipientShare[],stamp:number){
     clearTimeout(expiryTimer);const deadlines=[...links.map(link=>link.expires),...grants.map(grant=>grant.expires_at||0)].filter(value=>value>stamp);
-    if(deadlines.length)expiryTimer=setTimeout(()=>now=Date.now(),Math.min(2147483647,Math.max(1,Math.min(...deadlines)-stamp)));
+    if(deadlines.length)expiryTimer=setTimeout(updateClock,Math.min(2147483647,Math.max(1,Math.min(...deadlines)-stamp)));
+  }
+  function updateClock(){
+    now=Date.now();
+    const expired=new Set(shares.filter(link=>link.link_type==='guest-upload'&&link.expires<=now).map(link=>link.id));
+    if(expired.size){
+      shares=shares.filter(link=>!expired.has(link.id));
+      selected=new Set([...selected].filter(id=>!expired.has(id)));
+      if(!shares.length){stopSelecting();if(linksCursor)void loadLinks(true);}
+    }
+  }
+  async function guestAddress(album:string,collectionId?:string){
+    const {event}=await api('/albums/'+album+'/event');
+    if(!event?.collectKey||event.closes<=Date.now())throw Error('This upload link is closed.');
+    if(collectionId&&event.collectionId!==collectionId)throw Error('This upload link was replaced. Refresh the list.');
+    return eventLink(event.origin||location.origin,album,'collect',event.collectKey);
   }
   // Links and people are separate lists; one shows at a time.
   let section:'links'|'people'|'everything'='links',selecting=false;
@@ -91,14 +107,20 @@
     if(linksRefreshPending){linksRefreshPending=false;void loadLinks();}
     if(peopleRefreshPending){peopleRefreshPending=false;void loadPeople();}
   }
-  async function revokeLinks(items:Share[]){
+  async function revokeLinks(items:ListedShare[]){
     if(busy||linksLoading||linksError||!items.length)return;
-    const question=items.length===1?`Revoke the link for “${items[0].name}”? Anyone using this link will lose access.`:`Revoke ${items.length} selected links? Anyone using these links will lose access.`;
+    const question=items.length===1&&items[0].link_type==='guest-upload'?`Close uploads for “${items[0].name}”? Guests will lose access to this link.`:items.length===1?`Revoke the link for “${items[0].name}”? Anyone using this link will lose access.`:`Revoke ${items.length} selected links? Anyone using these links will lose access.`;
     if(!confirm(question))return;busy=true;actionError='';const revoked=new Set<string>();let failed=0,firstError='';
-    try{for(const item of items){try{await api('/shares/'+item.id,'DELETE');revoked.add(item.id);}catch(reason){failed++;firstError||=(reason as Error).message;}}
+    try{for(const item of items){try{
+        if(item.link_type==='guest-upload')await api('/albums/'+item.album_id+'/event','POST',{action:'close',collectionId:item.collection_id});
+        else await api('/shares/'+item.id,'DELETE');
+        revoked.add(item.id);
+      }catch(reason){failed++;firstError||=(reason as Error).message;}}
       shares=shares.filter(item=>!revoked.has(item.id));selected=new Set([...selected].filter(id=>!revoked.has(id)));if(!shares.length)stopSelecting();
       if(failed)actionError=`${failed} link${failed===1?'':'s'} could not be revoked. ${firstError}`;
-      if(revoked.size)notify(`${revoked.size} share link${revoked.size===1?'':'s'} revoked.`);
+      if(items.some(item=>item.link_type==='guest-upload'&&revoked.has(item.id)))void loadOverview();
+      if(items.length===1&&items[0].link_type==='guest-upload'&&revoked.size)notify('Uploads closed.');
+      else if(revoked.size)notify(`${revoked.size} share link${revoked.size===1?'':'s'} revoked.`);
     }finally{finishMutation();}
   }
   async function revokePerson(share:RecipientShare){
@@ -108,7 +130,7 @@
   async function changePermission(share:RecipientShare,permission:string){
     if(busy||peopleLoading)return;busy=true;actionError='';try{await api('/recipient-shares/'+share.id,'PATCH',{permission});people=people.map(item=>item.id===share.id?{...item,permission:permission as RecipientShare['permission']}:item);notify('Access updated.');}catch(reason){actionError=(reason as Error).message;}finally{finishMutation();}
   }
-  onMount(()=>{mounted=true;now=Date.now();void loadPeople();void loadOverview();const update=()=>{now=Date.now();};const reconnect=()=>{void loadLinks();void loadPeople();};document.addEventListener('visibilitychange',update);window.addEventListener('online',reconnect);return()=>{document.removeEventListener('visibilitychange',update);window.removeEventListener('online',reconnect);};});
+  onMount(()=>{mounted=true;now=Date.now();void loadPeople();void loadOverview();const update=()=>{if(!document.hidden)updateClock();};const reconnect=()=>{void loadLinks();void loadPeople();};document.addEventListener('visibilitychange',update);window.addEventListener('online',reconnect);return()=>{document.removeEventListener('visibilitychange',update);window.removeEventListener('online',reconnect);};});
   onDestroy(()=>{mounted=false;linksVersion++;peopleVersion++;clearTimeout(expiryTimer);});
 </script>
 
@@ -170,22 +192,26 @@
             {/if}
             {#each group.entries as share (share.id)}
               {@const expired=!!share.expires&&share.expires<=now}
+              {@const stamp=linkDate(share,state.sort)}
+              {@const upload=share.link_type==='guest-upload'}
               {@const KindIcon=share.kind==='album'?Images:share.kind==='folder'?Folder:FileText}
               <div class="share-row" class:selecting class:chosen={selected.has(share.id)}>
                 {#if selecting}
                   <label class="share-list-selector"><input type="checkbox" aria-label={'Select link '+share.name} checked={selected.has(share.id)} disabled={busy||linksLoading||!!linksError} onchange={()=>selected=toggleSectionSelection(selected,[share.id]).selected}/></label>
                 {/if}
                 <div class="item-details">
-                  <strong class="item-name">{share.name}</strong>
-                  <div class="metadata"><span><KindIcon size={15} aria-hidden="true"/>{share.kind==='album'?'Album':share.kind==='folder'?'Folder':bytes(share.size)}</span><span>Created <time datetime={new Date(share.created).toISOString()} title={timestamp(share.created)}>{createdDate.format(share.created)}</time></span></div>
-                  {#if share.owner===user.id}<ShareFiles {share}/>{/if}
-                  <div class="restrictions"><span>{share.allow_download===false||share.allow_download===0?'Downloads & copies off':'Downloads & copies allowed'}</span>{#if share.protected}<span><LockKeyhole size={13} aria-hidden="true"/>Password protected</span>{/if}{#if state.all}<span>Shared by {owner(share)}</span>{/if}</div>
+                  <strong class="item-name" class:expired>{share.name}</strong>
+                  <div class="metadata"><span><KindIcon size={15} aria-hidden="true"/>{share.kind==='album'?'Album':share.kind==='folder'?'Folder':bytes(share.size)}</span>
+                    <span>{#if stamp!==null}{state.sort==='updated'&&share.updated!=null?'Updated':'Created'} <time datetime={new Date(stamp).toISOString()} title={timestamp(stamp)}>{createdDate.format(stamp)}</time>{:else}Creation date unavailable{/if}</span>
+                  </div>
+                  {#if share.owner===user.id}<ShareFiles {share} albumPreview={upload}/>{/if}
+                  <div class="restrictions"><span>{upload?'Guest upload link':share.allow_download===false||share.allow_download===0?'Downloads & copies off':'Downloads & copies allowed'}</span>{#if share.protected}<span><LockKeyhole size={13} aria-hidden="true"/>Password protected</span>{/if}{#if upload}<span>{share.shared_gallery?'Shared gallery · Original downloads '+(share.allow_download?'on':'off'):'Private uploads'}</span>{/if}{#if state.all}<span>Shared by {owner(share)}</span>{/if}</div>
                 </div>
                 <div class="management">
                   <span class="badge" class:expired><Clock3 size={14} aria-hidden="true"/>{expiry(share.expires,now)}</span>
                   <div class="link-actions">
-                    {#if share.owner===user.id&&!expired}<CopyShareLink quiet id={share.id} disabled={busy||linksLoading||!!linksError}/>{/if}
-                    <button type="button" class="revoke" disabled={busy||linksLoading||!!linksError} onclick={()=>revokeLinks([share])}>Revoke</button>
+                    {#if share.owner===user.id&&!expired}<CopyShareLink quiet id={share.id} getAddress={upload?()=>guestAddress(share.album_id!,share.collection_id):undefined} disabled={busy||linksLoading||!!linksError}/>{/if}
+                    <button type="button" class="revoke" disabled={busy||linksLoading||!!linksError} onclick={()=>revokeLinks([share])}>{upload?'Close uploads':'Revoke'}</button>
                   </div>
                 </div>
               </div>
@@ -271,7 +297,7 @@
   .metadata span+span,.restrictions span+span{border-inline-start:1px solid var(--line);padding-inline-start:12px}
   .recipient{gap:6px;font-size:.875rem;color:var(--ink)}
   .management{justify-items:end;gap:10px}.management .badge{display:inline-flex;align-items:baseline;gap:6px;padding:0;margin:0;max-width:100%;white-space:normal;text-align:end;font-size:.8125rem;line-height:1.5;background:transparent!important;color:var(--muted)!important}
-  .badge :global(svg){align-self:center;flex:none}.management .expired{color:var(--danger)!important}
+  .badge :global(svg){align-self:center;flex:none}.item-name.expired,.management .expired{color:var(--danger)!important}
   .link-actions{display:flex;align-items:start;justify-content:end;flex-wrap:wrap;gap:4px 8px;max-width:100%}
   .share-groups{display:block}.share-date-group:not(:first-child){padding:0}
   .share-date-group h3{display:flex;align-items:center;gap:10px;margin:0;padding:10px var(--inset) 0;color:var(--ink);font-size:.875rem}

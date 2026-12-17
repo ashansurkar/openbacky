@@ -1,4 +1,5 @@
 import type {OrganizationDB} from './organization';
+import {guestLinkSource} from './share-listing';
 import {entryAvailableSQL} from './policy';
 import {createHash,randomBytes} from 'node:crypto';
 
@@ -42,7 +43,11 @@ export async function copyShareAddress(db:OrganizationDB,actor:Row,id:string,hos
 }
 
 export async function sharedFiles(db:OrganizationDB,actor:Row,id:string,url:URL,hosted:boolean){
-  const share=await managedShare(db,actor,id,hosted);
+  const upload=id.startsWith('guest-upload:');
+  if(upload&&actor.kind==='device')throw missing();
+  const share=upload?await db.get(`SELECT l.album_id ${guestLinkSource(hosted)} AND a.id=? ${hosted?'AND a.household_id=?':''}`,
+    [actor.id,Date.now(),id.slice('guest-upload:'.length),...(hosted?[actor.household_id]:[])]):await managedShare(db,actor,id,hosted);
+  if(!share)throw missing();
   const limit=Number(url.searchParams.get('limit')||60),cursor=url.searchParams.get('cursor')||'';
   if(!Number.isInteger(limit)||limit<1||limit>100||cursor&&!/^[01]:[a-f0-9-]{36}$/.test(cursor))throw Object.assign(Error('Invalid file page.'),{status:400});
   const availability=hosted?'EXISTS(SELECT 1 FROM users u WHERE u.id=e.owner AND u.household_id=e.household_id AND u.disabled=0)':entryAvailableSQL('e');

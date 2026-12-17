@@ -7,6 +7,7 @@
 
   type FileItem={id:string;name:string;size:number;mime:string|null};
   export let share:Share;
+  export let albumPreview=false;
   let strip:HTMLButtonElement,open=false,files:FileItem[]=[],total:number|null=null,cursor:string|null=null,pending=false,error='',alive=true;
   let retryCursor:string|null=null;
   const kind=(file:FileItem)=>file.mime?.startsWith('image/')?'image':file.mime?.startsWith('video/')?'video':'file';
@@ -39,13 +40,13 @@
   {#each files.slice(0,4) as file (file.id)}<span class="sample" title={file.name}>{@render tile(file)}</span>{/each}
   <span class="strip-label">{total===null?'View files':total>4?'+'+(total-4)+' more':total+' '+(total===1?'file':'files')}</span><ChevronRight size={15} aria-hidden="true"/>
 </button>
-<Sheet readOnly bind:open title={share.name} description={total===null?'Shared files':total+' shared '+(total===1?'file':'files')} origin={strip} closeLabel="Close shared files">
+<Sheet readOnly bind:open title={share.name} description={albumPreview?'Album contents visible to you as owner':total===null?'Shared files':total+' shared '+(total===1?'file':'files')} origin={strip} closeLabel="Close shared files">
   {#if files.length}<ul class="contents-grid">{#each files as file (file.id)}<li>
     <div class="tile">{@render tile(file)}</div><strong>{file.name}</strong><small>{bytes(file.size)}</small>
   </li>{/each}</ul>{/if}
   {#if error}<p role="alert">{error}</p><button class="secondary" onclick={()=>load(retryCursor)}>Try again</button>
   {:else if pending}<p role="status">Loading shared files…</p>
-  {:else if total===0}<p>No files in this share.</p>
+  {:else if total===0}<p>{albumPreview?'No files in this album.':'No files in this share.'}</p>
   {:else if cursor}<button class="secondary more" onclick={()=>load(cursor)}>Load more files</button>{/if}
 </Sheet>
 <style>

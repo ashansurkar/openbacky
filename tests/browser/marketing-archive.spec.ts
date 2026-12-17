@@ -7,16 +7,22 @@ test.beforeEach(async({page})=>{await page.goto(marketing);});
 
 const overflows=(page:Page)=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
 
-// Harbour Night (2026-12-03): one hero whose pile of prints tidies into a library, four rooms read top to bottom, and light and dark schemes.
+// The prints straighten beside the sample album, followed by the four library features.
 const pastHero=(page:Page)=>page.locator('.reel').evaluate(reel=>scrollTo(0,reel.getBoundingClientRect().top+scrollY+10));
 
-test('the first screen shows the headline and both actions at phone and desktop sizes',async({page})=>{
-  for(const [width,height] of [[390,844],[1440,900]]){
+test('the first screen shows the album, both actions and the unobstructed free offer',async({page})=>{
+  for(const [width,height] of [[390,844],[1280,720],[1440,900]]){
     await page.setViewportSize({width,height});await page.goto(marketing);
-    await expect(page.getByRole('heading',{level:1,name:'Your photos. Your own cloud.'})).toBeVisible();
+    await expect(page.getByRole('heading',{level:1,name:'Back up photos. Share albums.'})).toBeVisible();
     for(const action of [page.locator('.hero-start'),page.locator('.hero-android')])await expect(action).toBeInViewport();
     await expect(page.locator('.hero-start')).toHaveAttribute('href','https://app.openbacky.com');
     await expect(page.locator('.hero-android')).toHaveAttribute('referrerpolicy','no-referrer');
+    await page.evaluate(()=>document.fonts.ready);
+    await expect(page.locator('.album-phone img')).toBeInViewport();
+    const offer=page.locator('.offer');
+    await expect(offer).toBeInViewport({ratio:1});
+    const [text,whale]=await Promise.all([offer.boundingBox(),page.locator('.hero-whale').boundingBox()]);
+    expect(text!.y+text!.height).toBeLessThan(whale!.y);
     expect(await overflows(page)).toBe(false);
   }
 });
@@ -35,7 +41,7 @@ test('footer links to Your storage and Sharing land on their rooms, and the room
   await expect.poll(()=>page.locator('.r-index a[aria-current="location"]').textContent()).toBe('04Files');
 });
 
-test('scrolling from the top files the scattered prints into a tidy library',async({page},testInfo)=>{
+test('scrolling aligns the prints beside the album and confirms backup',async({page},testInfo)=>{
   for(const [width,height] of [[1440,900],[390,844]]){
     await page.setViewportSize({width,height});await page.goto(marketing);await page.waitForTimeout(2200);
     if(testInfo.project.name==='reduced-motion'){
@@ -60,11 +66,73 @@ test('below-the-fold screens wait to load, and the page never scrolls sideways',
   for(const width of [320,360,390,768,1024,1440]){await page.setViewportSize({width,height:900});expect(await overflows(page)).toBe(false);}
 });
 
+test('photos fan out once and the hosting comparison stays still on a direct link',async({page})=>{
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.goto(marketing);
+  await expect(page.locator('.print.portrait')).toHaveCSS('animation-name','unfold-print');
+  const saved=page.locator('.print.saved');
+  await expect(saved).toHaveCSS('animation-name','unfold-print');
+  await expect(saved).toHaveCSS('rotate','none');
+  await expect(saved).toHaveCSS('translate','none');
+  await page.goto(marketing+'/pricing/#self-host');
+  const comparison=page.locator('.hosting-options');
+  await expect(comparison).toBeInViewport();
+  await expect(comparison).toHaveCSS('animation-name','none');
+  await page.goto(marketing+'/pricing/?scheme=dark');
+  await expect(page.locator('#plan-free')).toHaveCSS('animation-name','rise-in');
+  await comparison.scrollIntoViewIfNeeded();
+  await expect(comparison).toHaveCSS('animation-name','rise-in');
+  await expect(comparison).toHaveCSS('translate','none');
+  await page.evaluate(()=>scrollTo(0,0));
+  await comparison.scrollIntoViewIfNeeded();
+  await expect(comparison).toHaveCSS('translate','none');
+});
+
+test('the pause control fits beside the heading on narrow phones',async({page})=>{
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.setViewportSize({width:320,height:720});
+  await page.evaluate(()=>document.fonts.ready);
+  const toggle=page.getByRole('button',{name:'Pause rotating headline'});
+  await expect(toggle).toBeInViewport({ratio:1});
+  const [button,word]=await Promise.all([toggle.boundingBox(),page.locator('.roll').boundingBox()]);
+  expect(button!.x).toBeGreaterThanOrEqual(word!.x+word!.width);
+});
+
+test('the headline rolls within a fixed line and can be paused or reduced',async({page})=>{
+  await page.emulateMedia({reducedMotion:'no-preference'});await page.goto(marketing);
+  const title=page.getByRole('heading',{level:1,name:'Back up photos. Share albums.'});
+  const word=()=>page.locator('.roll').evaluate(slot=>{
+    const box=slot.getBoundingClientRect(),mid=box.top+box.height/2;
+    const visible=[...slot.querySelectorAll('.roll-track span')].find(el=>{
+      const row=el.getBoundingClientRect();return mid>=row.top&&mid<row.bottom;
+    });
+    return visible?.textContent||(visible&&getComputedStyle(visible,'::before').content.replace(/^"|"$/g,''));
+  });
+  await page.evaluate(()=>document.fonts.ready);
+  const height=await title.evaluate(el=>el.offsetHeight);
+  expect(await word()).toBe('photos.');
+  await expect.poll(word,{timeout:6000}).toBe('videos.');
+  await page.getByRole('button',{name:'Pause rotating headline'}).click();
+  await page.waitForTimeout(2800);
+  expect(await word()).toBe('videos.');
+  expect(await title.evaluate(el=>el.offsetHeight)).toBe(height);
+  await page.getByRole('button',{name:'Resume rotating headline'}).click();
+  await expect.poll(word,{timeout:6000}).toBe('files.');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.locator('.roll-toggle')).toBeHidden();
+  await expect.poll(word).toBe('photos.');
+});
+
 test('reduced motion shows every hero element without an entrance animation',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});await page.goto(marketing);
   for(const element of [page.locator('.hero-start'),page.locator('.print.saved')])await expect(element).toBeVisible();
   await expect.poll(()=>page.locator('.lede').evaluate(element=>getComputedStyle(element).opacity)).toBe('1');
   expect(await page.locator('.lede').evaluate(element=>getComputedStyle(element).transform)).toBe('none');
+  for(const selector of ['.intro','.album-phone','.print.saved'])await expect(page.locator(selector)).toHaveCSS('animation-name','none');
+  await page.goto(marketing+'/pricing/');
+  await expect(page.locator('.plan.featured')).toHaveCSS('animation-name','none');
+  await page.locator('.hosting-options').scrollIntoViewIfNeeded();
+  await expect(page.locator('.hosting-options')).toHaveCSS('animation-name','none');
 });
 
 test('the scheme follows the device and the switch overrides it on every page',async({page})=>{
@@ -77,7 +145,7 @@ test('the scheme follows the device and the switch overrides it on every page',a
 });
 
 test('own storage links to plans and keeps the operator-confirmed billing facts',async({page})=>{
-  await expect(page.locator('#own-cloud')).toContainText('Keep originals in your Backblaze B2 account. We run the app.');
+  await expect(page.locator('#own-cloud')).toContainText('Use your own Backblaze B2 account. We run the app, so you don’t need a server.');
   await expect(page.locator('#own-cloud')).toContainText('Your free 10 GB remains available alongside it.');
   await expect(page.locator('.band')).toContainText('US$30/year plus B2 charges');
   await expect(page.getByRole('link',{name:'Connect your storage',exact:true})).toHaveAttribute('href','/pricing/#byo');
@@ -87,7 +155,14 @@ test('own storage links to plans and keeps the operator-confirmed billing facts'
 });
 
 test('FAQ keeps free-forever and export answers',async({page})=>{
-  await page.getByText('Really free forever?',{exact:true}).click();await expect(page.getByText('Your 10 GB of managed storage is free forever. No card needed.',{exact:false})).toBeVisible();
+  const question=page.getByRole('heading',{name:'How much photo storage is free?'}).getByRole('button');
+  await expect(question).toHaveAttribute('aria-controls','answer-free-storage');
+  await expect(question).toHaveAttribute('aria-expanded','false');
+  await question.click();
+  await expect(question).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByText('Your 10 GB of managed storage is free forever. No card needed.',{exact:false})).toBeVisible();
+  await question.click();
+  await expect(page.locator('#answer-free-storage')).toBeHidden();
   await page.getByText('Can I export my library?',{exact:true}).click();await expect(page.getByText('A single archive export of your entire library is not available yet.')).toBeVisible();
 });
 
@@ -95,6 +170,8 @@ test.describe('without JavaScript',()=>{
   test.use({javaScriptEnabled:false,viewport:{width:390,height:844}});
   test('everything reads, signup works and answers are open',async({page})=>{
     await expect(page.getByRole('heading',{level:1})).toBeVisible();
+    await expect(page.locator('.roll-toggle')).toBeHidden();
+    await expect(page.locator('.roll-track span').first()).toBeInViewport();
     await expect(page.locator('.hero-start')).toHaveAttribute('href','https://app.openbacky.com');
     await expect(page.getByText('Your 10 GB of managed storage is free forever.',{exact:false})).toBeVisible();
     await expect(page.locator('#own-cloud')).toBeVisible();
@@ -197,4 +274,66 @@ test('the film preview respects motion preferences and the dialog returns focus'
   await watch.click();
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await expect(watch).toBeFocused();
+});
+
+test('self-hosting stays reachable from the mobile menu and leads to the install section',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const menu=page.getByRole('button',{name:'Main menu'});
+  const guide=page.locator('#main-nav a[href="/docs/"]');
+  await expect(guide).toBeHidden();
+  await menu.click();
+  await expect(guide).toBeVisible();
+  await guide.focus();await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();await expect(guide).toBeHidden();
+  await menu.click();await guide.click();
+  await expect(page).toHaveURL(/\/docs\/$/);
+  await page.locator('.docs-start a[href="#install"]').click();
+  await expect(page).toHaveURL(/\/docs\/#install$/);
+  await expect(page.locator('#install-title')).toBeInViewport();
+  expect(await overflows(page)).toBe(false);
+});
+
+test('self-hosting shortcuts open the server panel instructions on desktop and mobile',async({page})=>{
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:840});
+    if(width===1440){
+      await page.goto(marketing+'/#self-host');
+      await page.locator('.guide-links a[href="/docs/#install-with-a-server-panel"]').click();
+    }else{
+      await page.goto(marketing+'/docs/');
+      await page.locator('.docs-start a[href="#install-with-a-server-panel"]').click();
+    }
+    await expect(page).toHaveURL(/\/docs\/#install-with-a-server-panel$/);
+    await expect(page.locator('#install-with-a-server-panel')).toBeInViewport();
+    for(const id of ['dokploy','portainer'])await expect(page.locator('#'+id)).toBeVisible();
+    expect(await overflows(page)).toBe(false);
+  }
+});
+
+test('pricing distinguishes B2 from running the open-source app on a server',async({page})=>{
+  await page.goto(marketing+'/pricing/');
+  await expect(page.locator('#plan-byo .price')).toHaveText('$2.50/month $30 billed annually + B2 fees');
+  await expect(page.locator('#plan-byo .billing')).toBeVisible();
+  expect(await overflows(page)).toBe(false);
+  await page.locator('.pricing-head a[href="#self-host"]').click();
+  await expect(page.locator('#hosting-title')).toBeInViewport();
+  await expect(page.locator('#byo .cost')).toHaveText('US$2.50/month US$30 billed annually + B2 fees');
+  await expect(page.locator('#self-host a[href="/docs/"]')).toBeInViewport();
+  await expect(page.locator('#self-host .ext')).toHaveAttribute('href','https://github.com/ashansurkar/openbacky');
+  await page.locator('#self-host a[href="/docs/"]').click();
+  await page.locator('.docs-start a[href="#configuration"]').click();
+  await expect(page.locator('#configuration-title')).toBeInViewport();
+});
+
+test('policy contents collapse on phones and the in-app privacy page has no site navigation',async({page})=>{
+  await page.setViewportSize({width:360,height:780});
+  await page.goto(marketing+'/terms/');
+  const contents=page.locator('#policy-sections');
+  await expect(contents).toBeHidden();await page.locator('.toc-toggle').click();
+  await contents.locator('a[href="#plans-and-payment"]').click();
+  await expect(contents).toBeHidden();
+  await expect(page.locator('#plans-and-payment')).toBeInViewport();
+  await page.goto(marketing+'/privacy/?from=app#delete-data');
+  await expect(page.locator('#delete-data')).toBeInViewport();
+  for(const selector of ['.nav-toggle','#main-nav','.bar-actions','.foot-main'])await expect(page.locator(selector)).toBeHidden();
 });

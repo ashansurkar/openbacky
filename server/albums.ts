@@ -1,6 +1,6 @@
 import {saveAddressSQL} from './share-management';
 import {accessRequests,albumLinkState,decideAccessRequest,removeAlbumLink,replaceAlbumLink,saveAlbumLink} from './album-links.ts';
-import {activeLinkSQL,linkActive,linkDownloads,linkExpires,linkMinutes,linkPassword} from './link-rules.ts';
+import {activeLinkSQL,linkActive,linkDownloads,linkExpires,linkMinutes,linkPassword,albumViewLinks,viewLinkUpdate} from './link-rules.ts';
 import {fileTypeSQL} from '../src/lib/file-type-filter';
 import {receivedAlbumAccessSQL,receivedAlbumCard} from './album-listing';
 import {recipientPublicIdentity} from './recipient-directory';
@@ -110,10 +110,19 @@ export function createAlbums(db,{storage,media,json,body,download,mediaRequest,s
     if(action==='member-link'&&!match?.[3]){
       permission(actor,album,'share-external');const deps=albumLinks();
       if(req.method==='GET')return json(res,200,{...await albumLinkState(deps,album),...await accessRequests(deps,album)});
-      const latest=session(req);if(!latest)throw fail(401,'Sign in again.');permission(latest,album,'share-external');
-      const input=req.method==='PUT'?await body(req):{};
-      if(req.method==='PUT')return json(res,200,input.replace===true?await replaceAlbumLink(deps,album):await saveAlbumLink(deps,album,input));
-      if(req.method==='DELETE')return json(res,200,await removeAlbumLink(deps,album));
+      const writeGuard=()=>{
+        const latest=session(req);
+        if(!latest||latest.id!==actor.id)throw fail(401,'Sign in again.');
+        permission(latest,album,'share-external');
+        return {sql:'1',args:[]};
+      };
+      const writer={...deps,writeGuard};
+      if(req.method==='PUT'){
+        const {input,actor:latest}=await mutationBody(req);
+        permission(latest,album,'share-external');
+        return json(res,200,input.replace===true?await replaceAlbumLink(writer,album,input.previousUpdated):await saveAlbumLink(writer,album,input));
+      }
+      if(req.method==='DELETE')return json(res,200,await removeAlbumLink(writer,album));
     }
     if(action==='access-requests'&&!match?.[4]){
       permission(actor,album,'share-external');const deps=albumLinks();
@@ -125,7 +134,7 @@ export function createAlbums(db,{storage,media,json,body,download,mediaRequest,s
       const linkId=match?.[3],operation=match?.[4],stamp=Date.now();
       // Every link to this album, however it was made, follows one rule set and can be revoked here.
       if(!linkId&&req.method==='GET'){
-        const links=db.prepare('SELECT id,expires,created,allow_download,password_hash IS NOT NULL protected FROM shares WHERE album_id=? ORDER BY created DESC,id DESC').all(id)
+        const links=db.prepare(albumViewLinks(false,true)).all(id,album.owner)
           .map(link=>({...link,protected:!!link.protected,status:linkActive(link.expires,stamp)?'active':'expired'}));
         return json(res,200,{links});
       }
@@ -142,15 +151,22 @@ export function createAlbums(db,{storage,media,json,body,download,mediaRequest,s
         if(!linkActive(existing.expires,Date.now()))throw fail(410,'This link expired. Create another link.');
         const token=shareToken(),digest=shareHash(token);
         db.transaction(()=>{
-          const result=db.prepare('UPDATE shares SET token_hash=? WHERE id=?').run(digest,existing.id);
+          const result=db.prepare('UPDATE shares SET token_hash=?,updated=MAX(COALESCE(updated,created)+1,?) WHERE id=?').run(digest,Date.now(),existing.id);
           if(!result.changes)throw fail(404,'Link not found.');
           db.prepare(saveAddressSQL).run(digest,storage.shareVault.seal(token,existing.id),existing.id,digest);
         })();
         return json(res,200,{path:'/s/'+token,expires:existing.expires});
       }
+      if(!operation&&req.method==='PATCH'){
+        const {input,actor:latest}=await mutationBody(req);permission(latest,album,'share-external');
+        const update=viewLinkUpdate(input,linkId,id,album.owner,false);
+        if(!db.prepare(update.sql).run(...update.args).changes)throw fail(409,'This link changed or expired. Reopen its settings.');
+        return json(res,200,{ok:true});
+      }
       if(!operation&&req.method==='DELETE'){db.prepare('DELETE FROM shares WHERE id=?').run(existing.id);return json(res,200,{ok:true});}
     }
-    if(action==='grants'&&req.method==='GET'){permission(actor,album,'read-grants');const stamp=Date.now(),grants=db.prepare("SELECT g.user_id,g.permission,g.allow_download,u.display_name,u.username,u.avatar_version FROM album_grants g JOIN users u ON u.id=g.user_id AND u.disabled=0 WHERE g.album_id=? ORDER BY COALESCE(u.display_name,u.username),u.id").all(id),members=db.prepare("SELECT id,display_name,username FROM users WHERE disabled=0 AND id!=? AND id NOT IN (SELECT user_id FROM album_grants WHERE album_id=?) ORDER BY COALESCE(display_name,username),id").all(album.owner,id),recipients=db.prepare('SELECT r.id,r.recipient,r.allow_download,r.permission,r.expires_at,r.created,u.display_name,u.username,u.avatar_version,u.email,u.avatar_mime FROM recipient_shares r JOIN users u ON u.id=r.recipient AND u.disabled=0 WHERE r.album_id=? AND r.owner=? ORDER BY r.created,r.id').all(id,album.owner).map(recipient=>({...recipientPublicIdentity(recipient),status:recipient.expires_at!==null&&recipient.expires_at<=stamp?'expired':'active'})),links=db.prepare("SELECT id,expires,created,allow_download FROM shares WHERE album_id=? AND owner=? AND access_kind='quick' ORDER BY created DESC,id DESC").all(id,album.owner).map(link=>({...link,status:link.expires>stamp?'active':'expired'}));return json(res,200,{grants,members,recipients,guests:[],links,canManageExternal:permits({actor,album,grant:db.prepare('SELECT permission FROM album_grants WHERE album_id=? AND user_id=?').get(id,actor.id)?.permission,action:'share-external'})});}
+    if(action==='grants'&&req.method==='GET'){permission(actor,album,'read-grants');const stamp=Date.now(),grants=db.prepare("SELECT g.user_id,g.permission,g.allow_download,u.display_name,u.username,u.avatar_version FROM album_grants g JOIN users u ON u.id=g.user_id AND u.disabled=0 WHERE g.album_id=? ORDER BY COALESCE(u.display_name,u.username),u.id").all(id),members=db.prepare("SELECT id,display_name,username FROM users WHERE disabled=0 AND id!=? AND id NOT IN (SELECT user_id FROM album_grants WHERE album_id=?) ORDER BY COALESCE(display_name,username),id").all(album.owner,id),recipients=db.prepare('SELECT r.id,r.recipient,r.allow_download,r.permission,r.expires_at,r.created,u.display_name,u.username,u.avatar_version,u.email,u.avatar_mime FROM recipient_shares r JOIN users u ON u.id=r.recipient AND u.disabled=0 WHERE r.album_id=? AND r.owner=? ORDER BY r.created,r.id').all(id,album.owner).map(recipient=>({...recipientPublicIdentity(recipient),status:recipient.expires_at!==null&&recipient.expires_at<=stamp?'expired':'active'})),canManageExternal=permits({actor,album,grant:db.prepare('SELECT permission FROM album_grants WHERE album_id=? AND user_id=?').get(id,actor.id)?.permission,action:'share-external'}),
+      links=db.prepare(albumViewLinks(false,canManageExternal)).all(id,album.owner).map(link=>({...link,protected:!!link.protected,status:linkActive(link.expires,stamp)?'active':'expired'}));return json(res,200,{grants,members,recipients,guests:[],links,canManageExternal});}
     if(action==='grants'&&req.method==='PUT'){permission(actor,album,'manage-grants');const {input,actor:latest}=await mutationBody(req);permission(latest,album,'manage-grants');const target=db.prepare('SELECT id FROM users WHERE id=? AND disabled=0').get(input.userId),existingGrant=db.prepare('SELECT permission,allow_download FROM album_grants WHERE album_id=? AND user_id=?').get(id,input.userId),existing=existingGrant?.permission,isOwner=latest.id===album.owner;if(!['VIEW','CONTRIBUTE','MANAGE',null].includes(input.permission)||typeof input.userId!=='string'||!target||input.userId===album.owner)throw fail(400,'Choose an active household member and a valid permission.');if(!isOwner&&(input.permission==='MANAGE'||existing==='MANAGE'))throw fail(403,'Only the album owner can change manager access.');if(input.allowDownload!==undefined&&typeof input.allowDownload!=='boolean')throw fail(400,'Choose whether downloads and copies are allowed.');const allowDownload=input.allowDownload===undefined?(existingGrant?.allow_download??1):Number(input.allowDownload);db.transaction(()=>{if(input.permission===null)db.prepare('DELETE FROM album_grants WHERE album_id=? AND user_id=?').run(id,input.userId);else db.prepare('INSERT INTO album_grants(album_id,user_id,permission,allow_download) VALUES(?,?,?,?) ON CONFLICT(album_id,user_id) DO UPDATE SET permission=excluded.permission,allow_download=excluded.allow_download').run(id,input.userId,input.permission,allowDownload);if(input.permission!=='MANAGE')db.prepare('DELETE FROM shares WHERE album_id=? AND owner=?').run(id,input.userId);})();return json(res,200,{ok:true});}
     if(action==='items'&&!match?.[3]&&req.method==='POST'){permission(actor,album,'contribute');const {input,actor:latest}=await mutationBody(req);permission(latest,album,'contribute');const entry=db.prepare('SELECT * FROM entries WHERE id=? AND owner=? AND deleted_at IS NULL').get(input.entryId,latest.id);if(!entry||entry.kind!=='file'||!available(entry))throw fail(404,'Choose an available file from your own space.');if(!album.hidden&&!['image','video'].includes(media.info(entry).kind))throw fail(400,'Albums accept photos and videos.');const position=(db.prepare('SELECT COALESCE(MAX(position),0)+1 value FROM album_items WHERE album_id=?').get(id)?.value||1);db.prepare('INSERT OR IGNORE INTO album_items(album_id,entry_id,contributor,created,position,notification_batch) VALUES(?,?,?,?,?,?)').run(id,entry.id,latest.id,Date.now(),position,notificationBatch(input.notificationBatchId));return json(res,201,{ok:true});}
     if(action==='order'&&req.method==='POST'){permission(actor,album,'edit-album');const {input,actor:latest}=await mutationBody(req);permission(latest,album,'edit-album');if(typeof input.entryId!=='string'||!['earlier','later'].includes(input.direction))throw fail(400,'Choose an album item and direction.');const current=db.prepare('SELECT position FROM album_items WHERE album_id=? AND entry_id=?').get(id,input.entryId);if(!current)throw fail(404,'Album item not found.');const compare=input.direction==='earlier'?'<':'>',order=input.direction==='earlier'?'DESC':'ASC',other=db.prepare(`SELECT entry_id,position FROM album_items WHERE album_id=? AND position ${compare} ? ORDER BY position ${order} LIMIT 1`).get(id,current.position);if(other)db.transaction(()=>{db.prepare('UPDATE album_items SET position=-1 WHERE album_id=? AND entry_id=?').run(id,input.entryId);db.prepare('UPDATE album_items SET position=? WHERE album_id=? AND entry_id=?').run(current.position,id,other.entry_id);db.prepare('UPDATE album_items SET position=? WHERE album_id=? AND entry_id=?').run(other.position,id,input.entryId);db.prepare('UPDATE albums SET updated=? WHERE id=?').run(Date.now(),id);})();return json(res,200,{ok:true,moved:!!other});}

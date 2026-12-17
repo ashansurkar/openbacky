@@ -63,6 +63,13 @@ describe('self-hosted links follow the same rules for albums, folders and files'
     expect(list.find((link:any)=>link.id===open.value.id)).toMatchObject({status:'active',expires:0,protected:false,allow_download:1});
     expect(list.find((link:any)=>link.id===locked.value.id)).toMatchObject({protected:true,allow_download:0});
     expect((await api('/albums/'+album.id)).value.accessSummary.linkCount).toBe(3);
+    const target='/albums/'+album.id+'/links/'+locked.value.id;
+    const access=(await api('/albums/'+album.id+'/grants')).value.links;
+    expect(access.find(link=>link.id===locked.value.id)).toMatchObject({protected:true,status:'active'});
+    expect(access.find(link=>link.id===open.value.id).status).toBe('active');
+    expect((await api(target,{method:'PATCH',body:{previousUpdated:null,minutes:30,allowDownload:true}})).status).toBe(200);
+    expect((await api(target+'/copy',{method:'POST',body:{}})).value.path===locked.value.path).toBe(true);
+    expect((await api('/public/'+lockedToken,{auth:false})).status).toBe(401);
     // Copy keeps the address; Replace changes it.
     expect((await api('/albums/'+album.id+'/links/'+open.value.id+'/copy',{method:'POST',body:{}})).value.path).toBe(open.value.path);
     const replaced=await api('/albums/'+album.id+'/links/'+open.value.id+'/replace',{method:'POST',body:{}});

@@ -71,16 +71,16 @@
   $: shown=fileTypeGroups.find(group=>group.options.some(([value])=>value===fileType))?.id;
   $: typeGroups=fileTypeGroups.filter(group=>fileTypeScope==='all'||group.scope===fileTypeScope||group.options.some(([value])=>value===fileType));
   // Sorting is two small choices: what to sort by, then which way. Only date sorts can be grouped.
-  $: sortFields=(context==='shares'||context==='albums'?[['uploaded','Date created'],['name','Name']]:[['created',context==='files'||fileTypeScope==='documents'?'File date':'Date taken'],['uploaded','Date added'],['name','Name'],['type','Type'],['size','Size']]) as [MediaSort,string][];
-  // Albums and links store one creation time, so their content-date sort is the same field as Date created.
-  $: shownField=(context==='albums'||context==='shares')&&sort==='created'?'uploaded':sort;
+  $: sortFields=(context==='shares'?[['updated','Last updated'],['created','Date created'],['name','Name']]:context==='albums'?[['uploaded','Date created'],['name','Name']]:[['created',context==='files'||fileTypeScope==='documents'?'File date':'Date taken'],['uploaded','Date added'],['name','Name'],['type','Type'],['size','Size']]) as [MediaSort,string][];
+  // Albums store one creation time, so their content-date sort is the same field as Date created.
+  $: shownField=context==='albums'&&sort==='created'?'uploaded':sort;
   $: fieldLabel=sortFields.find(([value])=>value===shownField)?.[1]||sortFields[0][1];
   $: orderOptions=(sort==='name'||sort==='type'?[['asc','A–Z'],['desc','Z–A']]:sort==='size'?[['desc','Largest first'],['asc','Smallest first']]:[['desc','Newest first'],['asc','Oldest first']]).map(([value,label])=>({value:value as SortDirection,label}));
   $: orderLabel=orderOptions.find(option=>option.value===direction)?.label||orderOptions[0].label;
   $: sortSummary=fieldLabel+', '+(/^[A-Z][a-z]/.test(orderLabel)?orderLabel.toLowerCase():orderLabel);
   $: groupSummary=dateSort&&grouping!=='none'?'By '+grouping:'';
   const groupOptions:[DateGrouping,string][]=[['none','None'],['day','Day'],['week','Week'],['month','Month'],['year','Year']];
-  $: addedLabel=context==='shares'||context==='albums'?'Date created':'Date added';
+  $: addedLabel=context==='shares'&&sort==='updated'?'Last updated':context==='shares'||context==='albums'?'Date created':'Date added';
   $: tagValue=tag?tags.find(item=>item.id===tag)?.name||'Tagged':tagError?'Unavailable':'All';
   async function loadTags(){const request=++tagRequest,id=albumId;try{const result=await api(tagsPath||'/organization/tags'+(id?'?album='+encodeURIComponent(id):''));if(request!==tagRequest||id!==albumId)return;tags=result.tags;tagError='';}catch{if(request===tagRequest&&id===albumId){tags=[];tagError='Tags could not be loaded.';}}}
   function show(uploader=false){focusUploaders=uploader;open=true;if(tagsEnabled)void loadTags();if(uploader)setTimeout(focusUploaderSection,80);}

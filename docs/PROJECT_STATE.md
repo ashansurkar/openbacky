@@ -2,6 +2,20 @@
 
 Current worktree checkpoint: 2026-09-24. These V1 changes are implemented locally and are **not a released or deployed V1**. Older sections retain their original verification dates.
 
+## Version-free self-hosting guides and a shorter README — 2026-12-14 (local)
+
+The README, the install guide and its agent prompt download
+`releases/latest/download/compose.release.yaml` and name no version. `scripts/self-hosted-publish.ts`
+stamps the attached file with `${OPENBACKY_VERSION:-<version>}`, so it runs its own release; an
+`OPENBACKY_VERSION` or `OPENBACKY_IMAGE` set by the operator still overrides it, and the source copy that
+panels deploy from GitHub `main` still requires `OPENBACKY_VERSION`. Upgrading means downloading the newer
+file. The update notice says only "follow the release notes", which cover each path: download the newer
+file, or change `OPENBACKY_VERSION` in a panel that deploys from GitHub `main`. Setting the version
+alone on a downloaded file would keep an older file that lacks newer settings. The v0.3.0 asset was published unstamped and replaced on 2026-12-15 with a
+stamped copy (sha256 `f07188ca…`), so the latest link works now. The README keeps only the pitch, screenshots, quick start, privacy, upgrade and
+backup pointers, limits, license and forks; build, development and architecture notes moved to
+`docs/DEVELOPMENT.md`.
+
 ## Make a card: Christmas, New Year and Season's greetings — 2026-12-11
 
 Make a card has three seasonal templates, right after Birthday in the picker:
@@ -68,7 +82,7 @@ each album, folder and file you share, with every way it is shared:
 - household members and accounts;
 - email guests (hosted);
 - links and the album link;
-- an open add-photos link with its closing date (hosted);
+- an open add-photos link with its closing date (both editions as of the 2026-12-16 local implementation);
 - photographer links (hosted).
 
 Waiting access requests are highlighted, with a count on the section button.
@@ -99,11 +113,34 @@ An album's Link tab now asks who can use the link.
 - The owner can stop requests, replace the link or turn it off. Every failure
   reads like an unknown link.
 
-**Anyone can view** is the existing public link with the unified rules.
+The album Link tab opens with the active address for each link type. Creating another
+**Anyone can view** link keeps the others working. Owners can save a new expiry and download
+setting on an active view link while keeping its address and password. A people-with-access
+link or a guest upload link has one active address per album. Replacing it requires confirmation.
+Guest upload visibility and deadline changes save together and keep the address. Changing
+only the deadline preserves the current gallery and its viewing permissions.
 
-**Anyone can add photos** (hosted, owner, non-hidden albums) starts or extends
-the album's event-collection guest upload link for 1, 7 or 30 days. The QR sign
-and delivery stay under Event collection.
+**Anyone can add photos** lets the owner open an album for guest uploads for 1, 7 or 30 days.
+Both hosted and self-hosted offer the link without a Beta label. Owners share it from an active,
+visible album. Owners can also find, copy and close an active guest upload link in **Shared → Links**.
+Owners see album previews on guest upload rows. Links default to the last link change, newest first,
+falling back to the link creation time. Date created and Name are also available. Date grouping and
+filters follow the selected date. SQLite 53 and D1 0079 start tracking upload link dates. Older links
+without a recorded date appear last. SQLite can recover the last successful settings change from activity.
+Each guest can resume their own uploads in the same browser. Completed originals
+go to the owner's selected folder on disk or a connector. Closing stops in-flight uploads,
+and reopening issues a fresh link. SQLite schema 49 adds the self-hosted link and reservation
+metadata. SQLite 50 and D1 0076 add an optional gallery for each new upload link.
+SQLite 51 and D1 0077 track the link that received each upload, independently of its visibility.
+SQLite 52 and D1 0078 record the guest notice when an upload starts and version visibility changes.
+Transfers started on older pages stay private. Hosted connector originals require matching storage metadata.
+New links default to private. Owners can change visibility without changing a link, QR code or deadline.
+Sharing includes earlier and future completed contributions through that link. Enabling sharing
+or original downloads shows the owner how many existing uploads will become available.
+Switching back to private revokes gallery access. Closing and creating a fresh link starts an empty gallery.
+Other album items, uploads through earlier links and older files with no verified link stay out.
+
+The QR sign and delivery remain part of the hosted Event collection.
 
 Supporting changes:
 - Album links run on both runtimes (`server/album-links.ts`).
@@ -113,8 +150,7 @@ Supporting changes:
 - `access-request` joins the native inbox kinds; older apps show the generic
   push text.
 
-Not yet checked: real WhatsApp previews, App Link verification on a phone, and
-the add-photos panel in a browser test.
+Real WhatsApp previews and App Link verification on a phone remain to be checked.
 
 ## One rule set for links — 2026-12-10 (local)
 

@@ -12,9 +12,10 @@ import {diagnosticId} from '../src/lib/diagnostic-id';
 import {recipientDirectory,saveAccountContact,removeAccountContact,recipientAvatarAllowed,recipientPublicIdentity} from './recipient-directory';
 import {androidPasskeyOrigins} from './android-assetlinks';
 import {SERVER_INFO_PATH,serverInfo} from '../src/lib/server-info';
+import {HOME_ROUTES_PATH,HOME_ROUTE_PROOF_PATH,ROUTE_HEADER,ROUTED_READ,homeCookieName,homeIdentity,homeRoutesConfig,isHomeNetworkClient,matchLocalOrigin,proxiedRequest,routeProof,sessionSubject,sessionSubjectMatches,subjectKey,validNonce,validSubject} from './home-routes.ts';
 import {availableUpdate,fetchLatestRelease,readBuildInfo,releasesAddress,updateCheckEnabled,RELEASE_CHECK_INTERVAL,type AvailableUpdate} from '../src/lib/release-updates';
 import {isPasskeyPath,passkeyConfiguration,passkeyRoute,limitLocalPasskeys} from './passkey-routes';
-import {createAuthentication,browserSessionQuery,browserToken,sessionCookie} from './authentication.ts';
+import {createAuthentication,browserSessionQuery,sessionCookie} from './authentication.ts';
 import {acquireDataLock} from './data-lock';
 import {libraryShares} from './library-shares.ts';
 import {libraryFeed,libraryFeedMonths} from './library-feed';
@@ -49,13 +50,17 @@ import {deletionImpact,entryAudience} from './deletion-impact.ts';
 import {copyShareAddress,saveAddressSQL,sharedFiles} from './share-management';
 import { createAlbums } from './albums.ts';
 import {resolveDeviceBackupTarget,addDeviceBackupAlbumItem} from './device-backup.ts';
-import {editPath,rebuildEdit,revertInPlace,saveInPlace,saveLibraryPhoto,sendRawSource} from './edit-photo';
+import {editPath,rebuildEdit,revertInPlace,saveInPlace,saveLibraryPhoto,sendRawSource,verifyEditorOriginal} from './edit-photo';
 import {editRevision,storedRecipe,wantsOriginal} from '../media-container/photo-edit/in-place';
+import {guestObjectMarker,matchesGuestMarker} from './guest-object';
+import {galleryRoute,readGuestGallery} from './guest-gallery';
+import {createGuestLinks,guestRoute,guestVisitor} from './guest-uploads';
 import { createUploads } from './uploads.ts';
 import { createSharing } from './sharing.ts';
 import {SHARE_PAGE_PATH,albumLinkPreviewTags,sharePreviewTags,withSharePreview} from './share-preview.ts';
 import {linkDownloads,linkExpires,linkMinutes,linkPassword} from './link-rules.ts';
 import {ALBUM_LINK_PATH,albumLinkPreview,openAlbumLink,requestAlbumAccess} from './album-links.ts';
+import {listSortedShares} from './share-listing';
 import {sharingOverview} from './sharing-overview.ts';
 import { createTrash } from './trash.ts';
 import { Database } from 'bun:sqlite';
@@ -134,6 +139,41 @@ const authSecretPath=join(DATA,'auth-secret');
 const authSecret=process.env.BETTER_AUTH_SECRET||(existsSync(authSecretPath)?readFileSync(authSecretPath,'utf8').trim():randomBytes(32).toString('base64url'));
 if(!process.env.BETTER_AUTH_SECRET&&!existsSync(authSecretPath))writeFileSync(authSecretPath,authSecret,{mode:0o600,flag:'wx'});
 const authenticationCore=createAuthentication({get:async(sql,args=[])=>db.prepare(sql).get(...args),run:async(sql,args=[])=>db.prepare(sql).run(...args)},{password:{hash:passwordHash,verify:({password,hash})=>passwordMatches(password,hash)}});
+// Optional home-network listener: a faster route to this same server for members at home (docs/HOME_NETWORK.md).
+const HOME=homeRoutesConfig({LOCAL_ORIGINS:process.env.LOCAL_ORIGINS,HOME_PORT:process.env.HOME_PORT,PORT:process.env.PORT},PUBLIC_ORIGIN),homeId=homeIdentity(authSecret),homeRequests=new WeakSet();
+const isHome=req=>homeRequests.has(req);
+/** Origins a browser may send. The home listener also accepts the home address the request was sent to. */
+const allowedOrigins=req=>isHome(req)?[PUBLIC_ORIGIN,matchLocalOrigin(HOME.origins,req.headers.host)]:[PUBLIC_ORIGIN||`http://${req.headers.host}`];
+/** The origin a request belongs to: its allowed Origin header, otherwise the home address it was sent to. */
+function requestOrigin(req){
+  if(!isHome(req))return configuredOrigin(PUBLIC_ORIGIN,`http://${req.headers.host}`);
+  const origin=req.headers.origin;
+  if(typeof origin==='string'&&allowedOrigins(req).includes(origin))return origin;
+  return matchLocalOrigin(HOME.origins,req.headers.host);
+}
+/** Only a live browser session or an active device of an enabled member gets a route proof. */
+function activeRouteSubject(subject){
+  const [kind,id]=subject.split(':');
+  if(kind==='device')return !!db.prepare('SELECT 1 FROM device_sessions d JOIN users u ON u.id=d.owner WHERE d.id=? AND d.revoked_at IS NULL AND u.disabled=0').get(id);
+  // Signing out, a password change or reset, and disabling the member all delete these rows.
+  const userId=id.slice(0,36),tokens=db.prepare('SELECT s.token FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.user_id=? AND s.expires>? AND u.disabled=0').all(userId,now()).map(row=>row.token);
+  return sessionSubjectMatches(homeId.routeSecret,subject,userId,tokens);
+}
+/** The cookie a browser keeps its session in. A browser at a home address has its own, named after the port. */
+const browserCookieName=req=>isHome(req)?homeCookieName(matchLocalOrigin(HOME.origins,req.headers.host)):'openbacky_session';
+/**
+ * The session token a request carries. At home, the Android app's routed reads carry the public session
+ * cookie and say so with a header that pages elsewhere can't add; a repeated cookie is refused there, because
+ * another app on the same address could have planted one.
+ */
+function sessionToken(req){
+  const routedRead=isHome(req)&&req.headers[ROUTE_HEADER.toLowerCase()]===ROUTED_READ&&['GET','HEAD'].includes(req.method);
+  const name=routedRead?'openbacky_session':browserCookieName(req);
+  const found=(req.headers.cookie||'').split(';').map(value=>value.trim()).filter(value=>value.startsWith(name+'=')).map(value=>value.slice(name.length+1));
+  return isHome(req)&&found.length!==1?undefined:found[0];
+}
+// A plain-HTTP home address can't keep a Secure cookie, so cookies follow the request's own origin there.
+const secureFor=req=>isHome(req)?requestOrigin(req).startsWith('https://'):!!SECURE;
 const userCount = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
 function entitlements(){const row=db.prepare("SELECT * FROM workspace_entitlements WHERE workspace='installation'").get()||{};return{definitionVersion:ENTITLEMENT_VERSION,maxStorageBytes:row.max_storage_bytes??entitlementDefaults.maxStorageBytes,maxUploadBytes:row.max_upload_bytes??entitlementDefaults.maxUploadBytes,maxMembers:row.max_members??entitlementDefaults.maxMembers,maxConnectors:row.max_connectors??entitlementDefaults.maxConnectors,maxPrivateShares:row.max_private_shares??entitlementDefaults.maxPrivateShares};}
 function entitlementInput(data){const names={maxStorageBytes:'max_storage_bytes',maxUploadBytes:'max_upload_bytes',maxMembers:'max_members',maxConnectors:'max_connectors',maxPrivateShares:'max_private_shares'},values={};for(const [name,column] of Object.entries(names)){const value=data[name];if(value!==undefined&&(!Number.isSafeInteger(value)||value<1))throw error(400,`${name} must be a positive integer.`);values[column]=value??null;}return values;}
@@ -203,17 +243,17 @@ function session(req) {
     if(!row.device_last_used||stamp-row.device_last_used>=DEVICE_LAST_USED_WRITE_INTERVAL_MS)db.prepare('UPDATE device_sessions SET last_used=? WHERE id=? AND revoked_at IS NULL AND (last_used IS NULL OR last_used<=?)').run(stamp,actor.deviceSessionId,stamp-DEVICE_LAST_USED_WRITE_INTERVAL_MS);
     return actor;
   }
-  const token = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('openbacky_session='))?.slice(18);
+  const token = sessionToken(req);
   if (!token) return null;
   const user=db.prepare(browserSessionQuery()).get(hash(token), now());
   return user?{...user,kind:'browser'}:null;
 }
-function cookie(token, maxAge = 604800) { return sessionCookie(token,!!SECURE,maxAge); }
+function cookie(token, maxAge = 604800, secure = !!SECURE, name = 'openbacky_session') { const value=sessionCookie(token,secure,maxAge); return name==='openbacky_session'?value:name+value.slice('openbacky_session'.length); }
 async function newSession(user, res, token=null) {
   res.authActor=user.id;
   db.prepare('DELETE FROM sessions WHERE expires<?').run(now());
   token ||= await authenticationCore.issue(user.id);
-  json(res, 200, { user: safeUser(user) }, { 'Set-Cookie': cookie(token) });
+  json(res, 200, { user: safeUser(user) }, { 'Set-Cookie': cookie(token, undefined, res.secureCookie ?? !!SECURE, res.sessionCookieName) });
 }
 async function passwordHash(password) {
   const salt = randomBytes(16).toString('hex');
@@ -260,12 +300,13 @@ async function authentication(req, res, action) {
     throw err;
   } finally { authBusy--; }
 }
-async function download(req, res, entry, inline=false) {
-  if(!inline&&new URL(req.url,'http://localhost').searchParams.get('quality')==='preview'){
+async function download(req, res, entry, inline=false,guestOriginal=false) {
+  const videoURL=new URL(guestOriginal?'/?original=1':req.url,'http://localhost');
+  if(!inline&&videoURL.searchParams.get('quality')==='preview'){
     if(media.info(entry).kind!=='image')throw error(400,'Reduced-size downloads are available for images only.');const result=media.thumbnail(entry,'viewer');if(!result.file)throw error(409,'The preview is not ready. Try again or download Original.');
     res.writeHead(200,{'Content-Type':'image/webp','Content-Length':statSync(result.file).size,'Cache-Control':'private, no-store','Content-Disposition':`attachment; filename="preview.webp"; filename*=UTF-8''${encodeURIComponent(entry.name.replace(/\.[^.]+$/,'')+'-preview.webp').replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16))}`});if(req.method==='HEAD')return res.end();const stream=createReadStream(result.file);stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
   }
-  const videoURL=new URL(req.url,'http://localhost');if(videoURL.searchParams.has('video'))return video.serve(req,res,entry,videoURL);
+  if(videoURL.searchParams.has('video'))return video.serve(req,res,entry,videoURL);
   if(!inline&&entry.edit_key&&!wantsOriginal(videoURL))return downloadEdit(req,res,entry,videoURL);
   const path = join(BLOBS, entry.id);
   if (!entry.connector_id && !existsSync(path)) throw error(404, 'File data is unavailable.');
@@ -300,6 +341,9 @@ async function download(req, res, entry, inline=false) {
     status = 206;
   }
   const remote = entry.connector_id && !(viewer&&req.method==='HEAD') ? await storage.get(entry, status === 206 ? `bytes=${start}-${end}` : undefined) : null;
+  if(guestOriginal&&remote&&!matchesGuestMarker(remote,guestObjectMarker(entry.id,entry.object_key))){
+    remote.Body.destroy();throw error(404,'File data is unavailable.');
+  }
   if(viewer&&remote)viewerHeaders=originalCacheHeaders(entry,remote.ContentLength===size?objectFingerprintRevision(remote):null);
   res.writeHead(status, {
     'Content-Type': inline ? videoMime(entry) : 'application/octet-stream', 'Content-Length': size ? end - start + 1 : 0,
@@ -344,12 +388,18 @@ async function moveFileStorage(entry, connectorId, parent, name, beforeCommit=()
   if(duplicate)throw error(409,`A file or folder named "${name}" already exists at the destination.`);
   const reserved=!connectorId&&entry.connector_id?Number(entry.size||0):0;
   if(reserved){const pending=db.prepare("SELECT COALESCE(SUM(size),0) n FROM upload_sessions WHERE owner=? AND connector_id IS NULL AND status!='complete' AND expires>?").get(entry.owner,now()).n,batches=db.prepare("SELECT COALESCE(SUM(reserved_bytes),0) n FROM batch_operations WHERE owner=? AND destination_connector IS NULL AND status IN ('pending','running')").get(entry.owner).n;if(used(entry.owner)+pending+batches+(reservations.get(entry.owner)||0)+reserved>entitlements().maxStorageBytes)throw error(413,'Storage quota exceeded.');reservations.set(entry.owner,(reservations.get(entry.owner)||0)+reserved);}
+  const guestFile=!!db.prepare('SELECT 1 FROM album_guest_files WHERE entry_id=?').get(entry.id);
   const temporary=join(BLOBS,`${entry.id}.moving`), sourcePath=join(BLOBS,entry.id);
   let object=null,targetWritten=false,committed=false;
   try {
-    if(entry.connector_id){const source=await storage.get(entry);await pipeline(source.Body,createWriteStream(temporary,{flags:'wx',mode:0o600}));}
+    if(entry.connector_id){
+      const source=await storage.get(entry);
+      if(guestFile&&entry.object_key!==storage.objectKey(entry.connector_id,entry.id)&&!matchesGuestMarker(source,guestObjectMarker(entry.id,entry.object_key))){
+        source.Body.destroy();throw error(404,'File data is unavailable.');
+      }
+      await pipeline(source.Body,createWriteStream(temporary,{flags:'wx',mode:0o600}));}
     const uploadPath=entry.connector_id?temporary:sourcePath;
-    if(connectorId){object=await storage.put({...entry,connector_id:connectorId},uploadPath);storage.complete(entry.id);}
+    if(connectorId){object=await storage.put({...entry,connector_id:connectorId},uploadPath,undefined,guestFile);storage.complete(entry.id);}
     else renameSync(temporary,sourcePath);
     targetWritten=true;
     const current=getEntry(entry.id,entry.owner);if(!entryAvailable(db,current)||current.modified!==entry.modified||current.connector_id!==entry.connector_id||current.object_key!==entry.object_key||current.version_id!==entry.version_id)throw error(403,'The source file is no longer available.');storage.assertConnector(connectorId,entry.owner);if(parent){const target=getEntry(parent,entry.owner);if(target.kind!=='folder'||target.connector_id!==connectorId)throw error(409,'The destination folder changed.');}beforeCommit();
@@ -527,7 +577,7 @@ async function mediaRequest(req,res,url,entry,action,publicShare=false,viewerId=
   if(action==='/thumbnail'){
     const requested=url.searchParams.get('variant'),legacy=Number(url.searchParams.get('size')||420),variant=requested||`legacy-${[320,420,768].includes(legacy)?legacy:420}`;
     const result=media.thumbnail(entry,variant);
-    if(!result.file)return json(res,result.status==='failed'?422:202,result,{'Retry-After':'3'});
+    if(!result.file)return json(res,result.status==='failed'?422:202,galleryRoute.test(url.pathname)?{status:result.status}:result,{'Retry-After':'3'});
     // Every caller has already checked the current route-specific grant/session.
     const privatePreview=/^\/api\/(entries|albums|received|public|guest|folder-guest)\//.test(url.pathname);
     const etag=previewEtag(result.file),previewHeaders={'Content-Type':'image/webp','Content-Length':statSync(result.file).size,'Cache-Control':'private, no-store','Vary':'Cookie','ETag':etag,'X-Preview-Layout':entry.thumbnail_uncropped?'uncropped':'legacy',...(Number.isFinite(entry.focal_x)&&Number.isFinite(entry.focal_y)?{'X-Preview-Focal':`${entry.focal_x},${entry.focal_y}`}:{}),...(privatePreview&&!result.fallback?{'X-Preview-Cache':'private'}:{}),...(result.fallback?{'X-Preview-Fallback':result.file.endsWith('320.webp')?'320':'420'}:{}),...(result.fallbackFailed?{'X-Preview-Upgrade':'failed'}:{})};
@@ -582,11 +632,14 @@ async function recipientSocial(req,res,url,actor,id,action){const grant=db.prepa
 const albumLinkDeps=()=>({db:catalogDb,vault:storage.shareVault,digest:hash,random:()=>randomBytes(32).toString('base64url'),now:Date.now,sameHouseholdSQL:'1'});
 const catalogDb={all:async(sql,args=[])=>db.prepare(sql).all(...args),get:async(sql,args=[])=>db.prepare(sql).get(...args),run:async(sql,args=[])=>db.prepare(sql).run(...args)};
 let albums;
+const guestLinks=createGuestLinks(db,storage.shareVault,PUBLIC_ORIGIN);
 const uploads=createUploads(db,DATA,{storage,media,maxFile:()=>entitlements().maxUploadBytes,quota:()=>entitlements().maxStorageBytes,reserved:owner=>(reservations.get(owner)||0)+db.prepare("SELECT COALESCE(SUM(reserved_bytes),0) n FROM batch_operations WHERE owner=? AND destination_connector IS NULL AND status IN ('pending','running')").get(owner).n,scheduleBatch,legacyBusy:id=>activeUploadIds.has(id),validateName:nameOf,validateParent:parentOf,connectorFor,async authorizeRequest(req,entry){const actor=session(req);if(!actor)throw error(401,'Sign in to continue.');assertDeviceUploadScope(actor,entry);if(actor.id===entry.owner&&(req.method==='DELETE'||(req.method==='GET'&&entry.personal_copy_batch))){users.active(entry.owner);return;}if(entry.personal_copy_batch&&actor.id!==entry.contributor)throw error(403,'This upload belongs to another contributor.');if(entry.folder_share_id){if(!actor)throw error(401,'Sign in to continue.');await sharedFolder(catalogDb,actor,entry.folder_share_id,entry.parent,true);}else if(entry.album_share_id){if(!actor)throw error(401,'Sign in to continue.');const grant=db.prepare("SELECT r.*,a.archived FROM recipient_shares r JOIN albums a ON a.id=r.album_id AND a.owner=r.owner JOIN users o ON o.id=r.owner AND o.disabled=0 WHERE r.id=? AND r.recipient=? AND r.permission IN ('CONTRIBUTE','MANAGE') AND (r.expires_at IS NULL OR r.expires_at>?)").get(entry.album_share_id,actor.id,now());if(!grant||grant.album_id!==entry.album_id||grant.owner!==entry.owner||grant.archived)throw error(403,'Album contribution access changed.');}else if(entry.album_id)albums.permission(actor,db.prepare('SELECT * FROM albums WHERE id=?').get(entry.album_id),'contribute');else authorize({actor,space:entry.owner,action:'write'});users.active(entry.owner);parentOf(entry.parent,entry.owner);storage.assertConnector(entry.connector_id,entry.owner);}});
 albums=createAlbums(db,{storage,media,json,body,download,mediaRequest,session,albumLinks:albumLinkDeps,hashPassword:async password=>{if(authBusy>=4)throw error(429,'Server is busy. Try again shortly.');authBusy++;try{return await passwordHash(password);}finally{authBusy--;}},copyAddress:(owner,id)=>copyShareAddress(catalogDb,{id:owner},id,false,storage.shareVault),async saveCopy(entry,actor,input,beforeCommit){const targetParent=parentOf(input.parent,actor.id),parentEntry=targetParent?getEntry(targetParent,actor.id):null,targetConnector=storage.assertConnector(parentEntry?parentEntry.connector_id:input.connectorId||null,actor.id),name=Object.hasOwn(input,'name')?nameOf(input.name):entry.name,pending=db.prepare("SELECT COALESCE(SUM(size),0) n FROM upload_sessions WHERE owner=? AND connector_id IS NULL AND status!='complete' AND expires>?").get(actor.id,now()).n,batches=db.prepare("SELECT COALESCE(SUM(reserved_bytes),0) n FROM batch_operations WHERE owner=? AND destination_connector IS NULL AND status IN ('pending','running')").get(actor.id).n;if(!targetConnector&&used(actor.id)+pending+batches+(reservations.get(actor.id)||0)+entry.size>entitlements().maxStorageBytes)throw error(413,'Storage quota exceeded.');return copyEntryTree(entry,targetConnector,targetParent,actor.id,name,{beforeCommit});}});
-const publicSharing=createSharing(db,{passwordMatches,json,body,download,mediaRequest,media,secure:SECURE});
+const publicSharing=createSharing(db,{passwordMatches,json,body,download,mediaRequest,media,secure:secureFor});
 const albumVideos=localAlbumFilms(catalogDb,DATA,BLOBS,storage);
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
+  res.secureCookie=secureFor(req);
+  res.sessionCookieName=browserCookieName(req);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -608,16 +661,23 @@ const server = http.createServer(async (req, res) => {
     if (path === '/.well-known/assetlinks.json') return json(res, 404, { error: 'Not found.' });
     // Without PUBLIC_ORIGIN the canonical address is unknown (a request's Host can be a proxy-internal name), so
     // apps keep the address they were given instead of following a guess.
-    if (path === SERVER_INFO_PATH && method === 'GET') { const effective=configuredOrigin(PUBLIC_ORIGIN, `http://${req.headers.host}`);
+    if (path === SERVER_INFO_PATH && method === 'GET') { const effective=requestOrigin(req);
       return json(res, 200, serverInfo({edition:'self-hosted',version:RELEASE.version,revision:RELEASE.revision,origin:PUBLIC_ORIGIN||null,features:{deviceBackup:true,nativePush:nativePushCapability('self-hosted').available,
-        passkeys:passkeyConfiguration(effective,authSecret,androidPasskeyOrigins())!==null,emailSignIn:false,googleSignIn:false}})); }
+        passkeys:!isHome(req)&&passkeyConfiguration(effective,authSecret,androidPasskeyOrigins())!==null,emailSignIn:false,googleSignIn:false,homeRoutes:!!HOME}})); }
+    // Only the home listener answers, so the answer can't be fetched through the public address and replayed elsewhere.
+    if (path === HOME_ROUTE_PROOF_PATH && method === 'GET') {
+      if(!isHome(req))throw Object.assign(Error('Not found.'),{status:404});
+      const nonce=url.searchParams.get('nonce'),subject=url.searchParams.get('subject');
+      if(!validNonce(nonce)||!validSubject(subject))throw Object.assign(Error('Send a nonce of 16–128 URL-safe characters and a route subject.'),{status:400});
+      if(!activeRouteSubject(subject))throw Object.assign(Error('Not found.'),{status:404});
+      return json(res,200,{instanceId:homeId.instanceId,proof:routeProof(subjectKey(homeId.routeSecret,subject),nonce)});
+    }
     if (req.headers.authorization) {
       if (req.headers['x-openbacky'] !== '1') throw error(403, 'Request verification failed.');
       assertDeviceOrigin(configuredOrigin(PUBLIC_ORIGIN, `http://${req.headers.host}`), req.headers.origin);
     } else if (!['GET', 'HEAD'].includes(method)) {
       if (req.headers['x-openbacky'] !== '1') throw error(403, 'Request verification failed.');
-      const allowed = PUBLIC_ORIGIN || `http://${req.headers.host}`;
-      if (req.headers.origin && req.headers.origin !== allowed) throw error(403, 'Origin is not allowed.');
+      if (req.headers.origin && !allowedOrigins(req).includes(req.headers.origin)) throw error(403, 'Origin is not allowed.');
       if (req.headers['sec-fetch-site'] === 'cross-site') throw error(403, 'Cross-site request blocked.');
     }
     const deviceActivate=/^\/api\/device-sessions\/([0-9a-f-]{36})\/activate$/.exec(path);
@@ -630,16 +690,27 @@ const server = http.createServer(async (req, res) => {
     if(req.headers.authorization&&path.startsWith('/api/auth/')&&path!=='/api/auth/status')throw deviceFail(403,'DEVICE_SCOPE_DENIED');
     if(isPasskeyPath(path)){
       const headers=new Headers();for(const[name,value]of Object.entries(req.headers))if(typeof value==='string')headers.set(name,value);
-      const result=await passkeyRoute({path,method,headers,data:method==='POST'?await body(req):{},user:session(req),store:catalogDb,configuration:passkeyConfiguration(PUBLIC_ORIGIN||`http://${req.headers.host}`,authSecret,androidPasskeyOrigins()),safeUser,limit:()=>limitLocalPasskeys(req.socket.remoteAddress||'unknown')});
+      const result=await passkeyRoute({path,method,headers,data:method==='POST'?await body(req):{},user:session(req),store:catalogDb,configuration:isHome(req)?null:passkeyConfiguration(PUBLIC_ORIGIN||`http://${req.headers.host}`,authSecret,androidPasskeyOrigins()),safeUser,limit:()=>limitLocalPasskeys(req.socket.remoteAddress||'unknown')});
       return json(res,result.status,result.body,result.cookies.length?{'Set-Cookie':result.cookies}:{});
     }
-    if (path === '/api/auth/status' && method === 'GET') {const user=req.headers.authorization?session(req):await authenticationCore.actor(browserToken(req.headers.cookie));const setupRequired=!userCount();return json(res, 200, { setupRequired, ...(setupRequired&&setupKeyProblem()?{setupKeyHelp:setupKeyProblem()}:{}), user: user ? safeUser(user) : null });}
+    if (path === '/api/auth/status' && method === 'GET') {const user=req.headers.authorization?session(req):await authenticationCore.actor(sessionToken(req));const setupRequired=!userCount();return json(res, 200, { setupRequired, ...(setupRequired&&setupKeyProblem()?{setupKeyHelp:setupKeyProblem()}:{}), user: user ? safeUser(user) : null });}
     if (['/api/auth/setup', '/api/auth/login'].includes(path) && method === 'POST') return await authentication(req, res, path.split('/').at(-1));
     if (path === '/api/auth/logout' && method === 'POST') {
-      const token = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('openbacky_session='))?.slice(18);
+      const token = sessionToken(req);
       await authenticationCore.revoke(token);
-      return json(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
+      return json(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0, secureFor(req), browserCookieName(req)) });
     }
+    const gallery=galleryRoute.exec(path);
+    if(gallery){
+      if(req.headers.authorization||(method!=='GET'&&!(method==='HEAD'&&gallery[5]==='thumbnail')))throw error(404,'This guest gallery is unavailable.');
+      const token=/(?:^|;\s*)event_collect=([^;]+)/.exec(req.headers.cookie||'')?.[1];
+      const result=await readGuestGallery(catalogDb,false,gallery,url,token,hash);
+      if(result.page)return json(res,200,result.page);
+      if(result.action==='thumbnail')return await mediaRequest(req,res,url,result.entry,'/thumbnail',true);
+      return await download(req,res,result.entry,false,true);
+    }
+    const collect=guestRoute.exec(path);
+    if(collect)return await guestVisitor(req,res,collect,{links:guestLinks,uploads,body:rawJson,json,cookie,validateName:nameOf});
     const publicMatch = /^\/api\/public\/([A-Za-z0-9_-]{43})(\/(?:download|thumbnail|media|playback|stream|unlock))?$/.exec(path);
     if(publicMatch)return await publicSharing(req,res,url,publicMatch);
     // Album links work signed out (to sign in or show an opted-in title) and signed in (to open or ask).
@@ -652,13 +723,13 @@ const server = http.createServer(async (req, res) => {
         url.searchParams.set('variant','library');return await mediaRequest(req,res,url,cover,'/thumbnail',true);
       }
       if(req.headers.authorization)throw error(403,'Open the album link in openBacky.');
-      const viewer=await authenticationCore.actor(browserToken(req.headers.cookie));
+      const viewer=await authenticationCore.actor(sessionToken(req));
       if(!action&&method==='GET')return json(res,200,await openAlbumLink(albumLinkDeps(),token,viewer));
       if(action==='/requests'&&method==='POST'){if(!viewer)throw error(401,'Sign in to ask for access.');return json(res,200,await requestAlbumAccess(albumLinkDeps(),token,viewer));}
       throw error(405,'Method not allowed.');
     }
     if (path.startsWith('/api/')) {
-      const actor = req.headers.authorization?session(req):await authenticationCore.actor(browserToken(req.headers.cookie));
+      const actor = req.headers.authorization?session(req):await authenticationCore.actor(sessionToken(req));
       if(actor&&!actor.kind)actor.kind='browser';
       if (!actor) throw error(401, 'Sign in to continue.');
       if(path==='/api/auth/password'&&method==='POST'){if(actor.kind==='device')throw deviceFail(403,'DEVICE_SCOPE_DENIED');return await newSession(await users.changePassword(actor,await body(req)),res);}
@@ -716,7 +787,7 @@ const server = http.createServer(async (req, res) => {
       }
       const searchResult=searchResponse(url,method,catalogDb,actor);
       if(searchResult){const result=await searchResult;res.writeHead(result.status,Object.fromEntries(result.headers));return res.end(await result.text());}
-      if(path==='/api/push'){const input=method==='POST'?await body(req):{},latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');const token=(req.headers.cookie||'').split(';').map(value=>value.trim()).find(value=>value.startsWith('openbacky_session='))?.slice(18);return json(res,200,await pushRoute(catalogDb,process.env,latest.id,hash(token||''),method,input));}
+      if(path==='/api/push'){const input=method==='POST'?await body(req):{},latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');const token=sessionToken(req);return json(res,200,await pushRoute(catalogDb,process.env,latest.id,hash(token||''),method,input));}
       if(path.startsWith('/api/organization/tags')){
         const input=method==='GET'?{}:await body(req),latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Your session changed. Sign in again.');
         const result=await tagRoute({all:async(sql,args=[])=>db.prepare(sql).all(...args),get:async(sql,args=[])=>db.prepare(sql).get(...args),run:async(sql,args=[])=>db.prepare(sql).run(...args)},latest,url,method,input,async(albumId,entryId,action)=>{
@@ -726,6 +797,13 @@ const server = http.createServer(async (req, res) => {
         });if(result)return json(res,200,result);
       }
       if(path==='/api/profile'&&method==='PATCH')return json(res,200,{user:safeUser(users.updateProfile(actor,await body(req)))});
+      // The route key only travels over the public address, never over a plain-HTTP home listener.
+      if(path===HOME_ROUTES_PATH&&method==='GET'){
+        if(isHome(req))throw error(404,'Not found.');
+        if(!HOME)return json(res,200,{routes:[]});
+        const subject=actor.kind==='device'?`device:${actor.deviceSessionId}`:sessionSubject(homeId.routeSecret,actor.id,hash(sessionToken(req)||''));
+        return json(res,200,{instanceId:homeId.instanceId,subject,routeKey:subjectKey(homeId.routeSecret,subject),routes:HOME.origins});
+      }
       if(path==='/api/release'&&method==='GET')return json(res,200,{edition:'self-hosted',version:RELEASE.version,...(actor.role==='ADMIN'?{update:availableUpdate(RELEASE.version,latestRelease)}:{})});
       if(path==='/api/entitlements'&&method==='GET')return json(res,200,{entitlements:entitlements()});
       if(path==='/api/entitlements'&&method==='PATCH'){users.admin(actor);const values=entitlementInput(await body(req));db.prepare(`INSERT INTO workspace_entitlements(workspace,definition_version,max_storage_bytes,max_upload_bytes,max_members,max_connectors,max_private_shares,updated,updated_by) VALUES('installation',?,?,?,?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET definition_version=excluded.definition_version,max_storage_bytes=excluded.max_storage_bytes,max_upload_bytes=excluded.max_upload_bytes,max_members=excluded.max_members,max_connectors=excluded.max_connectors,max_private_shares=excluded.max_private_shares,updated=excluded.updated,updated_by=excluded.updated_by`).run(ENTITLEMENT_VERSION,values.max_storage_bytes,values.max_upload_bytes,values.max_members,values.max_connectors,values.max_private_shares,now(),actor.id);audit(db,{actor:actor.id,space:actor.id,action:'PATCH /api/entitlements',target:'installation',requestId});return json(res,200,{entitlements:entitlements()});}
@@ -750,12 +828,12 @@ const server = http.createServer(async (req, res) => {
       const recipientShare=/^\/api\/recipient-shares\/([a-f0-9-]{36})$/.exec(path);if(recipientShare&&method==='PATCH'){const data=await body(req),latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');const grant=db.prepare('SELECT r.*,e.kind FROM recipient_shares r LEFT JOIN entries e ON e.id=r.entry_id WHERE r.id=?').get(recipientShare[1]);if(!grant)throw error(404,'Private share not found.');if(grant.album_id){const album=db.prepare('SELECT * FROM albums WHERE id=? AND owner=?').get(grant.album_id,grant.owner);if(!album)throw error(404,'Album not found.');albums.permission(latest,album,'share-external');}else if(grant.owner!==latest.id)throw error(404,'Private share not found.');const permission=folderPermission(data.permission===undefined?grant.permission:data.permission,grant.kind||'album');if(data.allowDownload!==undefined&&typeof data.allowDownload!=='boolean')throw error(400,'Choose whether downloads are allowed.');const expiresAt=data.hours===undefined?grant.expires_at:recipientExpiry(data.hours,now(),true);db.prepare('UPDATE recipient_shares SET permission=?,allow_download=?,expires_at=? WHERE id=? AND owner=?').run(permission,data.allowDownload===undefined?grant.allow_download:Number(data.allowDownload),expiresAt,grant.id,grant.owner);audit(db,{actor:latest.id,space:grant.owner,action:'PATCH /api/recipient-shares/[share]',target:grant.id,requestId});return json(res,200,{ok:true,expiresAt});}if(recipientShare&&method==='DELETE'){const latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');const grant=db.prepare('SELECT * FROM recipient_shares WHERE id=?').get(recipientShare[1]);if(!grant)throw error(404,'Private share not found.');if(grant.album_id){const album=db.prepare('SELECT * FROM albums WHERE id=? AND owner=?').get(grant.album_id,grant.owner);if(!album)throw error(404,'Album not found.');albums.permission(latest,album,'share-external');}else if(grant.owner!==latest.id)throw error(404,'Private share not found.');const result=db.prepare('DELETE FROM recipient_shares WHERE id=? AND owner=?').run(grant.id,grant.owner);if(!result.changes)throw error(404,'Private share not found.');audit(db,{actor:latest.id,space:grant.owner,action:'DELETE /api/recipient-shares/[share]',target:recipientShare[1],requestId});return json(res,200,{ok:true});}
       const receivedAlbumRoute=/^\/api\/received\/([a-f0-9-]{36})\/(uploaders|tags|candidates|items)$/.exec(path);
       if(receivedAlbumRoute){const [,id,action]=receivedAlbumRoute;
-        if(action==='items'&&method==='POST'){const input=await body(req),latest=session(req);if(!latest||latest.id!==actor.id||latest.kind==='device')throw error(401,'Sign in to continue.');const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('openbacky_session='))?.slice(18)||'';const result=await addReceivedAlbumItem(catalogDb,latest,id,input,false,receivedAlbumSessionGuard(latest,hash(token)));audit(db,{actor:latest.id,space:latest.id,action:'POST /api/received/[share]/items',target:input.entryId,requestId});return json(res,200,result);}
+        if(action==='items'&&method==='POST'){const input=await body(req),latest=session(req);if(!latest||latest.id!==actor.id||latest.kind==='device')throw error(401,'Sign in to continue.');const token=sessionToken(req)||'';const result=await addReceivedAlbumItem(catalogDb,latest,id,input,false,receivedAlbumSessionGuard(latest,hash(token)));audit(db,{actor:latest.id,space:latest.id,action:'POST /api/received/[share]/items',target:input.entryId,requestId});return json(res,200,result);}
         if(method!=='GET'||action==='items')throw error(405,'Method not allowed.');return json(res,200,action==='candidates'?await receivedAlbumCandidates(catalogDb,actor,id,url):await receivedAlbumBrowse(catalogDb,actor,id,url,false,action));
       }
       const folderItem=/^\/api\/received\/([a-f0-9-]{36})\/items\/([a-f0-9-]{36})$/.exec(path);
       if(folderItem&&['DELETE','PATCH'].includes(method)){
-        const input=method==='PATCH'?await body(req):{},latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');if(method==='DELETE'&&db.prepare('SELECT 1 FROM recipient_shares WHERE id=? AND album_id IS NOT NULL').get(folderItem[1])&&await removeReceivedAlbumReference(catalogDb,latest,folderItem[1],folderItem[2],receivedAlbumSessionGuard(latest,hash((req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('openbacky_session='))?.slice(18)||''))))return json(res,200,{ok:true});const albumContribution=db.prepare("SELECT r.*,e.id entry_id FROM recipient_shares r JOIN albums a ON a.id=r.album_id AND a.owner=r.owner AND a.archived=0 JOIN album_items i ON i.album_id=a.id AND i.entry_id=? AND i.contributor=r.recipient JOIN entries e ON e.id=i.entry_id AND e.owner=r.owner AND e.contributed_by=r.recipient AND e.deleted_at IS NULL WHERE r.id=? AND r.recipient=? AND r.permission='CONTRIBUTE' AND (r.expires_at IS NULL OR r.expires_at>?)").get(folderItem[2],folderItem[1],latest.id,now());if(albumContribution){if(method!=='DELETE')throw error(403,'External album contributors can remove only their own uploads.');db.transaction(()=>{db.prepare('DELETE FROM album_items WHERE album_id=? AND entry_id=?').run(albumContribution.album_id,albumContribution.entry_id);db.prepare('UPDATE entries SET deleted_at=?,trash_root=? WHERE id=? AND owner=?').run(now(),albumContribution.entry_id,albumContribution.entry_id,albumContribution.owner);db.prepare('DELETE FROM shares WHERE entry_id=?').run(albumContribution.entry_id);})();audit(db,{actor:latest.id,space:albumContribution.owner,action:'DELETE /api/received/[share]/items/[entry]',target:albumContribution.entry_id,requestId});return json(res,200,{ok:true});}const {grant,entry}=await sharedFolder(catalogDb,latest,folderItem[1],folderItem[2],true);if(entry.kind!=='file')throw error(400,'Manage individual files in this shared folder.');
+        const input=method==='PATCH'?await body(req):{},latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');if(method==='DELETE'&&db.prepare('SELECT 1 FROM recipient_shares WHERE id=? AND album_id IS NOT NULL').get(folderItem[1])&&await removeReceivedAlbumReference(catalogDb,latest,folderItem[1],folderItem[2],receivedAlbumSessionGuard(latest,hash(sessionToken(req)||''))))return json(res,200,{ok:true});const albumContribution=db.prepare("SELECT r.*,e.id entry_id FROM recipient_shares r JOIN albums a ON a.id=r.album_id AND a.owner=r.owner AND a.archived=0 JOIN album_items i ON i.album_id=a.id AND i.entry_id=? AND i.contributor=r.recipient JOIN entries e ON e.id=i.entry_id AND e.owner=r.owner AND e.contributed_by=r.recipient AND e.deleted_at IS NULL WHERE r.id=? AND r.recipient=? AND r.permission='CONTRIBUTE' AND (r.expires_at IS NULL OR r.expires_at>?)").get(folderItem[2],folderItem[1],latest.id,now());if(albumContribution){if(method!=='DELETE')throw error(403,'External album contributors can remove only their own uploads.');db.transaction(()=>{db.prepare('DELETE FROM album_items WHERE album_id=? AND entry_id=?').run(albumContribution.album_id,albumContribution.entry_id);db.prepare('UPDATE entries SET deleted_at=?,trash_root=? WHERE id=? AND owner=?').run(now(),albumContribution.entry_id,albumContribution.entry_id,albumContribution.owner);db.prepare('DELETE FROM shares WHERE entry_id=?').run(albumContribution.entry_id);})();audit(db,{actor:latest.id,space:albumContribution.owner,action:'DELETE /api/received/[share]/items/[entry]',target:albumContribution.entry_id,requestId});return json(res,200,{ok:true});}const {grant,entry}=await sharedFolder(catalogDb,latest,folderItem[1],folderItem[2],true);if(entry.kind!=='file')throw error(400,'Manage individual files in this shared folder.');
         if(method==='DELETE'){if(grant.permission!=='MANAGE'&&(entry.contributed_by!==latest.id||entry.contribution_root!==grant.entry_id))throw error(403,'You can only remove your own contributions.');trash.remove(entry);}
         else{if(grant.permission!=='MANAGE')throw error(403,'Managing this folder requires manager access.');const destination=Object.hasOwn(input,'parent')?(await sharedFolder(catalogDb,latest,grant.id,input.parent,true)).entry:null;if(destination&&destination.kind!=='folder')throw error(400,'Choose a destination folder.');db.prepare('UPDATE entries SET name=?,parent=?,modified=? WHERE id=?').run(input.name===undefined?entry.name:nameOf(input.name),destination?.id||entry.parent,now(),entry.id);}
         audit(db,{actor:latest.id,space:grant.owner,action:method+' /api/received/[share]/items/[entry]',target:entry.id,requestId});return json(res,200,{ok:true});
@@ -778,6 +856,14 @@ const server = http.createServer(async (req, res) => {
           return await albumVideos.play(req,res,result.asset,url.searchParams.has('download'),result.title);
         }
         albumVideos.wake();return json(res,200,result);
+      }
+      const guestManager=/^\/api\/albums\/([a-f0-9-]{36})\/event$/.exec(path);
+      if(guestManager){
+        if(!['GET','POST'].includes(method))throw error(405,'Method not allowed.');
+        const input=method==='POST'?await body(req):null,latest=session(req);
+        if(!latest||latest.id!==actor.id||latest.must_change_password)throw error(403,'Sign in again.');
+        if(input){auditActor=latest.id;auditAction='POST /api/albums/[album]/event';auditTarget=guestManager[1];}
+        return json(res,200,guestLinks.manage(guestManager[1],latest,input));
       }
       if(path==='/api/albums')return await albums.handle(req,res,url,actor,null);
       const albumMatch=/^\/api\/albums\/([a-f0-9-]{36})(?:\/(grants|links|items|order|reactions|candidates|uploaders|member-link|access-requests)(?:\/([a-f0-9-]{36})(?:\/(download|thumbnail|media|playback|stream|favourite|copy|replace))?)?)?$/.exec(path);
@@ -945,26 +1031,23 @@ const server = http.createServer(async (req, res) => {
           const saved=await saveInPlace({entry,data:await body(req),storage,blobs:BLOBS,edits:EDITS,db,check,quota,refresh});
           return json(res,200,{entry:withoutUploader(getEntry(saved.id,user.id))});
         }
-        if(match[2]==='/edit-source'){
-          // A camera RAW opened in the editor: the picture it edits. A saved copy is rendered from the same picture.
-          if(method!=='GET')throw error(405,'Method not allowed.');
+        if(match[2]==='/edit-source'||match[2]==='/edited-copy'){
+          const copy=match[2]==='/edited-copy';
+          if(method!==(copy?'POST':'GET'))throw error(405,'Method not allowed.');
           if(actor.kind==='device'||actor.id!==user.id)throw error(403,'Edit a photo in your own Library.');
-          authorize({actor,space:user.id,entry,action:'download'});
-          if(entry.connector_id&&entry.object_key!==storage.objectKey(entry.connector_id,entry.id))throw error(404,'File bytes are unavailable.');
-          users.active(user.id);
-          return await sendRawSource(res,entry,storage,BLOBS);
-        }
-        if(match[2]==='/edited-copy'){
-          if(method!=='POST')throw error(405,'Method not allowed.');
-          if(actor.kind==='device'||actor.id!==user.id)throw error(403,'Edit a photo in your own Library.');
-          const check=async()=>{
-            requestWrite(entry.connector_id);users.active(user.id);
+          const check=()=>{
+            if(copy)requestWrite(entry.connector_id);
+            users.active(user.id);
             const latest=getEntry(entry.id,user.id);
             authorize({actor:session(req),space:user.id,entry:latest,action:'download'});
-            if(latest.connector_id!==entry.connector_id||entry.connector_id&&entry.object_key!==storage.objectKey(entry.connector_id,entry.id))throw error(404,'File bytes are unavailable.');
+            if(latest.connector_id!==entry.connector_id)throw error(404,'File bytes are unavailable.');
             if(latest.modified!==entry.modified||latest.size!==entry.size||latest.object_key!==entry.object_key||latest.version_id!==entry.version_id)throw error(409,'The original changed. Reopen the photo.');
           };
-          const result=await saveLibraryPhoto({req,entry,data:await body(req),uploads,storage,blobs:BLOBS,check});
+          const data=copy?await body(req):null;
+          check();
+          await verifyEditorOriginal(entry,storage);
+          if(!copy){check();return await sendRawSource(res,entry,storage,BLOBS);}
+          const result=await saveLibraryPhoto({req,entry,data,uploads,storage,blobs:BLOBS,check});
           return json(res,201,result);
         }
         if((match[2]==='/fingerprint'||matchingAlias&&match[2]==='/status')&&method==='GET'){
@@ -1036,7 +1119,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (path === '/api/shares' && method === 'GET') {
         const all=actor.role==='ADMIN'&&url.searchParams.get('all')==='1';
-        if(url.searchParams.has('sort')||hasCollectionFilters(url)){const filters=collectionFilters(url),where=[all?'1=1':'listing.owner=?'],params:any[]=all?[]:[user.id];if(filters.name){where.push('instr(lower(listing.name),lower(?))>0');params.push(filters.name);}if(filters.from!==null){where.push('listing.created>=?');params.push(filters.from);}if(filters.to!==null){where.push('listing.created<?');params.push(filters.to+86400000);}if(filters.favourite){where.push('EXISTS(SELECT 1 FROM entry_favourites f WHERE f.user_id=? AND (f.entry_id=listing.entry_id OR EXISTS(SELECT 1 FROM album_items ai WHERE ai.album_id=listing.album_id AND ai.entry_id=f.entry_id)))');params.push(actor.id);}if(filters.tag){where.push('EXISTS(SELECT 1 FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE t.id=? AND t.owner=? AND t.album_id IS NULL AND (et.entry_id=listing.entry_id OR EXISTS(SELECT 1 FROM album_items ai WHERE ai.album_id=listing.album_id AND ai.entry_id=et.entry_id)))');params.push(filters.tag,actor.id);}const table="(SELECT s.*,COALESCE(e.name,a.title) name,COALESCE(e.size,0) size,CASE WHEN a.id IS NULL THEN e.kind ELSE 'album' END kind,u.display_name owner_display_name,u.username owner_username FROM shares s LEFT JOIN entries e ON e.id=s.entry_id LEFT JOIN albums a ON a.id=s.album_id LEFT JOIN users u ON u.id=s.owner) AS listing",query=orderedPage({table,where:where.join(' AND '),params,url,scope:JSON.stringify(['shares',actor.id,user.id,all,filters])}),result=query.finish(db.prepare(query.sql).all(...query.params));return json(res,200,{shares:result.items.map(({token_hash,password_hash,...share})=>({...share,protected:!!password_hash})),nextCursor:result.nextCursor});}
+        if(url.searchParams.has('sort')||hasCollectionFilters(url)||url.searchParams.get('include')==='guest-uploads')return json(res,200,await listSortedShares(catalogDb,url,actor,user.id,all,false));
         const result=page(db,{table:'shares',where:all?'1=1':'owner=?',params:all?[]:[user.id],url,scope:'shares:'+actor.id+':'+user.id+':'+all,direction:'DESC',columns:'id,entry_id,album_id,owner,expires,created,allow_download,password_hash IS NOT NULL AS protected'});
         return json(res,200,{shares:result.items.map(s=>({...s,...db.prepare('SELECT display_name owner_display_name,username owner_username FROM users WHERE id=?').get(s.owner),...(s.entry_id?db.prepare('SELECT name,size,kind FROM entries WHERE id=?').get(s.entry_id):{name:db.prepare('SELECT title FROM albums WHERE id=?').get(s.album_id)?.title,size:0,kind:'album'})})),nextCursor:result.nextCursor});
       }
@@ -1060,8 +1143,8 @@ const server = http.createServer(async (req, res) => {
         })();
         return json(res, 201, { id, path: `/s/${token}`, expires });
       }
-      const managedLink=/^\/api\/shares\/([a-f0-9-]{36})\/(address|files)$/.exec(path);
-      if(managedLink?.[2]==='address'&&method==='POST')return json(res,200,await copyShareAddress(catalogDb,actor,managedLink[1],false,storage.shareVault));
+      const managedLink=/^\/api\/shares\/((?:guest-upload:)?[a-f0-9-]{36})\/(address|files)$/.exec(path);
+      if(managedLink?.[2]==='address'&&!managedLink[1].startsWith('guest-upload:')&&method==='POST')return json(res,200,await copyShareAddress(catalogDb,actor,managedLink[1],false,storage.shareVault));
       if(managedLink?.[2]==='files'&&method==='GET')return json(res,200,await sharedFiles(catalogDb,actor,managedLink[1],url,false));
       const shareMatch = /^\/api\/shares\/([a-f0-9-]{36})$/.exec(path);
       if (shareMatch && method === 'DELETE') { db.prepare('DELETE FROM shares WHERE id=? AND (owner=? OR ?=1)').run(shareMatch[1], user.id,actor.role==='ADMIN'?1:0); return json(res, 200, { ok: true }); }
@@ -1102,9 +1185,20 @@ const server = http.createServer(async (req, res) => {
     const requestIdHeader=res.getHeader('X-Request-ID')||requestId;
     json(res, conflict ? 409 : err.status || 500, { error: conflict ? 'This name is already in use.' : err.status ? err.message : 'Something went wrong. Please try again.', ...(err.details||{}), requestId:requestIdHeader });
   }
-});
-server.requestTimeout = 3600000;
-server.headersTimeout = 60000;
+}
+const server = http.createServer(handleRequest);
+// Same handler; marking the request lets the origin, cookie and proof rules know it came in at home.
+// It answers only clients on a private network that asked for a listed home address and didn't come through a
+// proxy, so a DNS-rebinding page, a tailnet device or a public proxy or tunnel pointed at this port by mistake
+// can't use it to obtain route proofs. Refusals are marked so apps resend the request to the public address.
+const homeServer = HOME ? http.createServer((req, res) => {
+  const refuse = (status, message) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', [ROUTE_HEADER]: 'refused', Connection: 'close' }); res.end(JSON.stringify({ error: message })); };
+  if (!isHomeNetworkClient(req.socket.remoteAddress)) return refuse(403, 'The home address only answers devices on the home network.');
+  if (proxiedRequest(req.headers)) return refuse(403, 'The home address never answers through a proxy or tunnel.');
+  if (!matchLocalOrigin(HOME.origins, req.headers.host)) return refuse(421, 'Use an address listed in LOCAL_ORIGINS.');
+  homeRequests.add(req); return handleRequest(req, res);
+}) : null;
+for (const listener of [server, homeServer]) if (listener) { listener.requestTimeout = 3600000; listener.headersTimeout = 60000; }
 server.listen(PORT, HOST, () => {
   // This process exclusively owns the data directory. Resume personal copies
   // even if the contributor closed their browser before the server restarted.
@@ -1112,9 +1206,11 @@ server.listen(PORT, HOST, () => {
   const unfinished=db.prepare("SELECT id FROM batch_operations WHERE source_album_id IS NOT NULL AND status IN ('pending','running') ORDER BY created").all();
   void (async()=>{for(const row of unfinished)await runBatch(row.id);})().catch(cause=>console.error('Album copy recovery failed',cause));
   console.log(`OpenBacky listening on ${HOST}:${server.address().port}`);
+  if (homeServer) homeServer.listen(HOME.port, HOST, () => console.log(`OpenBacky home network listener on ${HOST}:${homeServer.address().port} for ${HOME.origins.join(', ')}`));
   if (!userCount()) console.log(setupKeyProblem() || 'Create the owner account with your SETUP_TOKEN. You can remove it afterwards.');
 });
-function shutdown() { server.close(async () => { await albumVideos.close(); await uploads.close(); trash.close(); await video.close(); await media.close(); await storage.close(); db.close(); process.exit(0); }); setTimeout(() => process.exit(1), 10000).unref(); }
+// Both listeners finish their requests before uploads, storage and the database close.
+function shutdown() { Promise.all([server, homeServer].filter(Boolean).map(listener => new Promise(resolve => listener.close(() => resolve())))).then(async () => { await albumVideos.close(); await uploads.close(); trash.close(); await video.close(); await media.close(); await storage.close(); db.close(); process.exit(0); }); setTimeout(() => process.exit(1), 10000).unref(); }
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
 setInterval(() => { for (const [key, value] of failures) if (value.until < now()) failures.delete(key); }, 60000).unref();
 

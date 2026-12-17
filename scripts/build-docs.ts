@@ -7,7 +7,7 @@ import {join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 
 const root=new URL('..',import.meta.url).pathname,source=join(root,'docs/self-hosting'),site=join(root,'marketing-site');
-export const RELEASE='0.3.0',REPOSITORY='https://github.com/ashansurkar/openbacky';
+export const REPOSITORY='https://github.com/ashansurkar/openbacky';
 export const DOCS_URL='https://openbacky.com/docs/',MARKDOWN_PATH='/docs/self-hosting.md';
 export type Page={slug:string;title:string;description:string;order:number;body:string;updated:string};
 export type Heading={id:string;html:string;level:2|3};
@@ -30,7 +30,7 @@ export const legacyPath=(slug:string)=>`/docs/${slug}/`;
 
 export function agentPrompt(){
  return readFileSync(join(source,'agent-prompt.txt'),'utf8').trim()
-  .replaceAll('{release}',RELEASE).replaceAll('{repository}',REPOSITORY).replaceAll('{markdown}',`https://openbacky.com${MARKDOWN_PATH}`);
+  .replaceAll('{repository}',REPOSITORY).replaceAll('{markdown}',`https://openbacky.com${MARKDOWN_PATH}`);
 }
 
 const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -142,7 +142,7 @@ ${lead}${body}</section>`;
   <body>
     <div class="marketing">
       <a class="skip" href="#docs">Skip to the guide</a>
-      ${header}
+      ${header.replace('<a href="/docs/">Self-hosting</a>','<a href="/docs/" aria-current="page">Self-hosting</a>')}
 
       <main id="docs" class="docs">
         <div class="docs-shell wrap">
@@ -150,7 +150,13 @@ ${lead}${body}</section>`;
             <header class="docs-head">
               <h1 id="top">${escape(intro.title)}</h1>
               <p class="docs-lead">${escape(description)}</p>
-              <p class="docs-meta"><span>Release ${RELEASE}</span><span>Updated ${escape(updated)}</span><a href="${REPOSITORY}" target="_blank" rel="noreferrer">Source on GitHub</a><a href="${MARKDOWN_PATH}">This guide as Markdown</a></p>
+              <nav class="docs-start" aria-label="Get started">
+                <a class="pill" href="#install">Install with Docker Compose <span aria-hidden="true">↓</span></a>
+                <a href="#install-with-a-server-panel">Dokploy or Portainer</a>
+                <a href="#what-you-need">Requirements</a>
+                <a href="#configuration">Configuration</a>
+              </nav>
+              <p class="docs-meta"><span>Updated ${escape(updated)}</span><a href="${REPOSITORY}" target="_blank" rel="noreferrer">Source on GitHub</a><a href="${MARKDOWN_PATH}">This guide as Markdown</a></p>
             </header>
             <details class="docs-toc-mobile"><summary>On this page<span class="toc-current" data-toc-current></span></summary><nav aria-label="On this page">${list('toc-list')}</nav></details>
             <section class="doc-section agent" id="ai-agent" aria-labelledby="ai-agent-title">
@@ -182,7 +188,7 @@ export function renderMarkdownGuide(pages:Page[]){
  // Headings move down a level outside code fences; links to other guides point at their section.
  const demote=(body:string)=>body.split(/(^```[\s\S]*?^```$)/m).map((part,index)=>index%2?part:part
   .replace(/^(#{2,5}) /gm,'#$1 ').replace(/\]\(([a-z0-9-]+)\.md(#[^)]*)?\)/g,(_,slug,hash)=>`](${hash||sectionLink(slug)})`)).join('');
- const parts=[`# ${intro.title}`,'',intro.description,'',`Release ${RELEASE}. Web version: ${DOCS_URL}. Source: ${REPOSITORY}.`,'','## Set up with a coding agent','','Copy this prompt into an AI coding agent that can run commands on your server.','','```text',agentPrompt(),'```',''];
+ const parts=[`# ${intro.title}`,'',intro.description,'',`Web version: ${DOCS_URL}. Source: ${REPOSITORY}.`,'','## Set up with a coding agent','','Copy this prompt into an AI coding agent that can run commands on your server.','','```text',agentPrompt(),'```',''];
  for(const page of pages){
   parts.push(`## ${sectionTitle(page)}`,'');
   if(page.slug!=='index')parts.push(page.description,'');

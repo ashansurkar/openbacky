@@ -2,6 +2,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="openbacky.device.credentials.xml" />
     <exclude domain="sharedpref" path="openbacky.native.push.xml" />
+    <exclude domain="sharedpref" path="openbacky.home.routes.xml" />
     <exclude domain="database" path="openbacky-sync.db" />
     <exclude domain="database" path="openbacky-sync.db-wal" />
     <exclude domain="database" path="openbacky-sync.db-shm" />

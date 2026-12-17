@@ -103,14 +103,15 @@ describe('Android native Slice 0 contracts',()=>{
     const states=load('plugin-responses.json').serverChoice as Record<string,ServerChoiceStatus>;
     expect(states.hosted).toEqual({origin:'https://app.openbacky.com',custom:false,version:SERVER_CHOICE_PLUGIN_VERSION});
     for(const state of Object.values(states)){
-      expect(Object.keys(state).sort()).toEqual(['custom','origin','version']);
+      expect(Object.keys(state).filter(key=>key!=='homeRoute').sort()).toEqual(['custom','origin','version']);
+      if('homeRoute' in state){expect(state.custom).toBe(true);expect(new URL(state.homeRoute!).origin).toBe(state.homeRoute);}
       expect(new URL(state.origin).origin).toBe(state.origin);
       expect(state.version).toBe(SERVER_CHOICE_PLUGIN_VERSION);
     }
     const plugin=readFileSync(join(root,'android/app/src/main/java/app/openbacky/android/ServerChoicePlugin.kt'),'utf8');
     expect(plugin).toContain('@CapacitorPlugin(name = "ServerChoice")');
     expect(plugin).toContain(`const val VERSION = ${SERVER_CHOICE_PLUGIN_VERSION}`);
-    for(const key of Object.keys(states.hosted))expect(plugin).toContain(`put("${key}"`);
+    for(const key of Object.keys(states.selfHostedAtHome))expect(plugin).toContain(`put("${key}"`);
     expect(plugin).not.toMatch(/token|cookie|credential|password/i);
   });
   test('overall progress includes confirmed bytes and a persistent batch identity',()=>{

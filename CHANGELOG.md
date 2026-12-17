@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.4.0 — 2026-12-17
+
+- **Back up the `openbacky_data` volume before upgrading.** On first start the database moves from
+  schema 48 to 52. Going back to 0.3.0 afterwards needs that backup: an older release refuses the
+  upgraded database.
+- **Anyone can add photos.** An album owner can open a link that lets people without an account add
+  photos and videos to the album for 1, 7 or 30 days. Guests can resume their own uploads in the same
+  browser, and finished originals go to the owner's chosen folder or storage connection. New links are
+  private. The owner can share the photos added through a link, or make them private again, without
+  changing the link or its deadline. Owners find, copy and close active links in **Shared → Links**;
+  closing a link stops uploads in progress.
+- Optional home-network listener for faster uploads and streaming at home. Set `LOCAL_ORIGINS` to the
+  server's home address, such as `http://192.168.1.20:8090`, and publish it with `OPENBACKY_HOME_BIND`.
+  Browsers on the home network can sign in there with a password, and the Android app (0.4.35 or newer)
+  uses it for backups and uploads. `PUBLIC_ORIGIN` stays the address for passkeys, share links and sign-in
+  elsewhere, and must be `https` to use `LOCAL_ORIGINS`. The home listener refuses Tailscale devices and
+  anything that arrives through a proxy or tunnel.
+- Upgrade note: the Compose files now also publish port 8090 on `127.0.0.1`, even with the home listener
+  off. If something else on the server already uses port 8090, set `OPENBACKY_HOME_PORT` to a free port
+  before upgrading.
+- Sharing a folder is now a separate step: the sheet says who can already open the folder and shares
+  only when you press **Share folder**. If the access list can't load, it says so instead of showing an
+  empty list.
+- Photos scrolls again after you move a photo to Trash from the viewer.
+- The update notice for administrators now points to the release notes, which cover both upgrading
+  with a downloaded Compose file and with a server panel.
+
 ## 0.3.0 — 2026-12-13
 
 - First stable self-hosted release. It is 0.3.0-rc.2 promoted unchanged: the same application

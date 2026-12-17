@@ -29,6 +29,171 @@ test('album guest settings preserve expiry and expired account settings do not r
  await prepare(page,app);const collection=await album(page,app),account={id:crypto.randomUUID(),recipient:crypto.randomUUID(),display_name:'Expired account',username:'expired.account',permission:'VIEW',expires_at:Date.now()-1000,status:'expired',allow_download:1},guest={id:crypto.randomUUID(),email:'guest@example.test',permission:'VIEW',duration_hours:24,access_expires:Date.now()+500000,accepted_at:1,status:'active',allow_download:1};let changed:any;
  await page.route('**/api/albums/'+collection.id+'/grants',route=>route.fulfill({json:{members:[],grants:[],guests:[guest],recipients:[account],links:[],canManageExternal:true}}));await page.route('**/api/recipient-shares/'+account.id,route=>{changed=route.request().postDataJSON();return route.fulfill({json:{ok:true}});});await page.route('**/api/albums/'+collection.id+'/guests/'+guest.id,route=>{changed=route.request().postDataJSON();return route.fulfill({json:{ok:true}});});const dialog=await openAlbum(page,app,collection.id);await dialog.getByRole('tab',{name:'People',exact:true}).click();await dialog.getByRole('button',{name:/Edit access for /}).first().click();await dialog.locator('.download-switch').filter({has:page.getByRole('checkbox',{name:'Downloads & copies',exact:true})}).click();await expect.poll(()=>changed?.allowDownload).toBe(false);expect(changed).not.toHaveProperty('hours');changed=null;await dialog.getByRole('button',{name:'Edit access for guest@example.test',exact:true}).click();await dialog.locator('.download-switch').filter({has:page.getByRole('checkbox',{name:'Downloads',exact:true})}).click();await expect.poll(()=>changed?.allowDownload).toBe(false);expect(changed).not.toHaveProperty('hours');
 });
+test('folder sharing persists household and email selections while public links are unavailable',async({page,app})=>{
+ await prepare(page,app);
+ await post(page,app,'/users',{email:'sam@example.test',displayName:'Sam Taylor'});
+ await post(page,app,'/users',{email:'lee@example.test',displayName:'Lee Taylor'});
+ const folder=(await post(page,app,'/folders',{name:'Family documents'})).entry;
+ await page.route('**/api/shares',route=>route.fulfill({status:503,json:{error:'Links unavailable.'}}));
+ await page.goto(app+'/library/'+folder.id+'?storage=managed&mode=files');
+ const open=async()=>{
+  await page.getByRole('button',{name:'Folder settings',exact:true}).click();
+  await page.getByRole('button',{name:'Share folder',exact:true}).click();
+ };
+ await open();
+ const dialog=page.getByRole('dialog',{name:/^Share /}),submit=dialog.getByRole('button',{name:'Share folder',exact:true});
+ const done=dialog.getByRole('button',{name:'Done',exact:true});
+ await dialog.getByRole('button',{name:/Sam Taylor/}).click();
+ await dialog.getByLabel('Access',{exact:true}).click();
+ await page.getByRole('option',{name:'Manage',exact:true}).click();
+ await expect(done).toHaveCount(0);
+ await expect(submit).toBeEnabled();
+ await submit.click();
+ await expect(dialog.getByRole('status').filter({hasText:'Shared'})).toBeVisible();
+ await done.click();
+ await expect(dialog).toHaveCount(0);
+ await open();
+ const rows=dialog.locator('.shared-person');
+ await expect(rows.filter({hasText:'Sam Taylor'})).toContainText('Manage');
+ await dialog.getByRole('tab',{name:'People',exact:true}).click();
+ await dialog.getByLabel('Find a person').fill('lee@example.test');
+ await dialog.getByRole('radio',{name:/Lee Taylor/}).click();
+ await expect(done).toHaveCount(0);
+ await expect(submit).toBeEnabled();
+ await submit.click();
+ await expect(rows.filter({hasText:'Lee Taylor'})).toContainText('View');
+ await expect(done).toBeVisible();
+});
+
+async function openFamilyFolder(page:Page,app:string){
+ await page.goto(app+'/library?mode=files');
+ await page.getByRole('button',{name:'Folder settings for Family documents',exact:true}).click();
+ await page.getByRole('button',{name:'Share folder',exact:true}).click();
+ return page.getByRole('dialog',{name:/^Share /});
+}
+
+for(const first of ['links','people'])test('folder sharing waits for the full count when '+first+' load first',async({page,app},info)=>{
+ await prepare(page,app);
+ const user=await post(page,app,'/users',{email:'sam@example.test',displayName:'Sam Taylor'});
+ const folder=(await post(page,app,'/folders',{name:'Family documents'})).entry;
+ await post(page,app,'/recipient-shares',{entryId:folder.id,recipientId:user.id,permission:'VIEW'});
+ let release!:()=>void;
+ const pending=new Promise<void>(resolve=>release=resolve);
+ await page.route('**/api/folders/'+folder.id+'/access',async route=>{
+  if(first==='links')await pending;
+  await route.continue();
+ });
+ await page.route('**/api/shares',async route=>{
+  if(first==='people')await pending;
+  await route.fulfill({json:{shares:[{id:crypto.randomUUID(),entry_id:folder.id}],nextCursor:null}});
+ });
+ const dialog=await openFamilyFolder(page,app),list=dialog.getByRole('region',{name:'People with access'});
+ try{
+  await expect(list.locator('.shared-person')).toHaveCount(1);
+  await page.screenshot({path:info.outputPath('partial-list.png'),animations:'disabled'});
+  await expect(list.getByRole('heading')).toHaveText('People with access');
+  await expect(list.getByRole('status')).toHaveText('Checking access…');
+ }finally{release();}
+ await expect(list.locator('.shared-person')).toHaveCount(2);
+ await expect(list.getByRole('heading',{name:'People with access 2',exact:true})).toBeVisible();
+ await expect(list.getByRole('status')).toHaveCount(0);
+});
+
+test('folder sharing keeps a failed lookup visible until access is verified',async({page,app},info)=>{
+ await prepare(page,app);
+ const user=await post(page,app,'/users',{email:'sam@example.test',displayName:'Sam Taylor'});
+ const folder=(await post(page,app,'/folders',{name:'Family documents'})).entry;
+ await post(page,app,'/recipient-shares',{entryId:folder.id,recipientId:user.id,permission:'MANAGE'});
+ await page.route('**/api/folders/'+folder.id+'/access',route=>route.fulfill({status:503,json:{error:'Unavailable'}}),{times:1});
+ const dialog=await openFamilyFolder(page,app),list=dialog.getByRole('region',{name:'People with access'});
+ await expect(list).toContainText('Access list unavailable.');
+ await dialog.getByRole('button',{name:/Sam Taylor/}).click();
+ await expect(list).toContainText('Access list unavailable.');
+ await expect(list.getByRole('heading')).toHaveText('People with access');
+ await page.screenshot({path:info.outputPath('access-unavailable.png')});
+ await expect(dialog.getByRole('button',{name:'Share folder',exact:true})).toBeDisabled();
+ await dialog.getByRole('tab',{name:'People',exact:true}).click();
+ await dialog.getByLabel('Find a person').fill('sam@example.test');
+ await dialog.getByRole('radio',{name:/Sam Taylor/}).click();
+ await expect(list).toContainText('Access list unavailable.');
+ await dialog.getByRole('button',{name:'Retry access lookup'}).click();
+ await expect(list).toContainText('Sam Taylor');
+ await expect(list).toContainText('Manage');
+ await expect(list.getByRole('heading',{name:'People with access 1',exact:true})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Share folder',exact:true})).toHaveCount(0);
+});
+
+for(const way of ['household','email'])test('folder sharing reconciles a lost '+way+' response without resubmitting',async({page,app})=>{
+ await prepare(page,app);
+ await post(page,app,'/users',{email:'sam@example.test',displayName:'Sam Taylor'});
+ await post(page,app,'/folders',{name:'Family documents'});
+ let attempts=0;
+ await page.route('**/api/recipient-shares',async route=>{
+  attempts++;
+  // Commit the actual grant and drop only the reply to the browser.
+  expect((await route.fetch()).status()).toBe(201);
+  await route.abort('failed');
+ });
+ const dialog=await openFamilyFolder(page,app);
+ if(way==='household')await dialog.getByRole('button',{name:/Sam Taylor/}).click();
+ else{
+  await dialog.getByRole('tab',{name:'People',exact:true}).click();
+  await dialog.getByLabel('Find a person').fill('sam@example.test');
+  await dialog.getByRole('radio',{name:/Sam Taylor/}).click();
+ }
+ const submit=dialog.getByRole('button',{name:'Share folder',exact:true});
+ await submit.click();
+ await expect(dialog.getByRole('region',{name:'People with access'})).toContainText('Sam Taylor');
+ await expect(submit).toHaveCount(0);
+ await expect(dialog.getByRole('button',{name:'Done',exact:true})).toBeVisible();
+ expect(attempts).toBe(1);
+});
+
+test('folder sharing reconciles a lost guest invitation even when the first refresh fails',async({page,app})=>{
+ await prepare(page,app);
+ const folder=(await post(page,app,'/folders',{name:'Family documents'})).entry;
+ const email='guest@example.test',guest={id:crypto.randomUUID(),email,permission:'VIEW',status:'pending',duration_hours:168};
+ let attempts=0;
+ await page.route('**/api/recipients?q=*',route=>route.fulfill({json:{recipients:[],guests:[],guestSupported:true}}));
+ await page.route('**/api/folders/'+folder.id+'/guests',route=>{attempts++;return route.abort('failed');});
+ const dialog=await openFamilyFolder(page,app);
+ await dialog.getByRole('tab',{name:'People',exact:true}).click();
+ await dialog.getByLabel('Find a person').fill(email);
+ await dialog.getByRole('radio',{name:/guest@example.test/}).click();
+ const access='**/api/folders/'+folder.id+'/access';
+ await page.route(access,route=>route.fulfill({json:{recipients:[],guests:[guest]}}));
+ await page.route(access,route=>route.abort('failed'),{times:1});
+ const invite=dialog.getByRole('button',{name:'Invite email guest',exact:true});
+ await invite.click();
+ const retry=dialog.getByRole('button',{name:'Retry access lookup'});
+ await expect(retry).toBeVisible();
+ await expect(invite).toBeDisabled();
+ await retry.click();
+ await expect(dialog.getByRole('region',{name:'People with access'})).toContainText(email);
+ await expect(invite).toHaveCount(0);
+ expect(attempts).toBe(1);
+});
+
+test('folder sharing shows progress and keeps the selection after a failed request',async({page,app})=>{
+ await prepare(page,app);
+ await post(page,app,'/users',{email:'sam@example.test',displayName:'Sam Taylor'});
+ const folder=(await post(page,app,'/folders',{name:'Family documents'})).entry;
+ const dialog=await openFamilyFolder(page,app),submit=dialog.getByRole('button',{name:'Share folder',exact:true});
+ await dialog.getByRole('button',{name:/Sam Taylor/}).click();
+ let release!:()=>void;
+ const pending=new Promise<void>(resolve=>release=resolve);
+ await page.route('**/api/recipient-shares',async route=>{
+   await pending;
+   await route.fulfill({status:503,json:{error:'Please try again.'}});
+ },{times:1});
+ await submit.click();
+ try{await expect(dialog.getByRole('button',{name:'Sharing…'})).toBeDisabled();}finally{release();}
+ await expect(dialog.getByRole('alert')).toContainText('Please try again.');
+ await expect(submit).toBeEnabled();
+ await submit.click();
+ await expect(dialog.getByRole('region',{name:'People with access'})).toContainText('Sam Taylor');
+});
+
 test('folder switching from Manage to External shows View and submits that choice',async({page,app},info)=>{
  await prepare(page,app);await post(page,app,'/users',{email:'sam@example.test',displayName:'Sam Taylor'});const folder=(await post(page,app,'/folders',{name:'Family documents'})).entry,person={id:crypto.randomUUID(),display_name:'External friend',username:'external.friend',household:false};let sent:any;
  await page.route('**/api/recipients?q=*',route=>route.fulfill({json:{recipients:[person],guests:[],guestSupported:true}}));await page.route('**/api/recipient-shares',route=>{sent=route.request().postDataJSON();return route.fulfill({status:201,json:{id:crypto.randomUUID()}});});await page.goto(app+'/library/'+folder.id+'?storage=managed&mode=files');await page.getByRole('button',{name:'Folder settings',exact:true}).click();await page.getByRole('button',{name:'Share folder',exact:true}).click();const dialog=page.getByRole('dialog',{name:/^Share /});await dialog.getByRole('button',{name:/Sam Taylor/}).click();await dialog.getByLabel('Access',{exact:true}).click();await page.getByRole('option',{name:'Manage',exact:true}).click();await dialog.getByRole('tab',{name:'People',exact:true}).click();await dialog.getByLabel('Find a person').fill('friend@example.test');await dialog.getByRole('radio').click();await expect(dialog.getByLabel('Access',{exact:true})).toContainText('View');await capture(page,'folder-external-role-'+info.project.name);await dialog.getByRole('button',{name:'Share folder',exact:true}).click();expect(sent.permission).toBe('VIEW');

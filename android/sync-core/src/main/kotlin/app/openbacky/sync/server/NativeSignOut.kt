@@ -19,6 +19,8 @@ object NativeSignOut {
         DeviceCleanup(runtime).stop()
         DownloadTracker(context).clear()
         runtime.repository.clearControlledState()
+        runtime.homeRoutes.clear()
+        runtime.webHomeRoutes.clear()
     }
 }
 

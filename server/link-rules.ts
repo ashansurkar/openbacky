@@ -33,3 +33,28 @@ export function linkDownloads(input:Record<string,unknown>){
 export const linkActive=(expires:number,now:number)=>expires===0||expires>now;
 /** SQL for a live link row; bind the current time once. */
 export const activeLinkSQL=(alias='')=>`(${alias}expires=0 OR ${alias}expires>?)`;
+
+// Before link creation was unified, an album's manager could own the share.
+// A former manager's address must not reappear or become editable after access is lost.
+function viewLinkIssuer(hosted:boolean){
+  return `(shares.owner=? OR EXISTS(
+    SELECT 1 FROM album_grants g JOIN users u ON u.id=g.user_id AND u.disabled=0
+    WHERE g.album_id=shares.album_id AND g.user_id=shares.owner AND g.permission='MANAGE'
+      ${hosted?'AND g.household_id=shares.household_id AND u.household_id=shares.household_id':''}))`;
+}
+
+export function albumViewLinks(hosted:boolean,canManageExternal:boolean){
+  return `SELECT id,expires,created,updated,allow_download,password_hash IS NOT NULL protected FROM shares
+    WHERE album_id=? AND ${canManageExternal?viewLinkIssuer(hosted):'shares.owner=?'} ${hosted?'AND shares.household_id=?':''}
+    ORDER BY created DESC,id DESC`;
+}
+
+/** Edit an active album view link in place. Preserve its address and password. */
+export function viewLinkUpdate(input:Record<string,unknown>,id:string,album:string,owner:string,hosted:boolean){
+  if(input.previousUpdated!==null&&!Number.isSafeInteger(input.previousUpdated))throw fail('Reload the link before editing it.');
+  if(typeof input.allowDownload!=='boolean'||input.password!==undefined)throw fail('Choose the download setting and keep the existing password.');
+  const now=Date.now(),expires=input.minutes===undefined?null:linkExpires(linkMinutes(input),now);
+  const sql=`UPDATE shares SET expires=COALESCE(?,expires),allow_download=?,updated=MAX(COALESCE(updated,created)+1,?)
+    WHERE id=? AND album_id=? AND ${viewLinkIssuer(hosted)} AND updated IS ? AND (expires=0 OR expires>CAST(unixepoch('subsec')*1000 AS INTEGER))`;
+  return {sql,args:[expires,Number(input.allowDownload),now,id,album,owner,input.previousUpdated]};
+}

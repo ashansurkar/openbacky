@@ -188,6 +188,7 @@ describe('owner, files, shares and security boundaries',()=>{
   });
   test('edited photos enforce library ownership and quota before publishing a copy',async()=>{
     const sql=new Database(join(data,'openbacky.sqlite')),viewer=randomUUID(),token=randomUUID(),id=randomUUID();
+    sql.exec('PRAGMA busy_timeout=3000');
     const limits=(await request('/entitlements')).value.entitlements;
     const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
     try{
@@ -209,6 +210,7 @@ describe('owner, files, shares and security boundaries',()=>{
   });
   test('a camera RAW is prepared for the editor only for its owner and is never edited in place',async()=>{
     const sql=new Database(join(data,'openbacky.sqlite')),viewer=randomUUID(),token=randomUUID(),id=randomUUID(),png=randomUUID();
+    sql.exec('PRAGMA busy_timeout=3000');
     const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
     try{
       const source=await request('/upload?name=camera-raw-check.dng',{method:'PUT',raw:true,body:Buffer.from('not a real camera raw'),headers:{'X-Upload-Id':id,'Content-Type':'application/octet-stream'}});

@@ -1,3 +1,4 @@
+import {guestObjectMarker} from './guest-object';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createVault, shareAddressContext, validateStoredVault } from './credential-vault.ts';
 import { discoverCredentials, createRemoteStore, normalizePrefix, bucketName, providerError } from './connector-provider.ts';
@@ -133,18 +134,19 @@ export function createStorage(db,dataDirectory) {
       if((leases.get(id)||0)>0 || db.prepare('SELECT id FROM entries WHERE connector_id=? LIMIT 1').get(id) || (db.prepare("SELECT name FROM sqlite_master WHERE name='upload_sessions'").get()&&db.prepare("SELECT id FROM upload_sessions WHERE connector_id=? AND status!='complete' LIMIT 1").get(id)) || db.prepare('SELECT id FROM pending_objects WHERE connector_id=? LIMIT 1').get(id))throw fail(409,'This connection still has files, folders, active transfers, or pending cleanup. Download what you need, delete its entries, and finish cleanup before disconnecting.');
       db.prepare('DELETE FROM connectors WHERE id=?').run(id);
     },
-    async put(entry,path,signal) {
+    async put(entry,path,signal,guest=false) {
       const value=row(entry.connector_id);
       if(db.prepare('SELECT id FROM pending_objects WHERE id=?').get(entry.id)) {
         await cleanup();
         if(db.prepare('SELECT id FROM pending_objects WHERE id=?').get(entry.id))throw fail(503,'Cleanup of the earlier upload is pending. Retry cleanup in Connectors, then retry this file.');
       }
-      const objectKey=value.prefix+entry.id;
+      const objectKey=value.prefix+(guest?'guest-'+randomUUID():entry.id);
+      const marker=guest?guestObjectMarker(entry.id,objectKey):null;
       db.prepare('INSERT INTO pending_objects(id,connector_id,object_key,version_id,created) VALUES(?,?,?,?,?)').run(entry.id,entry.connector_id,objectKey,null,Date.now());
       activeJobs.add(entry.id);
       const store=remote(entry.connector_id);
       try {
-        const version=await store.put(path,objectKey,entry.size,entry.mime,signal);
+        const version=await store.put(path,objectKey,entry.size,entry.mime,signal,marker);
         db.prepare('UPDATE pending_objects SET version_id=? WHERE id=?').run(version,entry.id);
         return {objectKey,version};
       }catch(err){throw recordFailure(entry.connector_id,err);}finally{store.close();}

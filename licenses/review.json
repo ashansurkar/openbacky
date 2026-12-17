@@ -1,0 +1,139 @@
+[
+  {
+    "name": "Sharp and libvips",
+    "action": "Preserve native notices, corresponding source and relinking materials for each shipped platform.",
+    "scopes": [
+      "bun.lock",
+      "media-container/bun.lock",
+      "server/bun.lock"
+    ],
+    "packages": {
+      "@img/sharp-libvips-darwin-arm64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-darwin-x64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linux-arm64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linux-arm@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linux-ppc64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linux-riscv64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linux-s390x@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linux-x64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linuxmusl-arm64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-libvips-linuxmusl-x64@1.3.4": "LGPL-3.0-or-later",
+      "@img/sharp-wasm32@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+      "@img/sharp-win32-arm64@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later",
+      "@img/sharp-win32-ia32@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later",
+      "@img/sharp-win32-x64@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later"
+    }
+  },
+  {
+    "name": "Lightning CSS",
+    "action": "Build tool. Check for distribution of MPL-covered code and changes.",
+    "scopes": [
+      "bun.lock"
+    ],
+    "packages": {
+      "lightningcss-android-arm64@1.33.0": "MPL-2.0",
+      "lightningcss-darwin-arm64@1.33.0": "MPL-2.0",
+      "lightningcss-darwin-x64@1.33.0": "MPL-2.0",
+      "lightningcss-freebsd-x64@1.33.0": "MPL-2.0",
+      "lightningcss-linux-arm-gnueabihf@1.33.0": "MPL-2.0",
+      "lightningcss-linux-arm64-gnu@1.33.0": "MPL-2.0",
+      "lightningcss-linux-arm64-musl@1.33.0": "MPL-2.0",
+      "lightningcss-linux-x64-gnu@1.33.0": "MPL-2.0",
+      "lightningcss-linux-x64-musl@1.33.0": "MPL-2.0",
+      "lightningcss-win32-arm64-msvc@1.33.0": "MPL-2.0",
+      "lightningcss-win32-x64-msvc@1.33.0": "MPL-2.0",
+      "lightningcss@1.33.0": "MPL-2.0"
+    }
+  },
+  {
+    "name": "Mediabunny",
+    "action": "Video tooling only. Check for distribution of MPL-covered files and changes.",
+    "scopes": [
+      "marketing-video/bun.lock"
+    ],
+    "packages": {
+      "@mediabunny/aac-encoder@1.62.0": "MPL-2.0",
+      "@mediabunny/flac-encoder@1.62.0": "MPL-2.0",
+      "@mediabunny/mp3-encoder@1.62.0": "MPL-2.0",
+      "mediabunny@1.62.0": "MPL-2.0"
+    }
+  },
+  {
+    "name": "Remotion",
+    "action": "Marketing only. Confirm eligibility or a company license and review bundled compositor binaries before use.",
+    "scopes": [
+      "marketing-video/bun.lock"
+    ],
+    "packages": {
+      "@remotion/bundler@4.0.539": "SEE LICENSE IN LICENSE.md",
+      "@remotion/cli@4.0.539": "SEE LICENSE IN LICENSE.md",
+      "@remotion/compositor-darwin-arm64@4.0.539": "UNKNOWN",
+      "@remotion/compositor-darwin-x64@4.0.539": "UNKNOWN",
+      "@remotion/compositor-linux-arm64-gnu@4.0.539": "UNKNOWN",
+      "@remotion/compositor-linux-arm64-musl@4.0.539": "UNKNOWN",
+      "@remotion/compositor-linux-x64-gnu@4.0.539": "UNKNOWN",
+      "@remotion/compositor-linux-x64-musl@4.0.539": "UNKNOWN",
+      "@remotion/compositor-win32-x64-msvc@4.0.539": "UNKNOWN",
+      "@remotion/media@4.0.539": "UNKNOWN",
+      "@remotion/player@4.0.539": "SEE LICENSE IN LICENSE.md",
+      "@remotion/renderer@4.0.539": "SEE LICENSE IN LICENSE.md",
+      "@remotion/sdk@4.0.539": "Remotion License",
+      "@remotion/studio-protocol@4.0.539": "Remotion License",
+      "@remotion/web-renderer@4.0.539": "SEE LICENSE IN LICENSE.md",
+      "remotion@4.0.539": "SEE LICENSE IN LICENSE.md"
+    }
+  },
+  {
+    "name": "Browser compatibility data",
+    "action": "Keep attribution if caniuse-lite data is redistributed.",
+    "scopes": [
+      "marketing-video/bun.lock"
+    ],
+    "packages": {
+      "caniuse-lite@1.0.30001832": "CC-BY-4.0"
+    }
+  },
+  {
+    "name": "Svelte Toolbelt",
+    "action": "Manifest omits the license. Package LICENSE is MIT. Retain the copyright and license text.",
+    "scopes": [
+      "bun.lock"
+    ],
+    "packages": {
+      "svelte-toolbelt@0.10.6": "UNKNOWN"
+    }
+  },
+  {
+    "name": "Google mobile SDKs",
+    "action": "Check Google SDK terms and bundled open source notices for Play releases.",
+    "scopes": [
+      "android/releaseRuntimeClasspath"
+    ],
+    "packages": {
+      "com.google.android.gms:play-services-auth-api-phone:18.0.2": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-auth-base:18.0.10": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-auth-blockstore:16.4.0": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-auth:21.1.1": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-base:18.5.0": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-basement:18.5.0": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-cloud-messaging:17.2.0": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-fido:21.0.0": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-identity-credentials:16.0.0-alpha08": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-stats:17.0.2": "Android Software Development Kit License",
+      "com.google.android.gms:play-services-tasks:18.2.0": "Android Software Development Kit License",
+      "com.google.android.libraries.identity.googleid:googleid:1.1.1": "Android Software Development Kit License",
+      "com.google.firebase:firebase-iid-interop:17.1.0": "Android Software Development Kit License",
+      "com.google.firebase:firebase-measurement-connector:19.0.0": "Android Software Development Kit License"
+    }
+  },
+  {
+    "name": "ListenableFuture",
+    "action": "POM omits its own license. Check guava-parent 26.0-android and include the Guava Apache-2.0 notice.",
+    "scopes": [
+      "android/releaseRuntimeClasspath"
+    ],
+    "packages": {
+      "com.google.guava:listenablefuture:1.0": "UNKNOWN"
+    }
+  }
+]

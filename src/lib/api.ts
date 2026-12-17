@@ -9,7 +9,7 @@ export type Entry = {libraryShare?:LibraryFileShare; uploader?:AlbumUploader;alb
 export type User = {id:string;email:string;displayName:string|null;username:string|null;avatarVersion:number;hasAvatar?:boolean;role:'ADMIN'|'MEMBER';mustChangePassword:boolean;onboardingComplete?:boolean;isSuperadmin?:boolean};
 export const hasAvatar=(user:User)=>user.hasAvatar??(user.avatarVersion>0);
 export type Connector = {id:string;name:string;provider:'b2'|'aws'|'s3';bucket:string;prefix:string;region:string;endpoint:string|null;created:number;checked:number;last_error:string|null;files:number;used:number;spaceUsed?:number;entries:number;pending:number};
-export type Share = {id:string;entry_id:string|null;album_id?:string|null;owner:string;owner_display_name?:string|null;owner_username?:string|null;kind:'file'|'folder'|'album';name:string;size:number;expires:number;created:number;protected:boolean|number;allow_download:boolean|number};
+export type Share = {id:string;entry_id:string|null;album_id?:string|null;owner:string;owner_display_name?:string|null;owner_username?:string|null;kind:'file'|'folder'|'album';name:string;size:number;expires:number;created:number|null;updated?:number|null;protected:boolean|number;allow_download:boolean|number};
 let currentSpace='';
 export function setSpace(id:string){currentSpace=id;}
 export function resource(path:string,space=currentSpace){return '/api'+path+(space?(path.includes('?')?'&':'?')+'space='+encodeURIComponent(space):'');}

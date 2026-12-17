@@ -90,7 +90,4 @@ docs.addEventListener('click',event=>{
  if(heading){if(!heading.hasAttribute('tabindex'))heading.tabIndex=-1;heading.focus({preventScroll:true})}
 });
 
-// The site's smooth wheel scrolling (main.js) moves the page; over a quick-reference list that can scroll,
-// let the wheel scroll the list instead.
-for(const list of [desktop,mobile?.querySelector('nav')])list?.addEventListener('wheel',event=>{if(list.scrollHeight>list.clientHeight+1)event.stopPropagation()},{passive:true});
 })();

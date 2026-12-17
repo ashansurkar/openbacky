@@ -4,9 +4,14 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
+      # Home-network listener, off until LOCAL_ORIGINS is set. Publish it on the server's home address
+      # with OPENBACKY_HOME_BIND, and never behind a public proxy or tunnel.
+      - "${OPENBACKY_HOME_BIND:-127.0.0.1}:${OPENBACKY_HOME_PORT:-8090}:8090"
     environment:
       # Exact public address, no trailing slash (for example https://files.example.com).
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      # Optional home-network addresses of this server, comma-separated, such as http://192.168.1.20:8090.
+      LOCAL_ORIGINS: ${LOCAL_ORIGINS:-}
       # Required to create the owner account: at least 24 random characters. Ignored afterwards.
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       # Storage and upload limits, in bytes.

@@ -19,7 +19,7 @@
  import type {RecipientCandidate} from './recipient-picker';
 
  type AlbumRole='VIEW'|'CONTRIBUTE'|'MANAGE';
- export let album:{id:string;title:string;hidden?:number|boolean};
+ export let album:{id:string;title:string;hidden?:number|boolean;archived?:number|boolean};
  export let canManage=false;
  export let canDelete=false;
  export let hosted=false;
@@ -31,13 +31,14 @@
  let invitees:string[]=[],inviteRole:AlbumRole='VIEW',inviteAllowDownload=true;
  let externalCandidates:RecipientCandidate[]=[],externalChoice='',externalHours='168',externalRole:AlbumRole='VIEW',externalAllowDownload=false,pickerRevision=0;
  let linkAddress='',linkShownId='',shared='';
- // Who can use a link: people with access (the album link), anyone to view, or anyone to add photos (hosted).
+ // Who can use a link: people with access (the album link), anyone to view, or anyone to add photos.
  let linkKind:'members'|'view'|'add'='members';
- $: addPhotos=hosted&&canDelete&&!album.hidden;
+ $: addPhotos=canDelete&&!album.hidden&&(hosted||!album.archived);
  let guestExpiryTimer:ReturnType<typeof setTimeout>|undefined,quickLinkTimer:ReturnType<typeof setInterval>|undefined,quickLinkNow=Date.now(),disposed=false;
  $: selectedExternal=externalCandidates.find(candidate=>candidate.key===externalChoice);
  $: if(selectedExternal?.kind==='guest'&&externalHours==='0')externalHours='168';
  $: availableMembers=members.filter(member=>!grants.some(grant=>grant.user_id===member.id));
+ $: activeLinks=links.filter(link=>link.status==='active'&&(!link.expires||link.expires>quickLinkNow));
  $: rows=[
   ...householdGrantRows(grants,{canManage,canDelete}),
   ...recipientRows(recipients,{editable:canManageExternal}),
@@ -66,7 +67,7 @@
  async function copyGuest(guest:any){try{await copyPath('/guest/'+guest.id);notify('Invitation link copied.');}catch{error='The invitation link could not be copied.';}}
  // A clipboard failure keeps the created address on screen to copy by hand; it never creates or rotates another.
  // Replace issues a new address for the link; the previous address stops working.
- async function replaceLink(link:any){busy=true;error='';try{const result=await api('/albums/'+album.id+'/links/'+link.id+'/replace','POST',{});linkAddress=location.origin+result.path;linkShownId=link.id;way='link';await loadAccess();let copied=false;try{await navigator.clipboard.writeText(linkAddress);copied=true;}catch{}notify(copied?'Replacement link copied. The previous address no longer works.':'Link replaced. Copy the new address in this dialog; the previous address no longer works.');}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
+ async function replaceLink(link:any){busy=true;error='';try{const result=await api('/albums/'+album.id+'/links/'+link.id+'/replace','POST',{});linkAddress=location.origin+result.path;linkShownId=link.id;way='link';linkKind='view';await loadAccess();let copied=false;try{await navigator.clipboard.writeText(linkAddress);copied=true;}catch{}notify(copied?'Replacement link copied. The previous address no longer works.':'Link replaced. Copy the new address in this dialog; the previous address no longer works.');}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
  // Opens the phone's share sheet (WhatsApp and the rest) with the ready link; never creates or rotates another.
  const removeQuickLink=(id:string)=>run(async()=>{await api('/albums/'+album.id+'/links/'+id,'DELETE');if(id===linkShownId){linkAddress='';linkShownId='';}await loadAccess();notify('Link revoked.');});
 
@@ -101,8 +102,11 @@
    {#if addPhotos}<label class:chosen={linkKind==='add'}><input type="radio" name="link-kind" value="add" bind:group={linkKind}/><span><strong>Anyone can add photos</strong><small>Guests upload without an account.</small></span></label>{/if}
   </div></fieldset>
   {#if linkKind==='members'}<AlbumLinkPanel album={{id:album.id,title:album.title}} {noun} {notify} onChanged={loadAccess}/>
-  {:else if linkKind==='add'&&addPhotos}<AddPhotosPanel album={{id:album.id,title:album.title}} {notify}/>
-  {:else}<LinkPanel {noun} title={album.title} disabled={busy} bind:address={linkAddress} bind:shownId={linkShownId} {notify} create={async options=>{const result=await api('/albums/'+album.id+'/links','POST',options);await loadAccess();return result;}}/>{/if}
+  {:else if linkKind==='add'&&addPhotos}<AddPhotosPanel {hosted} album={{id:album.id,title:album.title}} {notify}/>
+  {:else}<LinkPanel {noun} title={album.title} disabled={busy} active={activeLinks}
+    update={async (id,settings)=>{await api('/albums/'+album.id+'/links/'+id,'PATCH',settings);await loadAccess();}}
+    resolve={async id=>(await api('/albums/'+album.id+'/links/'+id+'/copy','POST',{})).path}
+    bind:address={linkAddress} bind:shownId={linkShownId} {notify} create={async options=>{const result=await api('/albums/'+album.id+'/links','POST',options);await loadAccess();return result;}}/>{/if}
   {:else}<div class="access-panel-body"><p>The {noun} owner or an account administrator with {noun} access can create or revoke links.</p></div>{/if}{/snippet}
  {#snippet guide()}<div class="role-guide"><strong>Access levels</strong><span><b>View</b> opens the {noun}. <b>Contribute</b> can add photos and remove their own. {#if way==='household'}<b>Manage</b> organises it and household access.{/if} Downloads and copies are separate.</span></div>{/snippet}
 </AccessSheet>

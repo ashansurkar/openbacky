@@ -1,6 +1,6 @@
 import {test,expect} from 'bun:test';
 import {readFileSync,existsSync} from 'node:fs';
-import {agentPrompt,buildDocs,legacyPath,readPages,sectionId,MARKDOWN_PATH,RELEASE,REPOSITORY} from '../scripts/build-docs';
+import {agentPrompt,buildDocs,legacyPath,readPages,sectionId,MARKDOWN_PATH,REPOSITORY} from '../scripts/build-docs';
 
 const root=new URL('..',import.meta.url).pathname,read=(path:string)=>readFileSync(root+path,'utf8');
 const page=()=>read('marketing-site/docs/index.html');
@@ -11,13 +11,13 @@ test('generated openbacky.com/docs files match their Markdown sources',()=>{
 });
 
 test('the configuration section documents every setting the self-hosted server reads',()=>{
- const imageSet=new Set(['HOST','PORT','DATA_DIR','PATH','NODE_ENV']),settings=new Set<string>();
+ const imageSet=new Set(['HOST','PORT','HOME_PORT','DATA_DIR','PATH','NODE_ENV']),settings=new Set<string>();
  for(const dir of ['server','media-container'])for(const file of new Bun.Glob(`${dir}/*.ts`).scanSync({cwd:root}))
   for(const [,name] of read(file).matchAll(/process\.env\.([A-Z0-9_]+)/g))if(!imageSet.has(name))settings.add(name);
  const configuration=read('docs/self-hosting/configuration.md');
  expect([...settings].filter(name=>!configuration.includes('`'+name+'`'))).toEqual([]);
  const documented=new Set([...configuration.matchAll(/^\| `([A-Z0-9_]+)` \|/gm)].map(match=>match[1]));
- expect([...documented].filter(name=>!settings.has(name)&&!['OPENBACKY_IMAGE','OPENBACKY_VERSION','OPENBACKY_PORT'].includes(name))).toEqual([]);
+ expect([...documented].filter(name=>!settings.has(name)&&!['OPENBACKY_IMAGE','OPENBACKY_VERSION','OPENBACKY_PORT','OPENBACKY_HOME_BIND','OPENBACKY_HOME_PORT'].includes(name))).toEqual([]);
 });
 
 test('every guide is a section of one page, and the quick reference lists each section and subsection',()=>{
@@ -52,12 +52,12 @@ test('the earlier per-page addresses forward to their section and are not indexe
  for(const site of ['index.html','pricing/index.html','privacy/index.html','terms/index.html','refunds/index.html'])expect(read('marketing-site/'+site)).toContain('<a href="/docs/">Self-hosting docs</a>');
 });
 
-test('the agent prompt and the Markdown guide match the release and keep the safety rules',()=>{
+test('the agent prompt and the Markdown guide install the latest release and keep the safety rules',()=>{
  const prompt=agentPrompt(),markdown=read('marketing-site'+MARKDOWN_PATH),install=read('docs/self-hosting/install.md');
- expect(install).toContain(`OPENBACKY_VERSION=${RELEASE}`);expect(install).toContain(`/releases/download/v${RELEASE}/compose.release.yaml`);
+ expect(install).toContain(`${REPOSITORY}/releases/latest/download/compose.release.yaml`);
  expect(install).toContain('SETUP_TOKEN=$(openssl rand -base64 32)');
- expect(prompt).toContain(`OPENBACKY_VERSION=${RELEASE}`);
- expect(prompt).toContain(`${REPOSITORY}/releases/download/v${RELEASE}/compose.release.yaml`);
+ expect(prompt).toContain(`${REPOSITORY}/releases/latest/download/compose.release.yaml`);
+ expect(prompt).not.toContain('OPENBACKY_VERSION=');
  expect(prompt).toContain(`https://openbacky.com${MARKDOWN_PATH}`);
  expect(prompt).toContain('Never print SETUP_TOKEN');expect(prompt).toContain('Never run docker compose down -v');
  expect(prompt).not.toMatch(/\{[a-z]+\}/);

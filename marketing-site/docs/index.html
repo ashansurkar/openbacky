@@ -17,8 +17,8 @@
     <link rel="icon" href="/assets/favicon.ico?v=ink" sizes="any">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=ink">
     <link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/styles.css?v=harbour-night-3">
-    <link rel="stylesheet" href="/docs/docs.css?v=b10f82fde8">
+    <link rel="stylesheet" href="/styles.css?v=harbour-night-5">
+    <link rel="stylesheet" href="/docs/docs.css?v=f67ae6b6fa">
     <title>Self-host openBacky — install and configure</title>
     <script>(()=>{const d=document.documentElement;d.classList.replace('no-js','js');let s=new URLSearchParams(location.search).get('scheme');try{s=s||localStorage.getItem('openbacky.site.scheme')}catch{}if(s!=='light'&&s!=='dark')s=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.scheme=s})()</script>
     <link rel="stylesheet" href="/analytics.css">
@@ -29,7 +29,8 @@
       <a class="skip" href="#docs">Skip to the guide</a>
       <header class="bar" id="bar"><div class="bar-arch"></div><svg class="bar-tide" id="barTide" aria-hidden="true"><path id="tidePath" pathLength="1"/></svg>
 <a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-ink-64.png" srcset="/assets/whale-ink-128.png 2x" alt="" width="40" height="40"><span class="name" translate="no">open<span class="b">B</span>acky</span></a>
-<nav aria-label="Main navigation"><a href="/#own-cloud">Your storage</a><a href="/#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+<button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg></button>
+<nav id="main-nav" aria-label="Main navigation"><a href="/#own-cloud">Your storage</a><a href="/#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="/docs/" aria-current="page">Self-hosting</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
 <div class="bar-actions"><button class="scheme" id="scheme" type="button" aria-label="Switch to light"><svg class="moon-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><a class="nav-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><span>Get the Android app</span></a><a class="pill small nav-app" href="https://app.openbacky.com">Sign in <span aria-hidden="true">→</span></a></div>
 </header>
 
@@ -39,19 +40,24 @@
             <header class="docs-head">
               <h1 id="top">Self-host openBacky</h1>
               <p class="docs-lead">Run your own openBacky for your household on a home server, a NAS or a small cloud server. Free and open source under the MIT licence.</p>
-              <p class="docs-meta"><span>Release 0.3.0</span><span>Updated 13 December 2026</span><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Source on GitHub</a><a href="/docs/self-hosting.md">This guide as Markdown</a></p>
+              <nav class="docs-start" aria-label="Get started">
+                <a class="pill" href="#install">Install with Docker Compose <span aria-hidden="true">↓</span></a>
+                <a href="#install-with-a-server-panel">Dokploy or Portainer</a>
+                <a href="#what-you-need">Requirements</a>
+                <a href="#configuration">Configuration</a>
+              </nav>
+              <p class="docs-meta"><span>Updated 15 December 2026</span><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Source on GitHub</a><a href="/docs/self-hosting.md">This guide as Markdown</a></p>
             </header>
-            <details class="docs-toc-mobile"><summary>On this page<span class="toc-current" data-toc-current></span></summary><nav aria-label="On this page"><ol class="toc-list"><li><a href="#ai-agent">Set up with a coding agent</a></li><li><a href="#overview">Overview</a><ol><li><a href="#what-you-get">What you get</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#before-you-start">Before you start</a></li><li><a href="#next-steps">Next steps</a></li></ol></li><li><a href="#install">Install with Docker Compose</a><ol><li><a href="#1-create-a-folder-and-download-the-compose-file">1. Create a folder and download the Compose file</a></li><li><a href="#2-create-the-env-file">2. Create the <code>.env</code> file</a></li><li><a href="#3-start-openbacky">3. Start openBacky</a></li><li><a href="#4-create-the-administrator-account">4. Create the administrator account</a></li><li><a href="#5-invite-your-household">5. Invite your household</a></li><li><a href="#6-reach-it-from-other-devices">6. Reach it from other devices</a></li><li><a href="#updating-to-a-new-version">Updating to a new version</a></li><li><a href="#stopping-and-removing">Stopping and removing</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ol></li><li><a href="#configuration">Configuration</a><ol><li><a href="#required">Required</a></li><li><a href="#storage-and-uploads">Storage and uploads</a></li><li><a href="#previews-and-caches">Previews and caches</a></li><li><a href="#household-and-sharing">Household and sharing</a></li><li><a href="#connected-storage">Connected storage</a></li><li><a href="#security">Security</a></li><li><a href="#optional-features">Optional features</a></li><li><a href="#common-changes">Common changes</a></li><li><a href="#limits-saved-through-the-api">Limits saved through the API</a></li><li><a href="#settings-you-should-not-change">Settings you should not change</a></li><li><a href="#keep-these-with-your-backups">Keep these with your backups</a></li></ol></li></ol></nav></details>
+            <details class="docs-toc-mobile"><summary>On this page<span class="toc-current" data-toc-current></span></summary><nav aria-label="On this page"><ol class="toc-list"><li><a href="#ai-agent">Set up with a coding agent</a></li><li><a href="#overview">Overview</a><ol><li><a href="#what-you-get">What you get</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#before-you-start">Before you start</a></li><li><a href="#next-steps">Next steps</a></li></ol></li><li><a href="#install">Install with Docker Compose</a><ol><li><a href="#1-create-a-folder-and-download-the-compose-file">1. Create a folder and download the Compose file</a></li><li><a href="#2-create-the-env-file">2. Create the <code>.env</code> file</a></li><li><a href="#3-start-openbacky">3. Start openBacky</a></li><li><a href="#4-create-the-administrator-account">4. Create the administrator account</a></li><li><a href="#5-invite-your-household">5. Invite your household</a></li><li><a href="#6-reach-it-from-other-devices">6. Reach it from other devices</a></li><li><a href="#install-with-a-server-panel">Install with a server panel</a></li><li><a href="#fast-access-at-home">Fast access at home</a></li><li><a href="#updating-to-a-new-version">Updating to a new version</a></li><li><a href="#stopping-and-removing">Stopping and removing</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ol></li><li><a href="#configuration">Configuration</a><ol><li><a href="#required">Required</a></li><li><a href="#storage-and-uploads">Storage and uploads</a></li><li><a href="#previews-and-caches">Previews and caches</a></li><li><a href="#household-and-sharing">Household and sharing</a></li><li><a href="#connected-storage">Connected storage</a></li><li><a href="#security">Security</a></li><li><a href="#optional-features">Optional features</a></li><li><a href="#home-network">Home network</a></li><li><a href="#common-changes">Common changes</a></li><li><a href="#limits-saved-through-the-api">Limits saved through the API</a></li><li><a href="#settings-you-should-not-change">Settings you should not change</a></li><li><a href="#keep-these-with-your-backups">Keep these with your backups</a></li></ol></li></ol></nav></details>
             <section class="doc-section agent" id="ai-agent" aria-labelledby="ai-agent-title">
 <div class="hd hd-2"><h2 id="ai-agent-title">Set up with a coding agent</h2><a class="anchor" href="#ai-agent" aria-label="Link to Set up with a coding agent"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>Copy this prompt into an AI coding agent that can run commands on your server. It follows the steps below and asks you before anything it cannot undo.</p>
-<figure class="code prompt"><figcaption><span>Prompt</span><button class="copy" type="button" data-copy aria-label="Copy the prompt for your coding agent"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>Install openBacky 0.3.0 on this server with Docker Compose. Follow the official guide: https://openbacky.com/docs/self-hosting.md
+<figure class="code prompt"><figcaption><span>Prompt</span><button class="copy" type="button" data-copy aria-label="Copy the prompt for your coding agent"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>Install the latest openBacky release on this server with Docker Compose. Follow the official guide: https://openbacky.com/docs/self-hosting.md
 
 1. Check that Docker and Docker Compose v2 are installed. Ask me before installing or upgrading anything.
-2. Create a folder named openbacky and download https://github.com/ashansurkar/openbacky/releases/download/v0.3.0/compose.release.yaml into it as compose.yaml.
+2. Create a folder named openbacky and download https://github.com/ashansurkar/openbacky/releases/latest/download/compose.release.yaml into it as compose.yaml.
 3. Ask me which address people will use to reach openBacky. Use http://localhost:8080 until I have an HTTPS address. This is PUBLIC_ORIGIN, with no trailing slash.
 4. Create .env next to compose.yaml with:
-   OPENBACKY_VERSION=0.3.0
    PUBLIC_ORIGIN=&lt;the address from step 3&gt;
    SETUP_TOKEN=&lt;the output of: openssl rand -base64 32&gt;
    Never print SETUP_TOKEN or copy it into this conversation. Tell me to read it from .env myself.
@@ -104,21 +110,22 @@ privately to <a href="mailto:privacy@openbacky.com">privacy@openbacky.com</a>.</
 </section>
 <section class="doc-section" id="install" aria-labelledby="install-title">
 <div class="hd hd-2"><h2 id="install-title">Install with Docker Compose</h2><a class="anchor" href="#install" aria-label="Link to Install with Docker Compose"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
-<p class="section-lead">Start openBacky on your server in a few minutes, create the administrator account and invite your household.</p><p>These steps install openBacky <strong>0.3.0</strong>. Every command runs on the server.</p>
+<p class="section-lead">Start openBacky on your server in a few minutes, create the administrator account and invite your household.</p><p>These steps install the latest release of openBacky. Every command runs on the server.</p>
+<p>Using a server panel such as Dokploy or Portainer? Follow
+<a href="#install-with-a-server-panel">Install with a server panel</a> instead of steps 1, 2, 3 and 6.</p>
 <div class="hd hd-3"><h3 id="1-create-a-folder-and-download-the-compose-file">1. Create a folder and download the Compose file</h3><a class="anchor" href="#1-create-a-folder-and-download-the-compose-file" aria-label="Link to 1. Create a folder and download the Compose file"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>mkdir openbacky &amp;&amp; cd openbacky
-curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/download/v0.3.0/compose.release.yaml</code></pre></figure>
-<p>The Compose file runs the container with a read-only filesystem, no extra privileges and a named volume,
+curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/latest/download/compose.release.yaml</code></pre></figure>
+<p>The Compose file runs the release you downloaded it from, so openBacky changes version only when you
+download a newer one. It runs the container with a read-only filesystem, no extra privileges and a named volume,
 <code>openbacky_data</code>, that holds the database and your files.</p>
 <div class="hd hd-3"><h3 id="2-create-the-env-file">2. Create the <code>.env</code> file</h3><a class="anchor" href="#2-create-the-env-file" aria-label="Link to 2. Create the .env file"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>Create a file named <code>.env</code> next to <code>compose.yaml</code>:</p>
 <figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>cat &gt; .env &lt;&lt;EOF
-OPENBACKY_VERSION=0.3.0
 PUBLIC_ORIGIN=http://localhost:8080
 SETUP_TOKEN=$(openssl rand -base64 32)
 EOF</code></pre></figure>
 <ul>
-<li><code>OPENBACKY_VERSION</code> pins the exact release. Change it only when you choose to upgrade.</li>
 <li><code>PUBLIC_ORIGIN</code> is the address people type into their browser, with no trailing slash. Keep
 <code>http://localhost:8080</code> for now; when you put openBacky behind HTTPS, set it to that address, for
 example <code>https://files.example.com</code>.</li>
@@ -144,6 +151,7 @@ docker compose ps</code></pre></figure>
 is no longer needed:</p>
 <figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>sed -i.bak '/^SETUP_TOKEN=/d' .env &amp;&amp; rm .env.bak
 docker compose up -d</code></pre></figure>
+<p>In a server panel, delete <code>SETUP_TOKEN</code> from the environment settings and redeploy.</p>
 <div class="hd hd-3"><h3 id="5-invite-your-household">5. Invite your household</h3><a class="anchor" href="#5-invite-your-household" aria-label="Link to 5. Invite your household"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>Open <strong>You → Household</strong> and add each person. openBacky shows a temporary password once; give it to them
 privately. They choose their own password when they first sign in, and each person gets a private space.</p>
@@ -157,16 +165,114 @@ To use openBacky from phones and other computers:</p>
 </ol>
 <p>HTTPS is required for passkeys and for installing the app on phones. Uploads are sent in 8 MiB parts, so
 they also work through proxies that limit request size, such as Cloudflare.</p>
+<div class="hd hd-3"><h3 id="install-with-a-server-panel">Install with a server panel</h3><a class="anchor" href="#install-with-a-server-panel" aria-label="Link to Install with a server panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
+<p>Server panels such as Dokploy and Portainer run the same Compose file. Give it to the panel in one of two
+ways:</p>
+<ul>
+<li>
+<p><strong>From GitHub (recommended).</strong> The panel downloads the Compose file each time you deploy. The <code>main</code>
+branch always holds the Compose file of the latest release. That copy doesn't name a release, so also
+set <code>OPENBACKY_VERSION</code> to the release marked <strong>Latest</strong> on the
+<a href="https://github.com/ashansurkar/openbacky/releases" target="_blank" rel="noreferrer">releases page</a>, without the <code>v</code>, and change it when
+you upgrade. The repository is public: the panel needs no GitHub account or key.</p>
+<div class="docs-table" tabindex="0" role="region" aria-label="Install with a server panel"><table>
+<thead>
+<tr><th>Field</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td data-label="Field">Repository</td><td data-label="Value"><code>https://github.com/ashansurkar/openbacky.git</code></td></tr>
+<tr><td data-label="Field">Branch</td><td data-label="Value"><code>main</code></td></tr>
+<tr><td data-label="Field">Compose path</td><td data-label="Value"><code>compose.release.yaml</code></td></tr>
+</tbody>
+</table></div>
+</li>
+<li>
+<p><strong>Pasted.</strong> Paste the
+<a href="https://github.com/ashansurkar/openbacky/releases/latest/download/compose.release.yaml" target="_blank" rel="noreferrer">Compose file from the latest release</a>
+into the panel's editor. It runs that release, never changes on its own, and deploying never needs
+GitHub. To upgrade, paste the newest release's Compose file.</p>
+</li>
+</ul>
+<p>Put the settings from step 2 in the panel's environment settings instead of a <code>.env</code> file. Create the
+setup key with <code>openssl rand -base64 32</code>:</p>
+<figure class="code"><figcaption><span>.env</span><button class="copy" type="button" data-copy aria-label="Copy .env commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>PUBLIC_ORIGIN=https://files.example.com
+SETUP_TOKEN=&lt;the setup key&gt;</code></pre></figure>
+<p>Deploying from GitHub, also add <code>OPENBACKY_VERSION</code>, set to the release marked <strong>Latest</strong> without the <code>v</code>.
+Leave it out for a pasted Compose file, which already names its release.</p>
+<p>Route your HTTPS address to port <code>8080</code> of the <code>openbacky</code> service with the panel's domain settings, or
+with your own reverse proxy if the panel has none, and use that address as <code>PUBLIC_ORIGIN</code>. The Compose file also publishes port <code>8080</code> on the server itself, at
+<code>127.0.0.1</code>. That does no harm, but if another app already uses that port, set <code>OPENBACKY_PORT</code> to a free
+one. Then deploy and continue with <a href="#4-create-the-administrator-account">step 4</a>.</p>
+<p>Panels usually put the stack's name in front of the data volume's name. Run <code>docker volume ls</code> to find the
+exact name before you back it up.</p>
+<div class="hd hd-4"><h4 id="dokploy">Dokploy</h4><a class="anchor" href="#dokploy" aria-label="Link to Dokploy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
+<ol>
+<li>Create a project, then inside it choose <strong>Create Service → Compose</strong>.</li>
+<li>Under <strong>General → Provider</strong>, choose <strong>Git</strong>, not GitHub. The GitHub option connects a GitHub account,
+which a public repository doesn't need. Enter the repository, branch and Compose path, leave <strong>SSH Key</strong>
+empty and choose <strong>Save</strong>. To paste the file instead, choose <strong>Raw</strong>.</li>
+<li>Add the settings under <strong>Environment</strong>.</li>
+<li>Under <strong>Domains</strong>, add your address for the <code>openbacky</code> service on port <code>8080</code>. Dokploy gets the HTTPS
+certificate.</li>
+<li>Choose <strong>Deploy</strong>. To upgrade later, see <a href="#updating-to-a-new-version">Updating to a new version</a>.</li>
+</ol>
+<div class="hd hd-4"><h4 id="portainer">Portainer</h4><a class="anchor" href="#portainer" aria-label="Link to Portainer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
+<ol>
+<li>Choose <strong>Stacks → Add stack</strong> and name the stack <code>openbacky</code>.</li>
+<li>Choose <strong>Git repository</strong>, enter the repository, set <strong>Repository reference</strong> to <code>refs/heads/main</code> and
+<strong>Compose path</strong> to <code>compose.release.yaml</code>. To paste the file instead, choose <strong>Web editor</strong>.</li>
+<li>Add the settings under <strong>Environment variables</strong>, then choose <strong>Deploy the stack</strong>.</li>
+<li>Portainer has no domain settings. Put an HTTPS reverse proxy in front of port <code>8080</code> on the server.</li>
+</ol>
+<p>Other panels work the same way when they accept a Git repository with a Compose path, or a pasted Compose
+file.</p>
+<div class="hd hd-3"><h3 id="fast-access-at-home">Fast access at home</h3><a class="anchor" href="#fast-access-at-home" aria-label="Link to Fast access at home"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
+<p>When your public address goes through a tunnel or relay, such as Tailscale Funnel or Cloudflare Tunnel,
+devices at home still send every upload out to the internet and back. Turn on the home listener so they
+can use your home network directly. This is optional, needs a release newer than 0.3.0, and needs an
+<code>https</code> <code>PUBLIC_ORIGIN</code>.</p>
+<ol>
+<li>
+<p>In your router, reserve a fixed address for the server, for example <code>192.168.1.20</code>.</p>
+</li>
+<li>
+<p>Add these lines to <code>.env</code>, using that address:</p>
+<figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>OPENBACKY_HOME_BIND=0.0.0.0
+LOCAL_ORIGINS=http://192.168.1.20:8090</code></pre></figure>
+<p>The home listener only answers devices on a private network that ask for an address in <code>LOCAL_ORIGINS</code>.
+If the server's address changes, the apps quietly use your public address until you update the setting.</p>
+</li>
+<li>
+<p>Run <code>docker compose up -d</code>, or add the lines to your panel's environment settings and redeploy. The
+logs show <code>home network listener on 0.0.0.0:8090</code>.</p>
+</li>
+</ol>
+<p>On the home network, browsers and iPhones can open <code>http://192.168.1.20:8090</code> and sign in with a password.
+They stay signed in there separately from your public address.
+Passkeys and installing as an app still need your public address. An upcoming Android app update learns the
+home address when you sign in, checks that it really is your server, and uses it for uploads and viewing
+whenever it is reachable. Elsewhere, it uses your public address.</p>
+<p>Traffic on the home address is not encrypted, so anyone already on your home network could read it. Keep
+port <code>8090</code> closed in your router, and never put it behind a reverse proxy, tunnel or Funnel: the home
+listener refuses anything that arrives that way. Other web apps on the same server address can see the home
+sign-in cookie, so run only apps you trust there.</p>
 <div class="hd hd-3"><h3 id="updating-to-a-new-version">Updating to a new version</h3><a class="anchor" href="#updating-to-a-new-version" aria-label="Link to Updating to a new version"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>When a newer release is published on GitHub, administrators see a notice on the You and Account
 pages, with a link to its release notes. The server never updates itself.</p>
 <ol>
 <li>Read the release notes for the new version.</li>
 <li>Stop openBacky and back up the whole <code>openbacky_data</code> volume.</li>
-<li>Change the version in <code>.env</code>, then run <code>docker compose pull</code> and <code>docker compose up -d</code>. Compose
-files from releases after 0.3.0-rc.1 read <code>OPENBACKY_VERSION</code>, such as <code>OPENBACKY_VERSION=0.3.0</code>;
-the 0.3.0-rc.1 file reads the full <code>OPENBACKY_IMAGE</code>.</li>
+<li>In the folder with <code>compose.yaml</code>, download the newest Compose file and start openBacky again. First
+remove any <code>OPENBACKY_VERSION</code> or <code>OPENBACKY_IMAGE</code> line from <code>.env</code>: it overrides the Compose file.
+The download replaces <code>compose.yaml</code>. If you changed it, for example to use a restored backup, first
+run <code>cp compose.yaml compose.yaml.old</code>, then run the <code>curl</code> line on its own, make the same change to
+the new file, and run <code>docker compose up -d</code>.</li>
 </ol>
+<figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/latest/download/compose.release.yaml
+docker compose up -d</code></pre></figure>
+<p>In a server panel that deploys from GitHub, change <code>OPENBACKY_VERSION</code> to the new release and redeploy. If
+you pasted the Compose file, paste the newest release's file, remove any <code>OPENBACKY_VERSION</code> and
+<code>OPENBACKY_IMAGE</code> from the panel's environment settings, and redeploy.</p>
 <p>openBacky upgrades its database automatically when it starts. An older version refuses to start on a
 newer database, so keep your backup until you are happy with the new version.</p>
 <div class="hd hd-3"><h3 id="stopping-and-removing">Stopping and removing</h3><a class="anchor" href="#stopping-and-removing" aria-label="Link to Stopping and removing"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
@@ -184,7 +290,7 @@ newer database, so keep your backup until you are happy with the new version.</p
 <tr><td data-label="What you see">The setup page says <strong>Set SETUP_TOKEN…</strong> or <strong>must be at least 24 characters</strong></td><td data-label="What to do">Add or lengthen <code>SETUP_TOKEN</code> in <code>.env</code>, then run <code>docker compose up -d</code>.</td></tr>
 <tr><td data-label="What you see"><code>Another OpenBacky process owns this data directory</code> in the log</td><td data-label="What to do">Another openBacky container is using the same volume. Stop it first.</td></tr>
 <tr><td data-label="What you see">Sign-in works on the server but not through your domain</td><td data-label="What to do">Make sure <code>PUBLIC_ORIGIN</code> exactly matches the address in the browser, including <code>https://</code>.</td></tr>
-<tr><td data-label="What you see">You forgot the administrator password</td><td data-label="What to do">Run <code>docker compose exec openbacky bun server/reset-password.ts</code> in an interactive terminal.</td></tr>
+<tr><td data-label="What you see">You forgot the administrator password</td><td data-label="What to do">Run <code>docker compose exec openbacky bun server/reset-password.ts</code> in an interactive terminal. In a server panel, run <code>bun server/reset-password.ts</code> in the container's terminal, or <code>docker exec -it &lt;container&gt; bun server/reset-password.ts</code> on the server.</td></tr>
 </tbody>
 </table></div>
 </section>
@@ -193,16 +299,16 @@ newer database, so keep your backup until you are happy with the new version.</p
 <p class="section-lead">Every setting openBacky reads, with its default, and how to change storage limits, uploads, previews and optional features.</p><p>openBacky is configured with environment variables. Put them in the <code>.env</code> file next to <code>compose.yaml</code>
 (or in your platform's environment settings, such as Dokploy or Portainer) and apply changes with:</p>
 <figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>docker compose up -d</code></pre></figure>
-<p>The release Compose file passes every setting below to the container. Leave a setting empty to use its
-default. Sizes are in <strong>bytes</strong>.</p>
+<p>Available settings depend on the release you run. Leave a setting empty to use its default.
+Sizes are in <strong>bytes</strong>.</p>
 <div class="hd hd-3"><h3 id="required">Required</h3><a class="anchor" href="#required" aria-label="Link to Required"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <div class="docs-table" tabindex="0" role="region" aria-label="Required"><table>
 <thead>
 <tr><th>Variable</th><th>Default</th><th>What it does</th></tr>
 </thead>
 <tbody>
-<tr><td data-label="Variable"><code>OPENBACKY_VERSION</code></td><td data-label="Default">none</td><td data-label="What it does">The release to run, such as <code>0.3.0</code>. Change it and redeploy to upgrade or go back to a version. Read by Compose files from releases after 0.3.0-rc.1.</td></tr>
-<tr><td data-label="Variable"><code>OPENBACKY_IMAGE</code></td><td data-label="Default">none</td><td data-label="What it does">The full image instead, for example <code>docker.io/ashishansurkar/openbacky:0.3.0-rc.1</code> or an image digest. When set, it replaces <code>OPENBACKY_VERSION</code>, and the 0.3.0-rc.1 Compose file requires it. Used by Compose only.</td></tr>
+<tr><td data-label="Variable"><code>OPENBACKY_VERSION</code></td><td data-label="Default">the release the Compose file came from</td><td data-label="What it does">Runs another published release instead, without the <code>v</code>. A Compose file taken from the source code, such as one a server panel deploys from GitHub, needs it.</td></tr>
+<tr><td data-label="Variable"><code>OPENBACKY_IMAGE</code></td><td data-label="Default">none</td><td data-label="What it does">The full image name with a tag or digest instead. When set, it replaces <code>OPENBACKY_VERSION</code>. Used by Compose only.</td></tr>
 <tr><td data-label="Variable"><code>PUBLIC_ORIGIN</code></td><td data-label="Default"><code>http://localhost:8080</code></td><td data-label="What it does">The exact address people use, with no trailing slash, such as <code>https://files.example.com</code>. Sign-in checks, secure cookies and passkeys depend on it.</td></tr>
 <tr><td data-label="Variable"><code>SETUP_TOKEN</code></td><td data-label="Default">none</td><td data-label="What it does">One-time key for creating the administrator account; at least 24 characters. Ignored once the administrator exists, so remove it afterwards.</td></tr>
 </tbody>
@@ -272,7 +378,25 @@ default. Sizes are in <strong>bytes</strong>.</p>
 <tr><td data-label="Variable"><code>OPENBACKY_RELEASES_URL</code></td><td data-label="Default">the openBacky GitHub repository</td><td data-label="What it does">Where the update check reads the latest release, in GitHub's release format. Change it only for a fork. It must be an <code>https</code> address.</td></tr>
 </tbody>
 </table></div>
-<p>The update check sends one request to GitHub, which sees your server's IP address. It sends no account or library information, and it never installs anything: you choose when to change <code>OPENBACKY_VERSION</code>.</p>
+<p>The update check sends one request to GitHub, which sees your server's IP address. It sends no account or library information, and it never installs anything: you choose when to upgrade.</p>
+<div class="hd hd-3"><h3 id="home-network">Home network</h3><a class="anchor" href="#home-network" aria-label="Link to Home network"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
+<p>Devices on the same network as the server can upload and stream over that network directly, instead of
+through your public address. This is optional, off by default and requires a release newer than 0.3.0.
+See <a href="#fast-access-at-home">Fast access at home</a> for the steps.</p>
+<div class="docs-table" tabindex="0" role="region" aria-label="Home network"><table>
+<thead>
+<tr><th>Variable</th><th>Default</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td data-label="Variable"><code>LOCAL_ORIGINS</code></td><td data-label="Default">empty (off)</td><td data-label="What it does">The server's home-network addresses, comma-separated, such as <code>http://192.168.1.20:8090</code>. Each is a scheme, host and port only. Plain <code>http</code> is accepted only for private addresses, such as <code>192.168.x.x</code>, <code>10.x.x.x</code> or a <code>.local</code> name. Up to four. Requires an <code>https</code> <code>PUBLIC_ORIGIN</code>.</td></tr>
+<tr><td data-label="Variable"><code>OPENBACKY_HOME_BIND</code></td><td data-label="Default"><code>127.0.0.1</code></td><td data-label="What it does">Compose only. The server address the home listener is published on. Set it to <code>0.0.0.0</code> to reach it from your network, and keep the port closed in your router. Avoid a specific IP: if the server's address changes, Docker can't start the container.</td></tr>
+<tr><td data-label="Variable"><code>OPENBACKY_HOME_PORT</code></td><td data-label="Default"><code>8090</code></td><td data-label="What it does">Compose only. The port the home listener is published on. Use the same port in <code>LOCAL_ORIGINS</code>.</td></tr>
+</tbody>
+</table></div>
+<p>Never route the home port through a reverse proxy, tunnel or Tailscale Funnel. The app proves it reached your
+server at home by asking the home listener a question the public address won't answer. The home listener
+refuses anything that arrives through a proxy, and devices that reach it over Tailscale. Passkeys work only
+at your public address.</p>
 <div class="hd hd-3"><h3 id="common-changes">Common changes</h3><a class="anchor" href="#common-changes" aria-label="Link to Common changes"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p><strong>Give each space 1 TiB instead of 100 GiB:</strong></p>
 <figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>STORAGE_QUOTA_BYTES=1099511627776</code></pre></figure>
@@ -298,15 +422,16 @@ default. Sizes are in <strong>bytes</strong>.</p>
 <code>MAX_PRIVATE_SHARES</code> are defaults. An administrator can also save these limits through the
 <code>/api/entitlements</code> endpoint; a saved value takes precedence over the environment variable.</p>
 <div class="hd hd-3"><h3 id="settings-you-should-not-change">Settings you should not change</h3><a class="anchor" href="#settings-you-should-not-change" aria-label="Link to Settings you should not change"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
-<p>The image sets <code>HOST</code>, <code>PORT</code> and <code>DATA_DIR</code>. Change the published port with <code>OPENBACKY_PORT</code> and keep the
-data in the <code>openbacky_data</code> volume.</p>
+<p>The image sets <code>HOST</code>, <code>PORT</code> and <code>DATA_DIR</code>, and the home listener uses port 8090 inside the container
+(<code>HOME_PORT</code>, which only matters when running without Docker). Change the published ports with
+<code>OPENBACKY_PORT</code> and <code>OPENBACKY_HOME_PORT</code>, and keep the data in the <code>openbacky_data</code> volume.</p>
 <div class="hd hd-3"><h3 id="keep-these-with-your-backups">Keep these with your backups</h3><a class="anchor" href="#keep-these-with-your-backups" aria-label="Link to Keep these with your backups"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>Your backup of the <code>openbacky_data</code> volume already contains the generated keys. If you set
 <code>CONNECTOR_ENCRYPTION_KEY</code> or <code>BETTER_AUTH_SECRET</code> yourself, store them in your password manager as well:
 a restored server needs the same <code>CONNECTOR_ENCRYPTION_KEY</code> to use saved storage connections.</p>
 </section>
           </article>
-          <aside class="docs-aside"><nav class="docs-toc" aria-label="On this page"><p class="docs-toc-title">On this page</p><ol class="toc-list"><li><a href="#ai-agent">Set up with a coding agent</a></li><li><a href="#overview">Overview</a><ol><li><a href="#what-you-get">What you get</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#before-you-start">Before you start</a></li><li><a href="#next-steps">Next steps</a></li></ol></li><li><a href="#install">Install with Docker Compose</a><ol><li><a href="#1-create-a-folder-and-download-the-compose-file">1. Create a folder and download the Compose file</a></li><li><a href="#2-create-the-env-file">2. Create the <code>.env</code> file</a></li><li><a href="#3-start-openbacky">3. Start openBacky</a></li><li><a href="#4-create-the-administrator-account">4. Create the administrator account</a></li><li><a href="#5-invite-your-household">5. Invite your household</a></li><li><a href="#6-reach-it-from-other-devices">6. Reach it from other devices</a></li><li><a href="#updating-to-a-new-version">Updating to a new version</a></li><li><a href="#stopping-and-removing">Stopping and removing</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ol></li><li><a href="#configuration">Configuration</a><ol><li><a href="#required">Required</a></li><li><a href="#storage-and-uploads">Storage and uploads</a></li><li><a href="#previews-and-caches">Previews and caches</a></li><li><a href="#household-and-sharing">Household and sharing</a></li><li><a href="#connected-storage">Connected storage</a></li><li><a href="#security">Security</a></li><li><a href="#optional-features">Optional features</a></li><li><a href="#common-changes">Common changes</a></li><li><a href="#limits-saved-through-the-api">Limits saved through the API</a></li><li><a href="#settings-you-should-not-change">Settings you should not change</a></li><li><a href="#keep-these-with-your-backups">Keep these with your backups</a></li></ol></li></ol><p class="docs-toc-foot"><a href="https://github.com/ashansurkar/openbacky/tree/main/docs/self-hosting" target="_blank" rel="noreferrer">Edit on GitHub</a></p></nav></aside>
+          <aside class="docs-aside"><nav class="docs-toc" aria-label="On this page"><p class="docs-toc-title">On this page</p><ol class="toc-list"><li><a href="#ai-agent">Set up with a coding agent</a></li><li><a href="#overview">Overview</a><ol><li><a href="#what-you-get">What you get</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#before-you-start">Before you start</a></li><li><a href="#next-steps">Next steps</a></li></ol></li><li><a href="#install">Install with Docker Compose</a><ol><li><a href="#1-create-a-folder-and-download-the-compose-file">1. Create a folder and download the Compose file</a></li><li><a href="#2-create-the-env-file">2. Create the <code>.env</code> file</a></li><li><a href="#3-start-openbacky">3. Start openBacky</a></li><li><a href="#4-create-the-administrator-account">4. Create the administrator account</a></li><li><a href="#5-invite-your-household">5. Invite your household</a></li><li><a href="#6-reach-it-from-other-devices">6. Reach it from other devices</a></li><li><a href="#install-with-a-server-panel">Install with a server panel</a></li><li><a href="#fast-access-at-home">Fast access at home</a></li><li><a href="#updating-to-a-new-version">Updating to a new version</a></li><li><a href="#stopping-and-removing">Stopping and removing</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ol></li><li><a href="#configuration">Configuration</a><ol><li><a href="#required">Required</a></li><li><a href="#storage-and-uploads">Storage and uploads</a></li><li><a href="#previews-and-caches">Previews and caches</a></li><li><a href="#household-and-sharing">Household and sharing</a></li><li><a href="#connected-storage">Connected storage</a></li><li><a href="#security">Security</a></li><li><a href="#optional-features">Optional features</a></li><li><a href="#home-network">Home network</a></li><li><a href="#common-changes">Common changes</a></li><li><a href="#limits-saved-through-the-api">Limits saved through the API</a></li><li><a href="#settings-you-should-not-change">Settings you should not change</a></li><li><a href="#keep-these-with-your-backups">Keep these with your backups</a></li></ol></li></ol><p class="docs-toc-foot"><a href="https://github.com/ashansurkar/openbacky/tree/main/docs/self-hosting" target="_blank" rel="noreferrer">Edit on GitHub</a></p></nav></aside>
         </div>
         <p class="sr-only" aria-live="polite" data-copy-status></p>
       </main>
@@ -315,12 +440,13 @@ a restored server needs the same <code>CONNECTOR_ENCRYPTION_KEY</code> to use sa
 <div class="foot-main">
 <div class="foot-brand"><a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-ink-64.png" srcset="/assets/whale-ink-128.png 2x" alt="" width="40" height="40"><span class="name" translate="no">open<span class="b">B</span>acky</span></a><p>Your photos.<br>Your own cloud.</p><a class="pill small" href="https://app.openbacky.com">Start free <span aria-hidden="true">→</span></a></div>
 <nav class="foot-col" aria-label="Explore openBacky"><h2>Explore</h2><a href="/#own-cloud">Your storage</a><a href="/#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
-<nav class="foot-col" aria-label="openBacky ownership"><h2>Make it yours</h2><a href="/pricing/#self-host">Self-hosting</a><a href="/docs/" aria-current="page">Self-hosting docs</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a href="/privacy">Privacy policy</a><a href="/terms/">Terms</a><a href="/refunds/">Refunds &amp; cancellation</a></nav>
+<nav class="foot-col" aria-label="Open source"><h2>Open source</h2><a href="/docs/" aria-current="page">Self-hosting docs</a><a href="/docs/#install">Install with Docker</a><a href="/docs/#configuration">Configuration</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">GitHub <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+<nav class="foot-col" aria-label="Policies"><h2>Policies</h2><a href="/privacy">Privacy policy</a><a href="/terms/">Terms</a><a href="/refunds/">Refunds &amp; cancellation</a></nav>
 </div>
 <div class="foot-bottom"><span>&copy; 2026 openBacky · <a href="mailto:support@openbacky.com">support@openbacky.com</a></span></div>
 </div><svg class="foot-mark" viewBox="0 0 1000 178" aria-hidden="true"><text x="500" y="150" text-anchor="middle" textLength="986" lengthAdjust="spacingAndGlyphs">open<tspan class="b">B</tspan>acky</text></svg></footer>
     </div>
-    <script src="/main.js?v=harbour-night-3" defer></script>
-    <script src="/docs/docs.js?v=a4da66098b" defer></script>
+    <script src="/main.js?v=harbour-night-5" defer></script>
+    <script src="/docs/docs.js?v=8e94116ba4" defer></script>
   </body>
 </html>

@@ -77,16 +77,21 @@ export function createRemoteStore(config,bucket,prefix) {
   const send=(command,signal)=>client.send(command,{abortSignal:signal});
   return {
     capabilities:{resumableMultipart:true},
-    async putEmpty(key,mime){return await send(new PutObjectCommand({Bucket:bucket,Key:key,Body:new Uint8Array(0),ContentLength:0,ContentType:mime}),AbortSignal.timeout(30000));},
-    async beginMultipart(key,mime){const result=await send(new CreateMultipartUploadCommand({Bucket:bucket,Key:key,ContentType:mime}),AbortSignal.timeout(30000));return result.UploadId;},
+    async putEmpty(key,mime,marker=null){return await send(new PutObjectCommand({Bucket:bucket,Key:key,Body:new Uint8Array(0),ContentLength:0,ContentType:mime,...(marker?{Metadata:{'openbacky-reservation':marker},IfNoneMatch:'*'}:{})}),AbortSignal.timeout(30000));},
+    async beginMultipart(key,mime,marker=null){const result=await send(new CreateMultipartUploadCommand({Bucket:bucket,Key:key,ContentType:mime,...(marker?{Metadata:{'openbacky-reservation':marker}}:{})}),AbortSignal.timeout(30000));return result.UploadId;},
     async uploadPart(key,uploadId,number,bytes){const result=await send(new UploadPartCommand({Bucket:bucket,Key:key,UploadId:uploadId,PartNumber:number,Body:bytes,ContentLength:bytes.length}),AbortSignal.timeout(120000));return result.ETag;},
-    async finishMultipart(key,uploadId,parts){const result=await send(new CompleteMultipartUploadCommand({Bucket:bucket,Key:key,UploadId:uploadId,MultipartUpload:{Parts:parts}}),AbortSignal.timeout(120000));return result.VersionId||null;},
+    async finishMultipart(key,uploadId,parts,createOnly=false){const result=await send(new CompleteMultipartUploadCommand({Bucket:bucket,Key:key,UploadId:uploadId,MultipartUpload:{Parts:parts},...(createOnly?{IfNoneMatch:'*'}:{})}),AbortSignal.timeout(120000));return result.VersionId||null;},
     async abortMultipart(key,uploadId){try{await send(new AbortMultipartUploadCommand({Bucket:bucket,Key:key,UploadId:uploadId}),AbortSignal.timeout(30000));}catch(e){if(e.name!=='NoSuchUpload')throw e;}},
     async head(key,version){try{return await send(new HeadObjectCommand({Bucket:bucket,Key:key,...(version?{VersionId:version}:{})}),AbortSignal.timeout(30000));}catch(e){if(e.$metadata?.httpStatusCode===404||['NotFound','NoSuchKey'].includes(e.name))return null;throw e;}},
     async listAccess() {await send(new ListObjectsV2Command({Bucket:bucket,Prefix:prefix,MaxKeys:1}),AbortSignal.timeout(20000));},
-    async put(path,key,size,mime,signal) {
+    async removeGuestObject(key,object){
+      if(object.VersionId&&object.VersionId!=='null')return this.remove(key,object.VersionId);
+      if(!key.startsWith(prefix)||!object.ETag)throw fail(409,'Cannot confirm the storage object for cleanup.');
+      await send(new DeleteObjectCommand({Bucket:bucket,Key:key,IfMatch:object.ETag,...(object.VersionId?{VersionId:object.VersionId}:{})}),AbortSignal.timeout(30000));
+    },
+    async put(path,key,size,mime,signal,marker=null) {
       const source=createReadStream(path);
-      const task=new Upload({client,params:{Bucket:bucket,Key:key,Body:source,ContentLength:size,ContentType:mime},queueSize:2,partSize:8*1024*1024,leavePartsOnError:false});
+      const task=new Upload({client,params:{Bucket:bucket,Key:key,Body:source,ContentLength:size,ContentType:mime,...(marker?{Metadata:{'openbacky-reservation':marker},IfNoneMatch:'*' }:{})},queueSize:2,partSize:8*1024*1024,leavePartsOnError:false});
       const abort=()=>{source.destroy();void task.abort();};
       signal?.addEventListener('abort',abort,{once:true});
       if(signal?.aborted)abort();

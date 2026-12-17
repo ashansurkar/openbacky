@@ -3,14 +3,17 @@
 .docs{--code-bg:#0b0d12;--code-line:#232733;--code-text:#ece9e4;--code-muted:#a7adb8;--code-hover:rgb(241 238 234 / .08);--code-select:rgb(255 133 102 / .32);padding:116px 0 104px}
 :root[data-scheme=light] .docs{--code-bg:#1b2230;--code-line:#2c3546;--code-text:#f1eeea;--code-muted:#b7bdc8;--code-hover:rgb(241 238 234 / .1);--code-select:rgb(255 164 139 / .38)}
 
-.docs-shell{display:grid;grid-template-columns:minmax(0,1fr) 248px;gap:72px;align-items:start}
-.docs-main{min-width:0;max-width:760px;color:var(--text-2);font-size:16.5px;line-height:1.7}
+.docs-shell{display:grid;grid-template-columns:minmax(0,1fr) minmax(248px,300px);gap:clamp(44px,5vw,72px);align-items:start}
+.docs-main{min-width:0;max-width:790px;color:var(--text-2);font-size:16.5px;line-height:1.7}
 
 /* Page head: title, what the guide does, and where it comes from. */
-.docs-head{padding-bottom:32px;margin-bottom:40px;border-bottom:1px solid var(--line)}
-.docs-head h1{margin:0 0 14px;color:var(--ink);font-size:52px;line-height:1.04;font-weight:800;font-stretch:116%;letter-spacing:-.03em;text-wrap:balance}
+.docs-head{container-type:inline-size;padding-bottom:32px;margin-bottom:40px;border-bottom:1px solid var(--line)}
+.docs-head h1{margin:0 0 14px;color:var(--ink);font-size:clamp(44px,4vw,56px);line-height:1.04;font-weight:780;font-stretch:106%;letter-spacing:-.03em;text-wrap:balance}
 .docs-lead{margin:0 0 20px;max-width:58ch;font-size:19px;line-height:1.55;color:var(--text-2)}
 .docs-main .docs-meta{display:flex;flex-wrap:wrap;gap:6px 22px;max-width:none;margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
+.docs-start{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:22px 0}
+.docs-start a{display:inline-flex;align-items:center;min-height:44px;font-size:16px;font-weight:600}
+.docs-start a.pill,.docs-start a.pill:hover{color:var(--on-coral);padding:13px 20px;white-space:normal}
 .docs-meta a{color:var(--peach);text-underline-offset:3px}
 
 /* Sections and headings. */
@@ -90,7 +93,7 @@
 
 /* On narrower screens the quick reference is a sticky bar at the top of the guide that names the current section. */
 .docs-toc-mobile{display:none;position:sticky;top:94px;z-index:20;margin:0 0 36px;border:1px solid var(--card-line);border-radius:14px;background:var(--surface);box-shadow:0 10px 28px var(--shadow-2)}
-.docs-toc-mobile summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;color:var(--ink);font-size:15px;font-weight:650;list-style:none;cursor:pointer}
+.docs-toc-mobile summary{display:flex;align-items:center;white-space:nowrap;gap:10px;min-height:48px;padding:0 16px;color:var(--ink);font-size:15px;font-weight:650;list-style:none;cursor:pointer}
 .docs-toc-mobile summary::-webkit-details-marker{display:none}
 .docs-toc-mobile summary::after{content:"";width:8px;height:8px;margin-left:auto;flex:none;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-2px) rotate(45deg);transition:transform .2s ease-out}
 .docs-toc-mobile[open] summary::after{transform:translateY(2px) rotate(-135deg)}
@@ -120,10 +123,17 @@
  .doc-section{margin-top:48px;padding-top:44px}
  .doc-section.agent{padding:22px 18px 4px;border-radius:16px}
 }
+@container (max-width:710px){
+ .docs-start{display:grid;grid-template-columns:auto auto;justify-content:start;gap:6px 24px}
+}
 @media (max-width:640px){
  .docs .wrap{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
  .docs-main{font-size:16px}
- .docs-head h1{font-size:34px}
+ .docs-head h1{font-size:clamp(27px,8vw,34px)}
+ .docs-head{padding-bottom:24px;margin-bottom:22px}
+ .docs-start{grid-template-columns:1fr 1fr;column-gap:12px;justify-items:center;margin:18px 0;text-align:center}
+ .docs-start a:nth-child(-n+2){grid-column:1/-1}
+ .docs-start a.pill{justify-content:center;width:100%;padding-inline:12px;font-size:15px}
  .docs-main h3{font-size:19px}
  .docs-main .hd-3{margin-top:36px}
  .code{border-radius:12px;margin-left:-4px;margin-right:-4px}

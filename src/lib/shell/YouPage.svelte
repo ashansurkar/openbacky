@@ -9,6 +9,7 @@
   import {youDestinations,type DestinationContext,type DestinationId} from '$lib/shell-destinations';
   import ThemePicker from './ThemePicker.svelte';
   import {feedbackHref,ideasBoardUrl} from '$lib/feedback';
+  import {serverChoiceStatus} from '$lib/server-choice';
 
   let {user,context,unread=0,serverVersion=null,onOpen,onSignOut,after}:{
     user:{name:string;email:string;image?:string};context:DestinationContext;unread?:number;onOpen:(id:DestinationId)=>void;onSignOut:()=>void;
@@ -23,7 +24,9 @@
   const hosted=$derived(context.authProvider==='magic');
   let appVersion=$state<string|null>(null);
   const feedback=$derived(feedbackHref({appVersion,userAgent:typeof navigator==='undefined'?'':navigator.userAgent}));
-  onMount(()=>{if(Capacitor.isNativePlatform())void App.getInfo().then(info=>appVersion=info.version+' ('+info.build+')').catch(()=>{});});
+  // A self-hosted server reached over the home network instead of its public address (docs/HOME_NETWORK.md).
+  let homeNetwork=$state(false);
+  onMount(()=>{if(Capacitor.isNativePlatform())void App.getInfo().then(info=>appVersion=info.version+' ('+info.build+')').catch(()=>{});void serverChoiceStatus().then(status=>homeNetwork=!!status?.custom&&!!status.homeRoute);});
 </script>
 
 <div class="you-page">
@@ -64,5 +67,5 @@
   {/if}
   <ThemePicker/>
   <button type="button" class="secondary you-sign-out" onclick={onSignOut}><LogOut size={18} aria-hidden="true"/>Sign out</button>
-  {#if hosted||serverVersion||appVersion}<p class="you-about"><strong>openBacky</strong>{#if serverVersion}<span>{serverVersion}</span>{/if}{#if appVersion}<span>Android app {appVersion}</span>{/if}</p>{/if}
+  {#if hosted||serverVersion||appVersion}<p class="you-about"><strong>openBacky</strong>{#if serverVersion}<span>{serverVersion}</span>{/if}{#if appVersion}<span>Android app {appVersion}</span>{/if}{#if homeNetwork}<span>Connected over your home network</span>{/if}</p>{/if}
 </div>

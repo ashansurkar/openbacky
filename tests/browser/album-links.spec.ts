@@ -1,6 +1,7 @@
-import {test as base,expect,type APIRequestContext,type Browser} from '@playwright/test';
+import {checkGuestGallery,checkListedGuestLink} from './guest-upload-link-list';
+import {test as base,devices,expect,type APIRequestContext,type Browser} from '@playwright/test';
 import {spawn,type ChildProcess} from 'node:child_process';
-import {mkdtempSync,rmSync,mkdirSync} from 'node:fs';
+import {mkdtempSync,rmSync,mkdirSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -42,14 +43,26 @@ test('an album link lets the group ask for access, and opens the album once appr
   await dialog.getByRole('tab',{name:'Link',exact:true}).click();
   await expect(dialog.getByRole('radio',{name:/People with access/})).toBeChecked();
   await expect(dialog.getByRole('radio',{name:/Anyone can view/})).toBeVisible();
-  // Self-hosted has no guest uploads, so the add-photos choice is not offered.
-  await expect(dialog.getByRole('radio',{name:/Anyone can add photos/})).toHaveCount(0);
+  await expect(dialog.getByRole('radio',{name:/Anyone can add photos/})).toBeVisible();
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}));
   await dialog.getByRole('button',{name:'Create album link',exact:true}).click();
   const address=dialog.getByLabel('Your album link');
   await expect(address).toHaveValue(/\/a\/[A-Za-z0-9_-]{43}$/);
   const link=await address.inputValue();
   await capture(page,'01-owner-link',info.project.name);
+  await dialog.getByRole('button',{name:'Create new link'}).click();
+  await expect(dialog.getByText(/The old link will stop working/)).toBeVisible();
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  const preview=dialog.getByRole('checkbox',{name:'Show name and cover in chat'});
+  const current=async()=>(await (await page.request.get(app+'/api/albums/'+album.id+'/member-link')).json()).link;
+  await preview.check();
+  expect((await current()).preview).toBe(false);
+  await dialog.getByRole('button',{name:'Save changes'}).click();
+  await expect.poll(async()=>(await current()).preview).toBe(true);
+  await preview.uncheck();
+  await dialog.getByRole('button',{name:'Save changes'}).click();
+  await expect.poll(async()=>(await current()).preview).toBe(false);
+  expect(await address.inputValue()===link).toBe(true);
   await dialog.getByRole('button',{name:'Done',exact:true}).click();
 
   // A household member without access opens the link and asks.
@@ -141,4 +154,74 @@ test('signing in from an album link returns to it: members land in the album, ot
   const member=await signInThrough('asha@example.test','album-link-member-password');
   await member.waitForURL(app+'/albums/'+album.id);
   await member.context().close();
+});
+
+test('self-hosted guest gallery shows link contributions to another browser',async({page,app,browser},info)=>{
+  const album=await prepare(page.request,app);
+  await page.goto(app+'/albums/'+album.id);
+  await page.getByRole('button',{name:'Share album',exact:true}).click();
+  const sharing=page.getByRole('dialog',{name:/^Share /});
+  await sharing.getByRole('tab',{name:'Link',exact:true}).click();
+  await sharing.getByRole('radio',{name:/Anyone can add photos/}).check();
+  await checkGuestGallery(browser,sharing,info,'self-hosted');
+});
+
+test('a signed-out guest can add an original to a self-hosted album from a browser',async({page,app,browser},info)=>{
+  const album=await prepare(page.request,app);
+  await page.goto(app+'/albums/'+album.id);
+  await page.getByRole('button',{name:'Share album',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:/^Share /});
+  await dialog.getByRole('tab',{name:'Link',exact:true}).click();
+  await expect(dialog.getByText('Beta',{exact:true})).toHaveCount(0);
+  await dialog.getByRole('radio',{name:/Anyone can add photos/}).check();
+  await dialog.getByRole('button',{name:'Create add-photos link'}).click();
+  const address=await dialog.getByLabel('Add-photos link',{exact:true}).inputValue();
+  await expect(dialog.getByText(/For a QR sign/)).toHaveCount(0);
+  const guest=await browser.newContext({...info.project.use,...(info.project.name==='chromium'?devices['Pixel 7']:{}),serviceWorkers:'block'});
+  try{
+    const visitor=await guest.newPage();
+    await visitor.goto(address);
+    await expect(visitor.getByRole('heading',{name:'Family trip'})).toBeVisible();
+    await expect(visitor.getByText('Guest uploads',{exact:true})).toBeVisible();
+    await expect(visitor.getByText('Beta',{exact:true})).toHaveCount(0);
+    await expect.poll(()=>new URL(visitor.url()).hash.length).toBe(0);
+    await visitor.reload();
+    await expect(visitor.getByText(/Uploads are private now/)).toBeVisible();
+    await expect(visitor.getByRole('region',{name:'Guest gallery'})).toHaveCount(0);
+    const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+    await visitor.getByLabel('Choose event photos and videos').setInputFiles({name:'guest-original.png',mimeType:'image/png',buffer:photo});
+    await expect(visitor.getByText('1 of 1 saved')).toBeVisible();
+    if(process.env.GUEST_UPLOAD_EVIDENCE)await visitor.screenshot({path:join(process.env.GUEST_UPLOAD_EVIDENCE,info.project.name+'-saved.png')});
+    const checkpoint=8*1024*1024,padding=Buffer.alloc(checkpoint);
+    padding.writeUInt32BE(padding.length);padding.write('free',4);
+    const video={name:'camera.mp4',mimeType:'video/mp4',buffer:Buffer.concat([readFileSync('android/app/src/androidTest/assets/phone-playback.mp4'),padding])};
+    let interrupted=true;const offsets:number[]=[];
+    await visitor.route('**/collect/uploads/*',route=>{
+      const req=route.request();
+      if(req.method()==='PATCH'){
+        const offset=Number(req.headers()['upload-offset']);offsets.push(offset);
+        if(interrupted&&offset===checkpoint)return route.abort('failed');
+      }
+      return route.continue();
+    });
+    await visitor.getByLabel('Choose event photos and videos').setInputFiles(video);
+    await expect(visitor.getByRole('button',{name:'Retry camera.mp4'})).toBeVisible({timeout:15000});
+    expect(offsets[0]).toBe(0);expect(offsets).toContain(checkpoint);
+    interrupted=false;offsets.length=0;
+    await visitor.reload();
+    await visitor.getByLabel('Choose event photos and videos').setInputFiles(video);
+    await expect(visitor.getByText('1 of 1 saved')).toBeVisible();
+    expect(offsets).toEqual([checkpoint]);
+    const entries=(await (await page.request.get(app+'/api/albums/'+album.id)).json()).entries;
+    const saved=entries.find((entry:any)=>entry.name==='camera.mp4');
+    const original=await page.request.get(app+'/api/albums/'+album.id+'/items/'+saved.id+'/download');
+    expect((await original.body()).equals(video.buffer)).toBe(true);
+    const row=await checkListedGuestLink(page,app,album.title,address,'self-hosted-'+info.project.name);
+    page.once('dialog',dialog=>dialog.accept());
+    await row.getByRole('button',{name:'Close uploads'}).click();
+    await expect(row).toHaveCount(0);
+    await page.reload();await expect(page.getByText('No shared links yet.')).toBeVisible();
+    await visitor.reload();
+    await expect(visitor.getByRole('alert')).toContainText('unavailable');
+  }finally{await guest.close();}
 });

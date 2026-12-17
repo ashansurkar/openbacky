@@ -3,7 +3,7 @@
 (()=>{
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const root=document.documentElement;
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
 const scrollEl=document.scrollingElement;
 const VH=()=>innerHeight,st=()=>scrollEl.scrollTop;
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),lerp=(a,b,t)=>a+(b-a)*t;
@@ -19,23 +19,55 @@ const sets={back:[[110,7,400,0,.05],[140,10,600,1,.06],[175,8,300,2,.05],[205,12
 function drawTides(){$$('[data-tides]').forEach(svg=>{const cs=getComputedStyle(svg),tide=cs.getPropertyValue('--tide').trim()||'#f1eeea',coral=cs.getPropertyValue('--coral').trim()||'#ff8566';svg.innerHTML=(sets[svg.dataset.tides]||[]).map(([y,a,l,p,o,c])=>`<path d="${wave(y,a,l,p)}" stroke="${c?coral:tide}" stroke-opacity="${o}" stroke-width="${c?1.6:1.2}"/>`).join('')})}
 drawTides();
 
-requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.add('ready')));
-// Once the prints have been dealt onto the table, scrolling moves them directly (no transform easing).
-setTimeout(()=>$('.prints')?.classList.add('settled'),2000);
+// The last row repeats the first so the upward roll can wrap without reversing.
+const roll=$('#roll'),rollToggle=$('.roll-toggle');
+if(roll&&rollToggle){
+  const easing=getComputedStyle(roll).getPropertyValue('--glide').trim();
+  const row=i=>`translateY(${-100*i/roll.children.length}%)`;
+  let index=0,visible=false,paused=false,timer;
+  function advanceWord(){
+    const next=index+1;
+    roll.animate([{transform:row(index)},{transform:row(next)}],{duration:800,easing});
+    index=next%(roll.children.length-1);
+    roll.style.transform=row(index);
+  }
+  function syncHeadline(){
+    clearInterval(timer);
+    rollToggle.hidden=motion.matches;
+    if(motion.matches){
+      roll.getAnimations().forEach(animation=>animation.cancel());
+      index=0;
+      roll.style.transform='none';
+    }else if(visible&&!document.hidden&&!paused)timer=setInterval(advanceWord,2600);
+  }
+  rollToggle.addEventListener('click',()=>{
+    paused=!paused;
+    rollToggle.classList.toggle('paused',paused);
+    rollToggle.setAttribute('aria-label',paused?'Resume rotating headline':'Pause rotating headline');
+    syncHeadline();
+  });
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;syncHeadline()}).observe($('.roll'));
+  document.addEventListener('visibilitychange',syncHeadline);
+  motion.addEventListener('change',syncHeadline);
+}
 
-// Rolling headline word.
-const roll=$('#roll');
-if(roll&&!reduce){let i=0;const n=roll.children.length;setInterval(()=>{i++;roll.style.transition='';roll.style.transform=`translateY(${-i*1.02}em)`;if(i===n-1)setTimeout(()=>{roll.style.transition='none';roll.style.transform='translateY(0)';i=0},850)},2600)}
-
-// Reveal once on entry.
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -12% 0px'});
-$$('[data-rise],[data-wipe]').forEach(el=>io.observe(el));
+// One entrance per offer. A direct link or keyboard focus should land on settled content.
+if(!motion.matches&&'IntersectionObserver' in window){
+  const arrivals=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting)continue;
+      arrivals.unobserve(target);
+      if(motion.matches||target.matches(':focus-within')||target.closest(':target')||target.querySelector(':target'))continue;
+      target.classList.add('arriving');
+    }
+  });
+  $$('.band-card,.home-plan,.open-card,.hosting-options').forEach(el=>arrivals.observe(el));
+}
 
 // Keep the silent preview idle until it is visible. Opening the film is a user gesture.
 const dialog=$('#film-dialog');
 if(dialog){
   const preview=$('#film-loop'),film=$('#full-film'),watch=$('.film-watch'),toggle=$('.film-toggle');
-  const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let visible=false,pausedByVisitor=false;
   function syncPreview(){
     if(visible&&!document.hidden&&!motion.matches&&!pausedByVisitor&&!dialog.open){
@@ -78,50 +110,46 @@ if(dialog){
   syncMotion();
 }
 
-// Smooth wheel glide on desktop pointers.
-let smooth=null;
-if(!reduce&&matchMedia('(pointer:fine)').matches){
-  let target=st(),cur=target,running=false;
-  const max=()=>scrollEl.scrollHeight-VH();
-  const loop=()=>{cur+=(target-cur)*.09;if(Math.abs(target-cur)<.5){cur=target;running=false}scrollEl.scrollTop=cur;if(running)requestAnimationFrame(loop)};
-  addEventListener('wheel',e=>{if(e.ctrlKey||e.defaultPrevented)return;if(e.target instanceof Element&&e.target.closest('pre,.docs-table,.code,dialog'))return;const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?VH():1);if(Math.abs(e.deltaX)>Math.abs(dy))return;if(!running){target=st();cur=target}const m=max();if((dy<0&&target<=0)||(dy>0&&target>=m-1))return;e.preventDefault();target=clamp(target+dy,0,m);if(!running){running=true;requestAnimationFrame(loop)}},{passive:false});
-  addEventListener('scroll',()=>{if(!running){target=st();cur=target}},{passive:true});
-  smooth={to:y=>{target=clamp(y,0,max());if(!running){cur=st();running=true;requestAnimationFrame(loop)}}};
+// Use native wheel and anchor navigation. Collapse narrow navigation before following a link.
+const menu=$('.nav-toggle'),nav=$('#main-nav'),contents=$('.toc-toggle');
+for(const button of [menu,contents]){
+  if(!button)continue;
+  const panel=document.getElementById(button.getAttribute('aria-controls'));
+  const close=()=>button.setAttribute('aria-expanded','false');
+  button.addEventListener('click',()=>button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true')));
+  panel.addEventListener('click',e=>{if(e.target.closest('a'))close()});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&button.getAttribute('aria-expanded')==='true'){close();button.focus()}
+  });
 }
-// Where an in-page anchor should land.
-const anchorY=el=>el.getBoundingClientRect().top+st()-96;
-function go(hash,instant){const el=hash&&hash.length>1&&document.getElementById(decodeURIComponent(hash.slice(1)));if(!el)return false;const y=anchorY(el);if(smooth&&!instant)smooth.to(y);else scrollEl.scrollTo({top:y,behavior:instant||reduce?'auto':'smooth'});return true}
-document.addEventListener('click',e=>{const a=e.target instanceof Element&&e.target.closest('a[href*="#"]');if(!a)return;const url=new URL(a.href,location.href);if(url.origin!==location.origin||url.pathname!==location.pathname||url.search!==location.search)return;if(go(url.hash)){e.preventDefault();history.pushState(null,'',url.hash)}});
+if(menu&&nav){
+  const dismiss=e=>{
+    if(menu.getAttribute('aria-expanded')==='true'&&!menu.contains(e.target)&&!nav.contains(e.target))menu.setAttribute('aria-expanded','false');
+  };
+  document.addEventListener('click',dismiss);
+  document.addEventListener('focusin',dismiss);
+  matchMedia('(max-width:860px)').addEventListener('change',()=>menu.setAttribute('aria-expanded','false'));
+}
 
 // Scroll-linked scenes, each only if present.
 const bar=$('#bar'),tidePath=$('#tidePath'),barTide=$('#barTide');
-const hero=$('.home-hero'),heroTrack=$('.hero-track'),pile=$('.prints'),tidy=$('#tidy');
-const prints=$$('.print').map(el=>{const v=n=>parseFloat(el.style.getPropertyValue(n))||0;return{el,x:v('--x'),y:v('--y'),r:v('--r'),o:+(el.dataset.order||0)}});
-const sweeps=$$('.sweep');
+const hero=$('.home-hero'),heroTrack=$('.hero-track'),pile=$('.prints');
 const chaps=$$('.chap'),rlist=$('#rlist'),rindex=$('#rindex'),roomLinks=$$('#rindex a');
 const cTrack=$('.c-track'),scene=$('#cscene'),svg=$('#csvg'),ghost=$('#ghost'),wake=$('#wake'),phone=$('#cphone'),shelf=$('#shelf'),targets=$$('.slot.target'),travs=$$('.trav'),tide=$('#tide'),ccount=$('#ccount'),cstate=$('#cstate');
 const arch=$('#arch'),sphone=$('#sphone'),archStage=$('#archStage'),horizon=$('.horizon'),swimmer=$('#swimmer');
 const tocLinks=$$('.toc a'),tocTargets=tocLinks.map(a=>document.getElementById(decodeURIComponent(a.hash.slice(1)))).filter(Boolean);
-let L=0,start={x:0,y:0},end={x:0,y:0},slotPts=[],lastDone=-1,lastRoom=-1,pinned=false,tidied=false,pileStart=0;
+let L=0,start={x:0,y:0},end={x:0,y:0},slotPts=[],lastDone=-1,lastRoom=-1,pinned=false,pileStart=0,staticBackup=false;
 
 function measure(){
   setVH();
   if(bar&&barTide&&tidePath){const bw=bar.clientWidth;barTide.setAttribute('viewBox',`0 0 ${bw} 22`);tidePath.setAttribute('d',`M0,0 A${bw/2},22 0 0 0 ${bw},0`)}
-  // The tidy library: three columns, newest first, sized to fit the space beside (or below) the headline.
-  if(hero&&pile&&tidy&&prints.length){
+  if(hero&&pile){
     hero.style.setProperty('--hero-top',Math.min(0,VH()-hero.offsetHeight)+'px');
     pinned=getComputedStyle(hero).position==='sticky';
-    // Phones: start once the pile is in the lower part of the screen, never before the first scroll.
     pileStart=Math.max(0,pile.getBoundingClientRect().top+st()-VH()*.66);
-    const tf=getComputedStyle(pile).transform,k=tf&&tf!=='none'?new DOMMatrix(tf).a:1;
-    const room=(k<1?root.clientWidth-24:pile.clientWidth)/k,pw=prints[0].el.offsetWidth,ph=prints[0].el.offsetHeight;
-    const g=14,pad=16,head=54,s=clamp(Math.min((room-2*g-2*pad)/(3*pw),(pile.clientHeight+40-head-pad-g)/(2*ph)),.4,.66),tw=pw*s,th=ph*s,fw=3*tw+2*g+2*pad,fh=head+2*th+g+pad;
-    // A print's own centre sits (ph/2-140)px below the pile's centre (see .print's margin).
-    const top=-fh/2+head+th/2,dy=ph/2-140;
-    prints.forEach(p=>{const c=p.o%3,r=Math.floor(p.o/3);p.gx=(c-1)*(tw+g);p.gy=top+r*(th+g)-dy;p.s=s});
-    tidy.style.setProperty('--fw',fw.toFixed(1)+'px');tidy.style.setProperty('--fh',fh.toFixed(1)+'px');tidy.style.setProperty('--head',head+'px');
   }
   if(scene&&wake){
+    staticBackup=getComputedStyle(scene.parentElement).position!=='sticky';
     const s=scene.getBoundingClientRect(),p=phone.getBoundingClientRect(),h=shelf.getBoundingClientRect();
     svg.setAttribute('viewBox',`0 0 ${s.width} ${s.height}`);
     start={x:p.right-s.left-16,y:p.top-s.top+p.height*.3};end={x:h.left-s.left+10,y:h.top-s.top+h.height*.42};
@@ -139,30 +167,33 @@ function update(){
   const vh=VH(),page=clamp(st()/Math.max(1,scrollEl.scrollHeight-vh));
   if(bar)bar.classList.toggle('scrolled',st()>30);
   if(tidePath)tidePath.style.strokeDashoffset=(1-page).toFixed(4);
-  sweeps.forEach(h=>{const r=rect(h),q=reduce?1:clamp((vh*.9-r.top)/(vh*.5));h.style.setProperty('--f',(q*114-4).toFixed(1)+'%')});
-  if(tocTargets.length){let on=0;tocTargets.forEach((t,i)=>{if(t.getBoundingClientRect().top<vh*.35)on=i});tocLinks.forEach((a,i)=>a.classList.toggle('on',i===on))}
+  if(tocTargets.length){
+    let on=0;
+    tocTargets.forEach((target,i)=>{if(target.getBoundingClientRect().top<vh*.35)on=i});
+    const current=tocLinks[on];
+    if(!current.hasAttribute('aria-current')){
+      tocLinks.forEach(link=>link.removeAttribute('aria-current'));
+      current.setAttribute('aria-current','location');
+      const list=current.closest('.toc'),item=current.getBoundingClientRect(),box=list.getBoundingClientRect();
+      if(list.scrollHeight>list.clientHeight&&(item.top<box.top||item.bottom>box.bottom))list.scrollTop+=item.top-box.top-box.height/2;
+    }
+  }
   // Rooms: each card plays in as its room arrives; the index marks the room you are reading.
-  chaps.forEach(c=>{if(reduce||c.getBoundingClientRect().top<vh*.82)c.classList.add('on')});
+  chaps.forEach(c=>{if(motion.matches||c.getBoundingClientRect().top<vh*.82)c.classList.add('on')});
   if(rindex&&rlist){
     let on=0;chaps.forEach((c,i)=>{if(c.getBoundingClientRect().top<vh*.45)on=i});
     const l=rlist.getBoundingClientRect();rindex.style.setProperty('--rp',clamp((vh*.45-l.top)/l.height).toFixed(4));
     if(on!==lastRoom){lastRoom=on;roomLinks.forEach((a,i)=>{a.classList.toggle('on',i===on);if(i===on)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')})}
   }
-  if(reduce){finishReduced();return}
-  // Hero: the scattered pile files itself into a tidy library as you scroll from the top. On desktop the hero
-  // holds still while it happens; on phones it follows the pile up the screen.
-  if(hero&&pile&&tidy){
-    let p;
-    if(pinned){const t=rect(heroTrack);p=clamp((-t.top/Math.max(1,t.h-vh)-.04)/.8)}
-    else p=clamp((st()-pileStart)/(vh*.26));
-    if(p>0||tidied){
-      if(!tidied){tidied=true;pile.classList.add('settled')}
-      prints.forEach(q=>{const e=easeInOut(clamp((p-q.o*.05)/.75));q.el.style.transform=`translate(${lerp(q.x,q.gx,e).toFixed(1)}px,${lerp(q.y,q.gy,e).toFixed(1)}px) rotate(${lerp(q.r,0,e).toFixed(2)}deg) scale(${lerp(1,q.s,e).toFixed(3)})`});
-      pile.style.setProperty('--done',clamp((p-.7)/.3).toFixed(3));tidy.style.setProperty('--frame',clamp((p-.45)/.4).toFixed(3));
-    }
+  if(motion.matches){finishReduced();return}
+  // The prints straighten beside the album. CSS owns their size and position at every width.
+  if(hero&&pile){
+    const track=rect(heroTrack);
+    const progress=pinned?-track.top/Math.max(1,track.h-vh):(st()-pileStart)/(vh*.26);
+    pile.style.setProperty('--filed',easeInOut(clamp(progress/.9)).toFixed(3));
   }
   if(cTrack&&wake){
-    const c=rect(cTrack),bp=clamp(-c.top/(c.h-vh));
+    const c=rect(cTrack),bp=staticBackup?1:clamp(-c.top/(c.h-vh));
     wake.style.strokeDashoffset=(L*(1-clamp(bp*1.2))).toFixed(1);
     let done=0;
     travs.forEach((tr,i)=>{
@@ -187,10 +218,13 @@ function finishReduced(){
   travs.forEach((tr,i)=>{tr.style.opacity=0;if(targets[i])fill(targets[i],tr,true)});
   if(wake)wake.style.strokeDashoffset=0;if(ccount)ccount.textContent='4 of 4 safely home';if(cstate)cstate.textContent='All backed up ✓';if(tide)tide.style.setProperty('--th','60%');
   if(arch)arch.style.clipPath='none';
+  if(sphone){sphone.style.transform='none';sphone.style.opacity='1'}
+  if(swimmer)swimmer.style.removeProperty('transform');
 }
 let ticking=false;const onScroll=()=>{if(!ticking){ticking=true;requestAnimationFrame(()=>{ticking=false;update()})}};
 addEventListener('scroll',onScroll,{passive:true});
 addEventListener('resize',()=>{measure();update()});
+motion.addEventListener('change',()=>{measure();update()});
 measure();update();
 if(document.fonts)document.fonts.ready.then(()=>{measure();update()});
 
@@ -202,7 +236,12 @@ matchMedia('(prefers-color-scheme: light)').addEventListener?.('change',e=>{if(s
 if(schemeBtn){const label=()=>schemeBtn.setAttribute('aria-label',root.dataset.scheme==='light'?'Switch to dark':'Switch to light');label();
   schemeBtn.addEventListener('click',()=>{const next=root.dataset.scheme==='light'?'dark':'light';root.dataset.scheme=next;try{localStorage.setItem('openbacky.site.scheme',next)}catch{}label();drawTides();measure();update()})}
 // Questions open and close in place.
-$$('.q button').forEach(b=>b.addEventListener('click',()=>{const q=b.parentElement,open=!q.classList.contains('open');q.classList.toggle('open',open);b.setAttribute('aria-expanded',open)}));
+$$('.q').forEach(q=>{
+  const b=$('button',q);
+  b.disabled=false;
+  b.setAttribute('aria-expanded','false');
+  b.addEventListener('click',()=>b.setAttribute('aria-expanded',q.classList.toggle('open')));
+});
 })();
 
 // The shared analytics choice (opt-in, default off; visits are otherwise only counted cookielessly) waits until the hero has scrolled away, so it never covers the

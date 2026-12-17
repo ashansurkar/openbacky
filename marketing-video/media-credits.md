@@ -106,6 +106,10 @@ album artwork with faces. The file was deleted.
 | W16 | `media/photos/W16-mproctor-UdnCiHZFMMw.jpg` | [Michael Proctor](https://unsplash.com/@mproctor) | https://unsplash.com/photos/a-group-of-people-sitting-at-a-picnic-table-UdnCiHZFMMw | a group of people sitting at a picnic table |
 | W17 | `media/photos/W17-luzhkovsky-7Ouhkob1A-I.jpg` | [Anton Luzhkovsky](https://unsplash.com/@luzhkovsky) | https://unsplash.com/photos/child-peeking-from-vehicle-window-7Ouhkob1A-I | child peeking from vehicle window |
 
+The README screenshots in `docs/images/readme/` show W01–W08 and W10–W15 inside the app, resized as
+album tiles, a shared-link page and a highlight story (`marketing-video/capture/readme.mjs`). They are
+credited in `docs/images/readme/CREDITS.md`.
+
 
 Grandparents for the quick-link line, added 2026-12-08:
 

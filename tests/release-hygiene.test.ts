@@ -65,15 +65,16 @@ test('frontend imports stay inside the self-hosted Docker build context',()=>{
 });
 
 // Compose passes only the variables it lists, so every setting the server reads must be listed everywhere operators look.
-test('every self-hosted setting is configurable through both Compose files, .env.example and the README',()=>{
- const imageSet=new Set(['HOST','PORT','DATA_DIR','PATH','NODE_ENV']),settings=new Set<string>();
+// The configuration guide's table is checked in self-hosting-docs.test.ts; the README links to it.
+test('every self-hosted setting is configurable through both Compose files and .env.example',()=>{
+ const imageSet=new Set(['HOST','PORT','HOME_PORT','DATA_DIR','PATH','NODE_ENV']),settings=new Set<string>();
  for(const dir of ['server','media-container'])for(const file of new Bun.Glob(`${dir}/*.ts`).scanSync({cwd:new URL('..',import.meta.url).pathname}))
   for(const [,name] of read(file).matchAll(/process\.env\.([A-Z0-9_]+)/g))if(!imageSet.has(name))settings.add(name);
  expect(settings.size).toBeGreaterThan(10);
- const compose=read('compose.release.yaml'),local=read('compose.yaml'),example=read('.env.example'),readme=read('README.md');
+ const compose=read('compose.release.yaml'),local=read('compose.yaml'),example=read('.env.example');
  const missing=[...settings].flatMap(name=>[
   !compose.includes(`${name}: \${${name}:-`)&&'compose.release.yaml '+name,!local.includes(`${name}: \${${name}:-`)&&'compose.yaml '+name,
-  !new RegExp(`^${name}=`,'m').test(example)&&'.env.example '+name,!readme.includes('| `'+name+'` |')&&'README '+name]).filter(Boolean);
+  !new RegExp(`^${name}=`,'m').test(example)&&'.env.example '+name]).filter(Boolean);
  expect(missing).toEqual([]);
 });
 
@@ -85,9 +86,21 @@ test('.env.example holds only comments and settings, with no secret values',()=>
 });
 
 test('self-hosted install and upgrade guidance names the current schema',()=>{
- const readme=read('README.md'),release=read('docs/SELF_HOSTED_RELEASE.md'),recovery=read('docs/RECOVERY.md');
+ const readme=read('README.md'),development=read('docs/DEVELOPMENT.md'),release=read('docs/SELF_HOSTED_RELEASE.md'),recovery=read('docs/RECOVERY.md');
  expect(readme).toContain(`Current self-hosted SQLite schema is **${SCHEMA_VERSION}**`);
- expect(readme).toContain(`PRAGMA user_version=${SCHEMA_VERSION}\``);
+ expect(development).toContain(`PRAGMA user_version=${SCHEMA_VERSION}\``);
  expect(release).toContain(`schema is **${SCHEMA_VERSION}**, enforced by \`server/core.ts\``);
  expect(recovery).toContain(`self-hosted runtime expects SQLite schema ${SCHEMA_VERSION} `);
+});
+
+// The quick starts download the latest release's Compose file, which names its own version
+// (releaseCompose in scripts/self-hosted-publish.ts), so a release needs no documentation edit.
+test('self-hosted quick starts install the latest release without naming a version',()=>{
+ for(const path of ['README.md','docs/self-hosting/install.md','docs/self-hosting/agent-prompt.txt']){
+  const text=read(path);
+  expect(text).toContain('/releases/latest/download/compose.release.yaml');
+  expect(text).not.toMatch(/\/releases\/download\/v/);
+  expect(text).not.toMatch(/^\s*OPENBACKY_VERSION=\S/m);
+  expect(text).not.toMatch(/install(?:s)? openBacky \**\d/);
+ }
 });

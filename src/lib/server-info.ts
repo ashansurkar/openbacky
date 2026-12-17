@@ -12,6 +12,8 @@ export type ServerFeatures={
   passkeys:boolean;
   emailSignIn:boolean;
   googleSignIn:boolean;
+  /** A home-network listener is configured, so apps can upload and stream over the local network. Self-hosted only. */
+  homeRoutes:boolean;
 };
 export type ServerInfo={
   product:'openBacky';

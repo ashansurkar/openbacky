@@ -236,7 +236,7 @@ for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+' album copy upgrade le
     CREATE TABLE batch_operations(id TEXT PRIMARY KEY,status TEXT);INSERT INTO batch_operations VALUES('old-copy','running');
     CREATE TABLE schema_meta(version INTEGER);INSERT INTO schema_meta VALUES(61);PRAGMA user_version=41;`);
   if(hosted)db.exec(readFileSync('cloudflare/migrations/0062_album_upload_copies.sql','utf8'));else{migrateCore(db);migrateCore(db);}
-  assert.deepEqual(db.query(`SELECT * FROM ${uploads} ORDER BY id`).all(),[
+  assert.deepEqual(db.query(`SELECT id,offset,status,personal_copy_batch FROM ${uploads} ORDER BY id`).all(),[
     {id:'original',offset:5,status:'complete',personal_copy_batch:null},{id:'partial',offset:3,status:'pending',personal_copy_batch:null}]);
   assert.deepEqual(db.query('SELECT * FROM batch_operations').get(),{id:'old-copy',status:'running',source_album_id:null});db.close();
 });
@@ -282,4 +282,91 @@ for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+' album film members up
     db.exec("INSERT INTO album_film_exclusions(album_id,entry_id,created) VALUES('album','photo',1)");
     assert.deepEqual(db.query('SELECT status,revision FROM album_films').get(),{status:'pending',revision:2});
   }finally{db.close();}
+});
+
+test('SQLite 48 gains guest links without adopting older sessions or publishing partial originals',()=>{
+  const db=new Database(':memory:');
+  db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE albums(id TEXT PRIMARY KEY); INSERT INTO albums VALUES('album');
+    CREATE TABLE entries(id TEXT PRIMARY KEY); INSERT INTO entries VALUES('old-file');
+    CREATE TABLE upload_sessions(id TEXT PRIMARY KEY,album_id TEXT REFERENCES albums(id) ON DELETE CASCADE,
+      offset INTEGER,multipart_id TEXT,status TEXT,expires INTEGER);
+    INSERT INTO upload_sessions VALUES('partial','album',123,'provider-id','pending',12345678);
+    PRAGMA user_version=48;`);
+  migrateCore(db);migrateCore(db);
+  assert.deepEqual(db.query('SELECT * FROM upload_sessions').get(),{id:'partial',album_id:'album',offset:123,multipart_id:'provider-id',status:'pending',expires:12345678,guest_key:null,guest_name:null,guest_collection_id:null});
+  assert.deepEqual(db.query('SELECT id FROM entries').all(),[{id:'old-file'}]);
+  assert.equal(db.query('SELECT COUNT(*) n FROM album_upload_links').get().n,0);
+  assert.equal(db.query('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
+  assert.deepEqual(db.query('PRAGMA foreign_key_check').all(),[]);db.close();
+});
+
+for(const hosted of RUNTIMES)test((hosted?'D1 75':'SQLite 49')+' preserves private guest uploads and links during the gallery upgrade',()=>{
+  const db=new Database(':memory:');
+  const links=hosted?'wedding_events':'album_upload_links',files=hosted?'wedding_filenames':'album_guest_files';
+  db.exec(`CREATE TABLE schema_meta(version INTEGER); INSERT INTO schema_meta VALUES(75);
+    PRAGMA user_version=49;
+    CREATE TABLE shares(id TEXT PRIMARY KEY,created INTEGER);
+    INSERT INTO shares VALUES('quick',123);
+    CREATE TABLE activity(action TEXT,target TEXT,time INTEGER,outcome TEXT);
+    INSERT INTO activity VALUES('POST /api/albums/[album]/event','album',456,'success'),
+      ('POST /api/albums/[album]/event','album',789,'failure');
+    CREATE TABLE ${links}(album_id TEXT PRIMARY KEY,title TEXT,closes INTEGER,${hosted?'collection_hash':'key_hash'} TEXT);
+    CREATE TABLE ${files}(entry_id TEXT PRIMARY KEY,album_id TEXT);
+    INSERT INTO ${links} VALUES('album','Trip',9999999999999,'original');
+    INSERT INTO ${files} VALUES('private','album');
+    CREATE TABLE upload_sessions(id TEXT PRIMARY KEY);
+    INSERT INTO upload_sessions VALUES('pending');
+    CREATE TABLE uploads(id TEXT PRIMARY KEY,wedding_guest TEXT,album_id TEXT,wedding_name TEXT,status TEXT);
+    INSERT INTO uploads VALUES('pending','browser','album','photo.png','pending');
+    CREATE TRIGGER wedding_filename AFTER UPDATE OF status ON uploads BEGIN SELECT 1; END;`);
+  if(hosted)db.exec('ALTER TABLE wedding_filenames ADD COLUMN name TEXT');
+  const upgrade=()=>{
+    if(!hosted)migrateCore(db);
+    else if(db.query('SELECT version FROM schema_meta').get().version===75)
+      db.exec(readFileSync('cloudflare/migrations/0076_guest_gallery.sql','utf8'));
+    if(hosted&&db.query('SELECT version FROM schema_meta').get().version===76)
+      db.exec(readFileSync('cloudflare/migrations/0077_guest_link_visibility.sql','utf8'));
+    if(hosted&&db.query('SELECT version FROM schema_meta').get().version===77)
+      db.exec(readFileSync('cloudflare/migrations/0078_guest_upload_consent.sql','utf8'));
+    if(hosted&&db.query('SELECT version FROM schema_meta').get().version===78)
+      db.exec(readFileSync('cloudflare/migrations/0079_link_dates.sql','utf8'));
+  };
+  upgrade();upgrade();
+  assert.deepEqual(db.query('SELECT created,updated FROM shares').get(),{created:123,updated:null});
+  assert.deepEqual(db.query(`SELECT created,updated FROM ${links}`).get(),{created:null,updated:hosted?null:456});
+  assert.deepEqual(db.query(`SELECT gallery_id,gallery_downloads,${hosted?'collection_hash':'key_hash'} digest FROM ${links}`).get(),
+    {gallery_id:null,gallery_downloads:0,digest:'original'});
+  const {collection_id}=db.query(`SELECT collection_id FROM ${links}`).get();
+  assert.ok(collection_id);
+  db.exec(`UPDATE ${links} SET gallery_id='new'`);
+  if(hosted){
+    db.exec("INSERT INTO uploads(id,wedding_guest,album_id,wedding_name,status,guest_collection_id) SELECT 'shared','browser','album','new.png','pending',collection_id FROM wedding_events; UPDATE uploads SET status='complete'");
+    assert.equal(db.query('SELECT version FROM schema_meta').get().version,79);
+  }else{
+    db.exec("INSERT INTO album_guest_files SELECT 'pending','album',guest_collection_id FROM upload_sessions; INSERT INTO album_guest_files SELECT 'shared','album',collection_id FROM album_upload_links");
+    assert.equal(db.query('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
+  }
+  assert.deepEqual(db.query(`SELECT entry_id,collection_id FROM ${files} ORDER BY entry_id`).all(),
+    [{entry_id:'pending',collection_id:null},{entry_id:'private',collection_id:null},{entry_id:'shared',collection_id}]);
+  db.close();
+});
+
+for(const hosted of RUNTIMES)test((hosted?'D1 76':'SQLite 50')+' keeps only the current gallery attached when visibility becomes editable',()=>{
+  const db=new Database(':memory:');
+  const links=hosted?'wedding_events':'album_upload_links',files=hosted?'wedding_filenames':'album_guest_files';
+  db.exec(`PRAGMA user_version=50;
+    CREATE TABLE schema_meta(version INTEGER); INSERT INTO schema_meta VALUES(76);
+    CREATE TABLE ${links}(album_id TEXT PRIMARY KEY,gallery_id TEXT,gallery_downloads INTEGER);
+    CREATE TABLE ${files}(entry_id TEXT PRIMARY KEY,album_id TEXT,gallery_id TEXT);
+    INSERT INTO ${links} VALUES('album','current',1);
+    INSERT INTO ${files} VALUES('first','album','old'),('second','album',NULL),('third','album','current');
+    CREATE TRIGGER guest_gallery_file AFTER INSERT ON ${files} BEGIN SELECT 1; END;`);
+  if(hosted)db.exec(readFileSync('cloudflare/migrations/0077_guest_link_visibility.sql','utf8'));
+  else{migrateCore(db);migrateCore(db);}
+  assert.deepEqual(db.query(`SELECT collection_id,gallery_id,gallery_downloads FROM ${links}`).get(),
+    {collection_id:'current',gallery_id:'current',gallery_downloads:1});
+  db.exec(`UPDATE ${links} SET gallery_id='rotated'`);
+  assert.deepEqual(db.query(`SELECT entry_id FROM ${files} JOIN ${links} USING(album_id,collection_id)`).all(),[{entry_id:'third'}]);
+  db.close();
 });

@@ -21,6 +21,7 @@ import app.openbacky.sync.state.UploadJobState
 import app.openbacky.sync.state.UploadStateMachine
 import app.openbacky.sync.state.isPickedMediaKey
 import app.openbacky.sync.state.localSource
+import app.openbacky.sync.route.RouteProvider
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -76,6 +77,10 @@ class NativeUploadEngine(
     private val hook: TransferHook = TransferHook.NONE,
     private val releaseGrant: (Uri) -> Unit = { uri -> PickedUploads.releaseGrant(resolver, uri) },
     private val cleartextOrigin: String? = null,
+    /** The verified home-network route, if any; see docs/HOME_NETWORK.md. */
+    private val routes: RouteProvider = RouteProvider.NONE,
+    /** Refreshes and verifies the home route before a run. Failures never block an upload. */
+    private val prepareRoute: suspend (DeviceCredential) -> Unit = {},
     private val clientFactory: (DeviceCredential) -> DeviceApiClient = { credential ->
         DeviceApiClient(
             origin = credential.origin,
@@ -85,6 +90,7 @@ class NativeUploadEngine(
             sleeper = sleeper,
             random = random,
             cleartextOrigin = cleartextOrigin,
+            route = routes,
         )
     },
 ) {
@@ -104,6 +110,7 @@ class NativeUploadEngine(
         if (settings.paused) return null
         try {
             val claim = repository.claimNext(workerId, scope) ?: return null
+            useHomeRoute(credential)
             runClaimed(claim, credential, onConfirmed)
         } catch (error: CancellationException) {
             // Cancellation can land immediately after the claim transaction commits.
@@ -115,7 +122,18 @@ class NativeUploadEngine(
     suspend fun processClaimed(claim: JobClaim): UploadJob = lanes.withPermit {
         val credential: DeviceCredential = repository.loadCredential()
             ?: return fail(claim.job, NativeErrorCode.DEVICE_AUTH_REQUIRED)
+        useHomeRoute(credential)
         runClaimed(claim, credential) { _, _ -> }
+    }
+
+    private suspend fun useHomeRoute(credential: DeviceCredential) {
+        try {
+            prepareRoute(credential)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // The public origin always works; a broken home route must never stop a backup.
+        }
     }
 
     suspend fun cancel(jobId: String) {

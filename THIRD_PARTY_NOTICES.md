@@ -56,6 +56,11 @@ release. Preserve the notices in binary and source distributions. An upstream
 homepage, package inventory or SBOM alone is not a substitute for required source.
 
 See `docs/SELF_HOSTED_RELEASE.md` for the source-material and publication gates.
+The [automated license checks](docs/LICENSE_SCAN.md) flag dependency and notice
+changes. Each Debian image records package versions, notice paths and license
+hints in `/app/licenses/debian-licenses.json`.
+For a published runtime, [extract the matching source companion](docs/SOURCE_COMPANIONS.md)
+with the same version and the `-sources` suffix.
 This notice documents included software; it is not a claim that an unpublished
 candidate has completed redistribution clearance.
 

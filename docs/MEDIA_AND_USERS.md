@@ -78,10 +78,21 @@ Hosted traces also distinguish total time since commit from attempt-local dispat
 
 Open the Library with `?traceMedia=1` and keep browser developer tools open while uploading. The browser console emits matching JSON events for hashing, each chunk request, completion, Library refresh, thumbnail polling/fetch, and the image `load` event. `elapsedMs` is measured from the start of that upload in the current tab and `stageMs` is the time since its previous browser event. Use `?traceMedia=0` to disable browser tracing for the session. Match browser and server events by `traceId` to distinguish transfer time, queue delay, derivative processing, polling delay, download, and browser decode/display time.
 
+## Guest upload links on hosted and self-hosted openBacky
+
+In **Share album → Link → Anyone can add photos**, choose how guests share their contributions.
+
+- **Collect privately** is the default. Guests can track their own uploads.
+- **Shared gallery** lets anyone with the link browse previews of photos and videos added through that link. Other album items stay private. Enable **Allow original downloads** if guests should be able to save the original files.
+
+Choose **Change visibility** to update an active link. The address, expiry and any printed QR codes stay the same. When you switch to **Shared gallery**, review the number of existing uploads and confirm sharing them. Everyone with the link can then see all completed uploads through it, including those added while it was private. Guests see a notice before choosing files. If you're upgrading an older installation, files that openBacky can't reliably match to this link stay private.
+
+Switch back to **Collect privately** to hide the gallery, or turn off **Allow original downloads** to keep previews only. Guests keep copies they already saved. The gallery closes when the link expires or you choose **Close uploads**. Extend a link to keep its settings, or close it and create a fresh link to start with an empty gallery.
+
 ## Event collections on hosted openBacky
 
 1. Create a private album for the event or open an existing album. In **More album actions → Event collection**, enter the event name and the local deadline for guest uploads. Existing albums keep their sharing settings and upload destination.
-2. Choose **Create guest link**, then **Print QR sign** for the welcome desk, noticeboard or tables. **Copy guest link** lets you send the same invitation in a message. Guests can upload photos and videos without an account and see only their own uploads. **Test as a guest** opens the same upload page.
+2. Choose **Create guest link**, then **Print QR sign** for the welcome desk, noticeboard or tables. **Copy guest link** lets you send the same invitation in a message. Guests can upload photos and videos without an account. Choose **Collect privately** or **Shared gallery** before creating the link. **Test as a guest** opens the same upload page.
 3. Open **Event collection** to check the item count and space available for uploads. Each event can collect up to the household’s storage allowance, including pending uploads. Managed storage also needs room in the household. Connected storage providers may have their own limits. Extend the deadline for late arrivals or choose **Close uploads** to release unfinished reservations. Guests can retry interrupted uploads or reselect the original in the same browser.
 4. Review the album and remove unwanted items. Choose **Publish album**, then **Copy album link**. Anyone who receives this separate link can save the selected originals in album order. Publication supports photos and videos owned by the organiser’s account, including guest contributions.
 5. Recipients can **Save and verify in a folder** in supported browsers or download and extract the ZIP and choose **Check saved folder**. Each recipient can replace missing or mismatched files. Once the gallery and all originals pass, **Confirm receipt** acknowledges delivery to the organiser. Open **Album.html** offline or use a compatible local viewer for camera formats the browser cannot display.

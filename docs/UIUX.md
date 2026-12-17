@@ -104,7 +104,7 @@ in Codex if the new skills do not appear. Invoke them explicitly with
 
 ## Understand the application first
 
-Read `README.md` for setup, `docs/PROJECT_STATE.md` for implemented scope,
+Read `docs/DEVELOPMENT.md` for setup, `docs/PROJECT_STATE.md` for implemented scope,
 and the relevant routes and components for current behavior. Older README
 limits and historical checkpoints can lag code; verify conflicts. Consult
 `docs/V1_PLAN.md` only for product scope or future planning.

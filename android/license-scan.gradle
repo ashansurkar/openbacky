@@ -1,0 +1,56 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+
+// Read the POMs of the versions Gradle selected for the actual app, including plugin and sync-core transitives.
+def report = layout.buildDirectory.file('reports/third-party-licenses.json')
+def collectLicenses = tasks.register('collectReleaseLicenses') {
+    doLast {
+        def app = project(':app')
+        def runtime = app.configurations.releaseRuntimeClasspath
+        def graph = runtime.incoming.resolutionResult
+        graph.allDependencies.findAll { it instanceof UnresolvedDependencyResult }.each { throw it.failure }
+        def modules = graph.allComponents*.id.findAll { it instanceof ModuleComponentIdentifier }
+        if (!modules) throw new GradleException('Empty Android release dependency graph')
+        def localFiles = runtime.incoming.artifactView {
+            componentFilter { !(it instanceof ModuleComponentIdentifier || it instanceof ProjectComponentIdentifier) }
+        }.files
+        if (!localFiles.empty) {
+            throw new GradleException("Review local Android binaries: " + localFiles.files*.name)
+        }
+        def result = app.dependencies.createArtifactResolutionQuery().forComponents(modules)
+            .withArtifacts(MavenModule, MavenPomArtifact).execute()
+        def licenses = new TreeMap()
+        result.resolvedComponents.each { component ->
+            def artifact = component.getArtifacts(MavenPomArtifact).first()
+            if (artifact instanceof org.gradle.api.artifacts.result.UnresolvedArtifactResult) throw artifact.failure
+            def pom = artifact.file
+            def names = new XmlSlurper(false, false, false).parse(pom).licenses.license.collect {
+                it.name.text().trim() ?: it.url.text().trim()
+            }.findAll { it }.unique().sort()
+            licenses[component.id.displayName] = names.join(' AND ') ?: 'UNKNOWN'
+        }
+        if (licenses.size() != modules.size()) throw new GradleException('Missing Android dependency POMs')
+        def file = report.get().asFile
+        file.parentFile.mkdirs()
+        file.text = JsonOutput.prettyPrint(JsonOutput.toJson(licenses)) + '\n'
+        logger.lifecycle("Collected licenses for " + licenses.size() + " Android modules")
+    }
+}
+
+def verifyLicenses = tasks.register('verifyReleaseLicenses') {
+    dependsOn collectLicenses
+    doLast {
+        def expected = new JsonSlurper().parse(file('../licenses/android.json')).packages
+        def actual = new JsonSlurper().parse(report.get().asFile)
+        if (actual != expected) throw new GradleException('Android licenses changed. Run bun run licenses:android at the repository root and review the diff.')
+    }
+}
+
+project(':app').tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn verifyLicenses
+}

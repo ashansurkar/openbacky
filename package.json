@@ -9,6 +9,11 @@
     "bun": ">=1.4.0"
   },
   "scripts": {
+    "licenses:check": "bun --no-env-file scripts/license-scan.ts",
+    "licenses:releases": "bun --no-env-file scripts/license-releases.ts",
+    "licenses:update": "bun --no-env-file scripts/license-scan.ts --update-npm",
+    "licenses:android": "bun --no-env-file scripts/license-scan.ts --update-android",
+    "licenses:assets": "bun --no-env-file scripts/license-scan.ts --update-assets",
     "editor:dev": "vite --config editor/vite.config.ts",
     "editor:build": "vite build --config editor/vite.config.ts",
     "preview:build": "bun --no-env-file scripts/visual-preview.ts build",

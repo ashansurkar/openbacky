@@ -24,10 +24,15 @@ async function fixture(run){
     CREATE TABLE share_sessions(token TEXT,share_id TEXT REFERENCES shares(id) ON DELETE CASCADE);
     INSERT INTO share_sessions VALUES('old-cookie','old-link');`);
   const actor=db.prepare("SELECT * FROM users WHERE id='member'").get();
-  let bodyHook=()=>{},validSession=true,actingId='member';
-  const albums=createAlbums(db,{body:async req=>{bodyHook();return req.input;},session:()=>validSession?db.prepare("SELECT * FROM users WHERE id=?").get(actingId):null,json:(_res,status,value)=>({status,value})});
+  let bodyHook=()=>{},sealHook=()=>{},validSession=true,actingId='member';
+  const albumLinks=()=>({
+    db:{get:async(sql,args)=>db.prepare(sql).get(...args),run:async(sql,args)=>db.prepare(sql).run(...args)},
+    random:()=>crypto.randomUUID(),digest:()=>crypto.randomUUID(),now:Date.now,
+    vault:{seal:async()=>{sealHook();return 'sealed';},open:async()=>''}
+  });
+  const albums=createAlbums(db,{albumLinks,body:async req=>{bodyHook();return req.input;},session:()=>validSession?db.prepare("SELECT * FROM users WHERE id=?").get(actingId):null,json:(_res,status,value)=>({status,value})});
   const call=(action,input,method='POST')=>albums.handle({method,input},{},new URL('http://localhost/api/albums'),actor,action?[null,'album',action]:null);
-  try{await run({db,call,hook:fn=>bodyHook=fn,logout:()=>validSession=false,albums,actor,asOwner:()=>{actingId='owner';Object.assign(actor,db.prepare("SELECT * FROM users WHERE id='owner'").get());}});}finally{db.close();}
+  try{await run({db,call,hook:fn=>bodyHook=fn,onSeal:fn=>sealHook=fn,logout:()=>validSession=false,albums,actor,asOwner:()=>{actingId='owner';Object.assign(actor,db.prepare("SELECT * FROM users WHERE id='owner'").get());}});}finally{db.close();}
 }
 
 test('an in-flight contribution cannot commit after grant revocation',()=>fixture(async({db,call,hook})=>{
@@ -76,4 +81,25 @@ test('administrator link rotation rechecks access and session after its body',as
   await assert.rejects(albums.handle({method:'POST',input:{}},{},new URL('http://localhost/api/albums/album/links/quick/copy'),actor,[null,'album','links','quick','copy']),{status:change==='logout'?401:403});
   assert.equal(db.prepare("SELECT token_hash FROM shares WHERE id='quick'").get().token_hash==='unchanged',true);
  });
+});
+
+for(const step of ['body','seal'])test('member-link writes recheck authority after '+step,async()=>{
+  for(const change of ['logout','revoke','demote','disable'])for(const operation of ['create','edit','replace']){
+    if(operation==='edit'&&step==='seal')continue;
+    await fixture(async({db,call,hook,onSeal,actor,logout})=>{
+      db.exec(`UPDATE users SET role='ADMIN' WHERE id='member';
+        UPDATE album_grants SET permission='VIEW' WHERE user_id='member';
+        CREATE TABLE album_member_links(album_id TEXT PRIMARY KEY,token_hash TEXT,cipher TEXT,preview INTEGER,requests INTEGER,created INTEGER,updated INTEGER);`);
+      actor.role='ADMIN';
+      if(operation!=='create')db.exec("INSERT INTO album_member_links VALUES('album','before','original',0,1,1,1)");
+      const snapshot=()=>db.query('SELECT preview,requests,updated,cipher FROM album_member_links').all(),before=snapshot();
+      (step==='body'?hook:onSeal)(()=>{
+        if(change==='logout')logout();
+        else db.exec(change==='revoke'?"DELETE FROM album_grants WHERE user_id='member'":change==='demote'?"UPDATE users SET role='MEMBER' WHERE id='member'":"UPDATE users SET disabled=1 WHERE id='member'");
+      });
+      const input=operation==='replace'?{replace:true}:{preview:true,createOnly:operation==='create'};
+      await assert.rejects(call('member-link',input,'PUT'),{status:change==='logout'?401:403});
+      assert.deepEqual(snapshot(),before);
+    });
+  }
 });

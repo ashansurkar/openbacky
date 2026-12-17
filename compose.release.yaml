@@ -1,14 +1,20 @@
-# Set OPENBACKY_VERSION to the release to run, for example 0.3.0-rc.1. To change versions,
-# edit it and redeploy. OPENBACKY_IMAGE, when set, replaces the whole image name or digest.
+# Downloaded from a GitHub release, this file runs that release. OPENBACKY_VERSION, when set, runs another
+# release instead, and a copy taken from the source code needs it. OPENBACKY_IMAGE, when set, replaces the
+# whole image name or digest.
 services:
   openbacky:
-    image: ${OPENBACKY_IMAGE:-docker.io/ashishansurkar/openbacky:${OPENBACKY_VERSION:?Set OPENBACKY_VERSION to a published release, for example 0.3.0-rc.1}}
+    image: ${OPENBACKY_IMAGE:-docker.io/ashishansurkar/openbacky:${OPENBACKY_VERSION:?Set OPENBACKY_VERSION to a published release from the GitHub releases page}}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${OPENBACKY_PORT:-8080}:8080"
+      # Home-network listener, off until LOCAL_ORIGINS is set. Publish it on the server's home address
+      # with OPENBACKY_HOME_BIND, and never behind a public proxy or tunnel.
+      - "${OPENBACKY_HOME_BIND:-127.0.0.1}:${OPENBACKY_HOME_PORT:-8090}:8090"
     environment:
       # Exact public address, no trailing slash (for example https://files.example.com).
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      # Optional home-network addresses of this server, comma-separated, such as http://192.168.1.20:8090.
+      LOCAL_ORIGINS: ${LOCAL_ORIGINS:-}
       # Required to create the owner account: at least 24 random characters. Ignored afterwards.
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       # Storage and upload limits, in bytes.

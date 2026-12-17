@@ -87,9 +87,39 @@ Capacitor config. `NativeOriginPolicy.current` binds native sync to the same ori
   self-hosted server.
 
 The UI-only Capacitor plugin `ServerChoice` (`SERVER_CHOICE_PLUGIN_VERSION = 1`) exposes
-`current() → {origin, custom, version}` and `open()`. It never receives sessions or credentials. Builds
+`current() → {origin, custom, version, homeRoute?}` and `open()`. It never receives sessions or credentials. Builds
 without it hide the web link (`src/lib/server-choice.ts`). Fixtures: `plugin-responses.json`
 `serverChoice`.
+
+## Home network routes (additive, 2026-12-14)
+
+A self-hosted server may list home-network addresses (`LOCAL_ORIGINS`, see `docs/HOME_NETWORK.md`). The
+saved origin stays the identity: credentials, `Origin` headers, cookies and `NativeOriginPolicy` are
+unchanged. Only the connection target changes.
+
+- **Learning routes:** `HomeRouteService` in sync-core fetches `GET /api/home-routes` over the public
+  HTTPS origin at most every six hours, with one quick attempt and a five-minute wait after a failure.
+  `404` and `403 DEVICE_SCOPE_DENIED` mean no home routes. Two services keep separate slots in
+  Keystore-backed `openbacky.home.routes` preferences: `SyncRuntime.homeRoutes` learns with the device
+  login and only uses `device:` keys, and `SyncRuntime.webHomeRoutes` learns with the WebView's session and
+  only uses `session:<member id>.<tag>` keys. `NativeSignOut` clears both, and a refresh or probe already
+  running when it does installs nothing.
+- **Verifying:** `HomeRouteSelector` probes routes in order only while a non-VPN Wi-Fi or Ethernet
+  network is connected (`homeNetworkKey`). It uses no location permission and never reads the Wi-Fi name.
+  Each route must answer `/api/home-routes/proof?subject=` with the server's `instanceId` and an HMAC of a
+  fresh nonce, under this member's or device's own key. Plain HTTP is allowed only to private hosts
+  (`HomeRouteRules`). A verified route is kept for 10 minutes. It is dropped when the network key changes or
+  disappears, when a network callback fires, or after a failed native request or a home-listener refusal
+  (`X-Openbacky-Route: refused`), which moves traffic back to the public origin for 2 minutes.
+- **Using routes:** `DeviceApiClient` picks the route per attempt, so retries fall back, and never sends
+  `/api/home-routes` over it. A refused request is resent to the public origin at once. `HomeRouteReads`
+  serves the WebView's own `GET`/`HEAD` reads under `/api/` (not `/api/auth/`), only while the top-level
+  page is the server's own. It sends only the `openbacky_session` and `openbacky_share_*` cookies plus
+  `X-Openbacky-Route: read`, passes `Range` through, and never writes back cookies the route sets. It
+  answers null on any failure, refusal or redirect, and for revalidations, since a `WebResourceResponse`
+  can't carry a 304. Requests with bodies stay public.
+- **Status:** `ServerChoice.current()` adds `homeRoute`, the verified address or null. The You page shows
+  "Connected over your home network".
 
 ## Versions and module layout
 

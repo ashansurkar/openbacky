@@ -50,6 +50,10 @@ class SyncRuntime(
         clock,
     )
     val sharedSources = app.openbacky.sync.upload.SharedUploadSources(context)
+    /** Faster route to a self-hosted server on the same network (docs/HOME_NETWORK.md), learned with the device login. */
+    val homeRoutes: app.openbacky.sync.route.HomeRouteService = app.openbacky.sync.route.HomeRouteService.create(context, app.openbacky.sync.route.HomeRouteStore.DEVICE)
+    /** The same, learned with the WebView's session for its reads. Kept apart so neither key replaces the other. */
+    val webHomeRoutes: app.openbacky.sync.route.HomeRouteService = app.openbacky.sync.route.HomeRouteService.create(context, app.openbacky.sync.route.HomeRouteStore.SESSION)
     private fun releaseSource(uri: android.net.Uri) {
         if (!sharedSources.release(uri)) PickedUploads.releaseGrant(context.contentResolver, uri)
     }
@@ -59,6 +63,16 @@ class SyncRuntime(
         cleartextAllowed = cleartextAllowed,
         releaseGrant = ::releaseSource,
         cleartextOrigin = cleartextOrigin,
+        routes = homeRoutes.selector,
+        prepareRoute = { credential ->
+            // One quick attempt: a refresh must never hold up an upload, and a failure is retried later.
+            homeRoutes.prepare(credential) {
+                app.openbacky.sync.network.DeviceApiClient(credential.origin, credential.secret, cleartextAllowed,
+                    retry = app.openbacky.sync.network.RetryPolicy(maxAttempts = 1, baseDelayMs = 0, jitter = 0.0),
+                    timeouts = app.openbacky.sync.network.HttpTimeouts(connectMs = 5_000, readMs = 10_000, transferReadMs = 10_000),
+                    cleartextOrigin = cleartextOrigin)
+            }
+        },
     )
     val deviceLibrary = app.openbacky.sync.media.DeviceLibrary(repository, catalog, AndroidMediaPermissionReader(context), clock)
     val backupMatching by lazy { app.openbacky.sync.media.DeviceBackupMatching(this) }

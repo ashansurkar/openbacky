@@ -1,0 +1,16 @@
+.photo-check{margin:24px 0;padding:clamp(16px,3vw,26px);background:var(--surface);border:1px solid var(--card-line);border-radius:16px;font-size:16px;line-height:1.5}
+.photo-check h3{margin-top:0}
+.photo-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px}
+.photo-inputs label,.photo-check dt{color:var(--ink);font-weight:620;min-width:0}
+.photo-inputs input{display:block;width:100%;margin-top:6px;font:400 15px/1.5 Archivo,sans-serif;color:var(--text-2);text-overflow:ellipsis}
+.photo-inputs input::file-selector-button,.photo-check button{padding:9px 15px;min-height:44px;border:1px solid var(--edge-strong);border-radius:999px;background:var(--bg);color:var(--ink);cursor:pointer;font:600 15px Archivo,sans-serif}
+.photo-inputs input::file-selector-button{margin-right:10px;background:var(--coral);color:var(--on-coral);border-color:transparent}
+.photo-inputs input:hover::file-selector-button{background:var(--coral-hi)}
+.photo-check button:hover{border-color:var(--coral)}
+.photo-check #check-limit{color:var(--muted);font-size:14px;margin:14px 0 0}
+.photo-check [role=status]:empty{margin:0}
+.photo-check [role=status]{margin:16px 0 0;font-weight:620;color:var(--ink)}
+.photo-check summary{cursor:pointer;padding:11px 0;color:var(--peach);font-weight:600}
+.photo-check button{margin-top:14px}
+.photo-check dl{margin:0;font-size:14px;font-variant-numeric:tabular-nums}
+.photo-check dd{margin:3px 0 10px;font:14px/1.45 ui-monospace,monospace;overflow-wrap:anywhere}

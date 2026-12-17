@@ -1,6 +1,6 @@
 # Self-hosted recovery and upgrade
 
-The self-hosted runtime expects SQLite schema 48 and the hosted Worker expects D1 schema 75. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
+The self-hosted runtime expects SQLite schema 53 and the hosted Worker expects D1 schema 79. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
 
 Run only one self-hosted API process per data directory. Startup checks the process lock, schema version, writable data path, free capacity (16 MiB minimum by default, configurable with `MIN_FREE_BYTES`), and decryptability of saved connector credentials. `/api/health` reports API liveness; `/api/ready` checks database integrity and reports decoder availability and known provider degradation. Provider status reflects recent operations, not a live probe of every bucket.
 
@@ -46,6 +46,9 @@ Restoration requires a destination that does not exist. It verifies manifest che
 
 These commands were tested against the release image on 2026-12-02. Use your instance's data volume
 name (`docker volume ls`) and the exact image it runs. Backup refuses to run while the app is running.
+The commands read the image from the `OPENBACKY_IMAGE` shell variable, so set it first, for example
+`OPENBACKY_IMAGE=docker.io/ashishansurkar/openbacky:<the version on the You page>`. Don't `export`
+it: Docker Compose would then run that image instead of the release your Compose file runs.
 
 ```sh
 docker compose stop openbacky
@@ -70,7 +73,9 @@ docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-pr
 Then mount that folder as `/data`. With `docker run` (tested) use
 `--mount type=volume,src=openbacky_restored,dst=/data,volume-subpath=data`. The Compose equivalent,
 which needs Docker Engine 26+ and Compose 2.23+, is a long-form volume with `volume: {subpath: data}`
-and `openbacky_restored` declared `external: true`.
+and `openbacky_restored` declared `external: true`. Upgrading downloads a new `compose.yaml`, which
+mounts the original volume again, so keep a copy of your edited file and make the same change to each
+new file before you start it.
 
 The backup does not include `DATA_DIR/auth-secret`. A restored instance creates a new one on first
 start; registered passkeys keep working, which was tested by signing in with a passkey after restoring

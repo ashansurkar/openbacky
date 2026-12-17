@@ -9,8 +9,8 @@
   import type {AccessRow,Role,RowAction} from './access-rows';
 
   type Way='household'|'external'|'link';
-  let {rows,busy=false,error='',way=$bindable('household'),intro='Choose who can see it. You can use more than one way.',empty,onWay=()=>{},onRole,onHours,onDownloads,onAction,onRevoke,household,email,link,guide}:{
-    rows:AccessRow[];busy?:boolean;error?:string;way?:Way;intro?:string;empty?:string;onWay?:(way:Way)=>void;
+  let {rows,busy=false,error='',way=$bindable('household'),intro='Choose who can see it. You can use more than one way.',empty,listNotice,onWay=()=>{},onRole,onHours,onDownloads,onAction,onRevoke,household,email,link,guide}:{
+    rows:AccessRow[];busy?:boolean;error?:string;way?:Way;intro?:string;empty?:string;listNotice?:Snippet;onWay?:(way:Way)=>void;
     onRole?:(row:AccessRow,role:Role)=>Promise<void>;onHours?:(row:AccessRow,hours:string)=>Promise<void>;onDownloads?:(row:AccessRow,on:boolean)=>Promise<void>;
     onAction?:(row:AccessRow,action:RowAction)=>Promise<void>;onRevoke?:(row:AccessRow)=>Promise<void>;
     household:Snippet;email:Snippet;link:Snippet;guide?:Snippet;
@@ -19,7 +19,7 @@
 
 <div class="access-sheet">
   {#if intro}<p class="access-intro">{intro}</p>{/if}
-  <SharedPeople {rows} {busy} {empty} {onRole} {onHours} {onDownloads} {onAction} {onRevoke}/>
+  <SharedPeople {rows} {busy} {empty} {listNotice} {onRole} {onHours} {onDownloads} {onAction} {onRevoke}/>
   <section class="access-add" aria-label="Add people">
     <h4>Add more</h4>
     <SharingTabs value={way} disabled={busy} onChange={next=>{way=next;onWay(next);}}>

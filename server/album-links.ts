@@ -15,42 +15,64 @@ const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const REQUESTS_PER_DAY=20,ASK_AGAIN_MS=7*86_400_000;
 const fail=(status:number,message:string)=>Object.assign(Error(message),{status});
 const sealKey=(albumId:string)=>'album-link-'+albumId;
+const staleLink=()=>fail(409,'This link changed. Reopen its settings.');
 const changed=(result:any)=>Number(result?.changes??result?.meta?.changes??0);
 const flag=(value:unknown,name:string)=>{if(value!==undefined&&typeof value!=='boolean')throw fail(400,'Choose whether to '+name+'.');return value;};
 
 async function linkView(deps:AlbumLinkDeps,albumId:string){
   const link=await deps.db.get('SELECT * FROM album_member_links WHERE album_id=?',[albumId]);
   if(!link)return {link:null};
-  return {link:{path:'/a/'+await deps.vault.open(link.cipher,sealKey(albumId)),preview:!!link.preview,requests:!!link.requests,created:link.created}};
+  return {link:{path:'/a/'+await deps.vault.open(link.cipher,sealKey(albumId)),preview:!!link.preview,requests:!!link.requests,created:link.created,updated:link.updated}};
 }
 
 /** The album's link and its settings, or null when it has none. */
 export const albumLinkState=(deps:AlbumLinkDeps,album:Row)=>linkView(deps,album.id);
 
+type WriteDeps=AlbumLinkDeps&{writeGuard:()=>{sql:string;args:any[]}};
+
+// Evaluate the authorization guard after all asynchronous work, including sealing the address.
+// SQLite checks the live session synchronously here. D1 checks it inside the statement.
+async function writeMemberLink(deps:WriteDeps,sql:string,args:any[],suffix=''){
+  const guard=deps.writeGuard();
+  const result=await deps.db.run(sql+' ('+guard.sql+')'+suffix,[...args,...guard.args]);
+  if(!changed(result)&&!await deps.db.get('SELECT 1 WHERE '+guard.sql,guard.args))
+    throw fail(403,'Album sharing access changed. Refresh and try again.');
+  return result;
+}
+
 /** Creates the link if needed and applies `preview` (title and cover in chat previews) and `requests`. */
-export async function saveAlbumLink(deps:AlbumLinkDeps,album:Row,input:Row){
+export async function saveAlbumLink(deps:WriteDeps,album:Row,input:Row){
   const preview=flag(input.preview,'show the title and cover in previews'),requests=flag(input.requests,'let people ask for access'),stamp=deps.now();
+  if(input.previousUpdated!==undefined&&!Number.isSafeInteger(input.previousUpdated))throw staleLink();
   const existing=await deps.db.get('SELECT album_id FROM album_member_links WHERE album_id=?',[album.id]);
-  if(existing)await deps.db.run('UPDATE album_member_links SET preview=COALESCE(?,preview),requests=COALESCE(?,requests),updated=? WHERE album_id=?',[preview===undefined?null:Number(preview),requests===undefined?null:Number(requests),stamp,album.id]);
+  if((input.createOnly&&existing)||(input.previousUpdated!==undefined&&!existing))throw staleLink();
+  if(existing){
+    const saved=await writeMemberLink(deps,'UPDATE album_member_links SET preview=COALESCE(?,preview),requests=COALESCE(?,requests),updated=MAX(updated+1,?) WHERE album_id=? AND (? IS NULL OR updated=?) AND',
+      [preview===undefined?null:Number(preview),requests===undefined?null:Number(requests),stamp,album.id,input.previousUpdated??null,input.previousUpdated??null]);
+    if(!changed(saved))throw staleLink();
+  }
   else{
     const token=deps.random();
-    await deps.db.run('INSERT INTO album_member_links(album_id,token_hash,cipher,preview,requests,created,updated) VALUES(?,?,?,?,?,?,?) ON CONFLICT(album_id) DO NOTHING',
-      [album.id,await deps.digest(token),await deps.vault.seal(token,sealKey(album.id)),Number(preview??false),Number(requests??true),stamp,stamp]);
+    const saved=await writeMemberLink(deps,'INSERT INTO album_member_links(album_id,token_hash,cipher,preview,requests,created,updated) SELECT ?,?,?,?,?,?,? WHERE',
+      [album.id,await deps.digest(token),await deps.vault.seal(token,sealKey(album.id)),Number(preview??false),Number(requests??true),stamp,stamp],' ON CONFLICT(album_id) DO NOTHING');
+    if(input.createOnly&&!changed(saved))throw staleLink();
   }
   return linkView(deps,album.id);
 }
 
 /** A new address; the previous one stops working. Settings and requests stay. */
-export async function replaceAlbumLink(deps:AlbumLinkDeps,album:Row){
+export async function replaceAlbumLink(deps:WriteDeps,album:Row,previousUpdated?:number){
+  if(previousUpdated!==undefined&&!Number.isSafeInteger(previousUpdated))throw staleLink();
   const token=deps.random();
-  const result=await deps.db.run('UPDATE album_member_links SET token_hash=?,cipher=?,updated=? WHERE album_id=?',[await deps.digest(token),await deps.vault.seal(token,sealKey(album.id)),deps.now(),album.id]);
+  const result=await writeMemberLink(deps,'UPDATE album_member_links SET token_hash=?,cipher=?,updated=MAX(updated+1,?) WHERE album_id=? AND (? IS NULL OR updated=?) AND',[await deps.digest(token),await deps.vault.seal(token,sealKey(album.id)),deps.now(),album.id,previousUpdated??null,previousUpdated??null]);
+  if(!changed(result)&&previousUpdated!==undefined)throw staleLink();
   if(!changed(result))throw fail(404,'This album has no link.');
   return linkView(deps,album.id);
 }
 
 /** Turns the link off; its address stops working and no new requests arrive. */
-export async function removeAlbumLink(deps:AlbumLinkDeps,album:Row){
-  await deps.db.run('DELETE FROM album_member_links WHERE album_id=?',[album.id]);
+export async function removeAlbumLink(deps:WriteDeps,album:Row){
+  await writeMemberLink(deps,'DELETE FROM album_member_links WHERE album_id=? AND',[album.id]);
   return {link:null};
 }
 

@@ -57,6 +57,7 @@ async function mock(page,shares=[link()],sent=[],role='ADMIN'){
   else if(path==='/api/storage')json={used:1024,quota:100000,maxUpload:10000,files:1};
   else if(path==='/api/entries')json={entries:[],breadcrumbs:[],nextCursor:null,limit:100};
   else if(path==='/api/shares')json={shares,nextCursor:null};
+  else if(path==='/api/sharing/overview')json={items:[]};
   else if(/^\/api\/shares\/[^/]+\/files$/.test(path))json={files:[],total:0,nextCursor:null};
   else if(path==='/api/recipient-shares')json={shares:sent,nextCursor:null};
   else if(path==='/api/batches')json={batches:[]};
@@ -179,10 +180,50 @@ test('expiry and restrictions show precise truthful access and update at the dea
  await show(page,'People');await expect(people(page)).toContainText('Contribute');await show(page,'People');await expect(people(page)).toContainText('@alex.two');await show(page,'People');await expect(people(page).locator('.share-row').last().locator('.badge')).toContainText('Expired');await show(page,'Links');await expect(links(page).locator('.badge')).toHaveText(/Expires.*\d+:\d+/);
  await page.clock.fastForward(60001);await show(page,'Links');await expect(links(page).locator('.badge')).toContainText('Expired');await show(page,'People');await expect(people(page).locator('.share-row').first().locator('.badge')).toContainText('Expired');await capture(page,'access',info.project.name);
 });
+test('album link rows show previews, updated dates and distinct expired titles',async({page,app},info)=>{
+ const guest={...link('guest-upload:album-a','Family picnic'),kind:'album',album_id:'album-a',link_type:'guest-upload',protected:false,created:now-30*86400000,updated:now};
+ const expired={...link('past','Summer weekend'),kind:'album',album_id:'album-b',protected:false,created:now-7*86400000,expires:now-3600000};
+ await page.emulateMedia({colorScheme:info.project.name==='chromium'?'dark':'light'});
+ await mock(page,[guest,expired]);
+ const files=Array.from({length:6},(_,i)=>({id:String(i),name:'Picture '+i+'.png',size:1024,mime:'image/png'}));
+ await page.route('**/api/shares/*/files?*',route=>route.fulfill({json:{files,total:files.length,nextCursor:null}}));
+ await page.route('**/api/albums/*/items/*/thumbnail*',route=>route.fulfill({contentType:'image/png',body:readFileSync('static/icon-192.png')}));
+ const listing=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/shares');
+ await page.goto(app.url+'/shares');
+ const rows=links(page).locator('.share-row'),active=rows.filter({hasText:guest.name}),old=rows.filter({hasText:expired.name});
+ await expect(old.getByText('+2 more')).toBeVisible();
+ if(process.env.SHARED_UPLOAD_LINK_EVIDENCE)await links(page).screenshot({path:join(process.env.SHARED_UPLOAD_LINK_EVIDENCE,'dates-'+info.project.name+'.png'),animations:'disabled'});
+ expect(new URL((await listing).url()).searchParams.get('sort')).toBe('updated');
+ await expect(active.getByText('+2 more')).toBeVisible();
+ await expect(active.locator('.sample')).toHaveCount(4);
+ await expect(active.locator('time')).toHaveAttribute('datetime',new Date(now).toISOString());
+ await expect(active.locator('.metadata')).toContainText('Updated');
+ const color=row=>row.locator('.item-name').evaluate(el=>getComputedStyle(el).color);
+ expect(await color(old)).not.toBe(await color(active));
+ await expect(old.getByText(/Expired/)).toBeVisible();
+ await active.getByRole('button',{name:'View files in Family picnic'}).click();
+ await expect(page.getByText('Picture 5.png')).toBeVisible();
+});
+
+test('an expiring guest upload link preserves loaded pages and unrelated selections',async({page,app})=>{
+ await page.clock.install({time:now});
+ const guest={...link('guest-upload:fixture','Camera album'),kind:'album',link_type:'guest-upload',expires:now+60000};
+ await mock(page);
+ await page.route('**/api/shares?*',route=>{
+   const more=new URL(route.request().url()).searchParams.has('cursor');
+   return route.fulfill({json:{shares:more?[link('later','Second page')]:[guest],nextCursor:more?null:'page-two'}});
+ });
+ await page.goto(app.url+'/shares');await page.getByRole('button',{name:'Load more links'}).click();
+ await page.getByRole('button',{name:'Select links',exact:true}).click();
+ const keep=links(page).getByRole('checkbox',{name:'Select link Second page'});
+ await keep.check();await page.clock.fastForward(60001);
+ await expect(links(page).getByText('Camera album')).toHaveCount(0);
+ await expect(keep).toBeChecked();
+});
 test('share filters sorting grouping and household scope survive reload and browser history',async({page,app})=>{
  // The sort and grouping summary lives in the View options header.
  const summary=async(text:string)=>{await page.getByRole('button',{name:'View options',exact:true}).click();const panel=page.getByRole('dialog',{name:'View options'});await expect(panel.getByText(text,{exact:true})).toBeVisible();await panel.getByRole('button',{name:'Close view options'}).click();await expect(panel).toHaveCount(0);};
- await mock(page);await page.goto(app.url+'/shares');await page.getByRole('button',{name:'View options'}).click();await page.getByRole('button',{name:'Month',exact:true}).click();await chooseSort(page.getByRole('dialog',{name:'View options'}),'Date created','Oldest first');await page.getByRole('searchbox',{name:'Filter by name'}).fill('Family');await page.getByRole('button',{name:'Show results'}).click();await show(page,'Links');await links(page).getByRole('checkbox',{name:'All household links'}).check();await expect(page).toHaveURL(/all=1/);const saved=page.url();await expect(page.getByRole('button',{name:'Remove name filter'})).toBeVisible();await summary('Date created, oldest first · By month');await page.reload();await expect(page).toHaveURL(saved);await expect(page.getByRole('button',{name:'Remove name filter'})).toBeVisible();await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'All household links'})).toBeChecked();
+ await mock(page);await page.goto(app.url+'/shares');await summary('Last updated, newest first');await page.getByRole('button',{name:'View options'}).click();await page.getByRole('button',{name:'Month',exact:true}).click();await chooseSort(page.getByRole('dialog',{name:'View options'}),'Date created','Oldest first');await page.getByRole('searchbox',{name:'Filter by name'}).fill('Family');await page.getByRole('button',{name:'Show results'}).click();await show(page,'Links');await links(page).getByRole('checkbox',{name:'All household links'}).check();await expect(page).toHaveURL(/all=1/);const saved=page.url();await expect(page.getByRole('button',{name:'Remove name filter'})).toBeVisible();await summary('Date created, oldest first · By month');await page.reload();await expect(page).toHaveURL(saved);await expect(page.getByRole('button',{name:'Remove name filter'})).toBeVisible();await show(page,'Links');await expect(links(page).getByRole('checkbox',{name:'All household links'})).toBeChecked();
  await page.goto(app.url+'/shares?sort=name&direction=asc');await summary('Name, A–Z');await page.goBack();await expect(page.getByRole('button',{name:'Remove name filter'})).toBeVisible();
 });
 test('real API private shares beyond the first hundred remain reachable',async({page,app})=>{

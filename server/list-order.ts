@@ -7,16 +7,19 @@ export function orderFields({album=false,fileSize=false}:{album?:boolean;fileSiz
 }
 
 /** Shared SQLite/D1 keyset ordering. Inputs used as SQL are internal constants only. */
-export function orderedPage({table,where,params=[],url,scope,columns='*',album=false,foldersFirst=false,fileSize=table==='entries',photoRuntime}:{table:string;where:string;params?:any[];url:URL;scope:string;columns?:string;album?:boolean;foldersFirst?:boolean;fileSize?:boolean;photoRuntime?:'hosted'|'self-hosted'}){
-  const sort=url.searchParams.get('sort')||'uploaded',direction=url.searchParams.get('direction')||'desc',limit=Number(url.searchParams.get('limit')||100);
-  const fields=orderFields({album,fileSize});
+export function orderedPage({table,where,params=[],url,scope,columns='*',album=false,links=false,foldersFirst=false,fileSize=table==='entries',photoRuntime}:{table:string;where:string;params?:any[];url:URL;scope:string;columns?:string;album?:boolean;links?:boolean;foldersFirst?:boolean;fileSize?:boolean;photoRuntime?:'hosted'|'self-hosted'}){
+  const sort=url.searchParams.get('sort')||(links?'updated':'uploaded'),direction=url.searchParams.get('direction')||'desc',limit=Number(url.searchParams.get('limit')||100);
+  // Undated legacy upload links come last in either direction. Keep cursor keys non-null.
+  const unknown=direction==='asc'?Number.MAX_SAFE_INTEGER:0;
+  const fields:Record<string,string>=links?{updated:`COALESCE(updated,created,${unknown})`,created:`COALESCE(created,${unknown})`,
+    uploaded:`COALESCE(created,${unknown})`,name:'lower(name)'}:orderFields({album,fileSize});
   const fail=()=>Object.assign(Error('Invalid sorting or page cursor. Refresh the list.'),{status:400});
   if(!Object.hasOwn(fields,sort)||!['asc','desc'].includes(direction)||!Number.isInteger(limit)||limit<1||limit>200)throw fail();
   if(photoRuntime&&sort==='created'){
     const page=photoPage(table,where,params,url,scope,limit,direction,photoRuntime==='hosted');
     if(page)return page;
   }
-  const uploadTie=sort==='created'&&!album,key=fields[sort],op=direction==='asc'?'>':'<',rank=foldersFirst?"CASE WHEN kind='folder' THEN 0 ELSE 1 END":null;
+  const uploadTie=sort==='created'&&!album&&!links,key=fields[sort],op=direction==='asc'?'>':'<',rank=foldersFirst?"CASE WHEN kind='folder' THEN 0 ELSE 1 END":null;
   const context=JSON.stringify([scope,sort,direction,...(foldersFirst?['folders-first']:[]),...(uploadTie?['upload-tie']:[])]);
   let cursor:any=null;
   if(url.searchParams.has('cursor'))try{cursor=JSON.parse(decodeURIComponent(atob(url.searchParams.get('cursor')!.replaceAll('-','+').replaceAll('_','/'))));if(cursor.context!==context||typeof cursor.id!=='string'||!['string','number'].includes(typeof cursor.value)||typeof cursor.value==='number'&&!Number.isFinite(cursor.value)||rank&&cursor.rank!==0&&cursor.rank!==1||uploadTie&&!Number.isFinite(cursor.uploaded))throw fail();}catch{throw fail();}

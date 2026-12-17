@@ -2,6 +2,9 @@
    MediaViewer.svelte only. The photo sits on the light background between a top
    bar and one action bar; a tap shows it alone on black. Only transform, opacity,
    clip-path and filter animate. */
+/* Nested dialogs restore the body's inline styles after closing. Keep the
+   viewer lock out of that snapshot so it ends when the viewer disappears. */
+body:has(.viewer-backdrop){overflow:hidden}
 .modal-backdrop.viewer-backdrop{padding:0!important;background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .modal.media-viewer{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0!important;background:transparent!important;box-shadow:none;color:var(--ink);font-family:var(--font-ui);overflow:hidden;outline:none}
 .viewer-backdrop-layer,.viewer-black{position:absolute;inset:0;pointer-events:none}

@@ -62,6 +62,8 @@ export function deviceInput(data:Record<string,unknown>,requiredToken=false){
 export function deviceMayCall(method:string,path:string){
   if(method==='GET'&&path==='/api/auth/status')return true;
   if(method==='GET'&&path==='/api/device-sessions')return true;
+  // Self-hosted only: the home-network routes and route key (docs/HOME_NETWORK.md). Hosted has no such path.
+  if(method==='GET'&&path==='/api/home-routes')return true;
   if(method==='GET'&&path==='/api/device-sync/destinations')return true;
   if(method==='POST'&&path==='/api/device-sync/matches/check')return true;
   if(method==='GET'&&(path==='/api/device-sync/matches'||/^\/api\/device-sync\/matches\/[0-9a-f-]{36}\/(fingerprint|status)$/.test(path)))return true;

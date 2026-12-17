@@ -25,6 +25,7 @@ android/**/.cxx/
 android/captures/
 .worktrees/
 factory/evidence/
+/license-report.json
 .memory/
 .alchemy/
 .env.*

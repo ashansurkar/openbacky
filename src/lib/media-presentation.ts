@@ -1,8 +1,8 @@
 import type {Entry} from './api';
 import {cameraInstant} from './photo-calendar';
 
-export type MediaSort='uploaded'|'created'|'name'|'type'|'size';
-export const isDateSort=(sort:MediaSort)=>sort==='created'||sort==='uploaded';
+export type MediaSort='updated'|'uploaded'|'created'|'name'|'type'|'size';
+export const isDateSort=(sort:MediaSort)=>sort==='created'||sort==='uploaded'||sort==='updated';
 export type SortDirection='asc'|'desc';
 export type DateGrouping='none'|'day'|'week'|'month'|'year';
 export type DateGroup<T>={key:string;label:string;stamp:number;entries:T[]};

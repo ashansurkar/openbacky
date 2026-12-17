@@ -10,7 +10,12 @@ import com.getcapacitor.annotation.CapacitorPlugin
 @CapacitorPlugin(name = "ServerChoice")
 class ServerChoicePlugin : Plugin() {
     @PluginMethod fun current(call: PluginCall) {
-        call.resolve(JSObject().put("origin", ServerConfig.origin(context)).put("custom", ServerConfig.custom(context)).put("version", VERSION))
+        val custom = ServerConfig.custom(context)
+        // Only an address that answered the home-route proof; null on hosted or away from home.
+        val runtime = if (custom) app.openbacky.sync.SyncRuntime.get(context) else null
+        val home = runtime?.let { it.webHomeRoutes.selector.current() ?: it.homeRoutes.selector.current() }?.toString()
+        call.resolve(JSObject().put("origin", ServerConfig.origin(context)).put("custom", custom).put("version", VERSION)
+            .put("homeRoute", home ?: org.json.JSONObject.NULL))
     }
 
     @PluginMethod fun open(call: PluginCall) {

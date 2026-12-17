@@ -97,9 +97,13 @@ One-time setup in the Gitea repository settings:
   with Contents read and write.
 - Variable `SELF_HOSTED_PUBLISH_ENABLED=true`. Without it the job never runs.
 
+On GitHub, turn off pull requests (Settings → General → Features) and leave issues on. openBacky
+doesn't take outside changes, and the job replaces the whole tree on GitHub `main` with each release,
+so anything merged there would be lost.
+
 To release: add a `## <version>` section to `CHANGELOG.md` (it becomes the release notes), set
-`self-hosted-release.json` to the new version, and take it through staging to production. Update
-`RELEASE` in `scripts/build-docs.ts` and the install guide in the same PR.
+`self-hosted-release.json` to the new version, and take it through staging to production. The guides
+need no edit: they link the latest release's Compose file, which names its own version.
 
 ## Publish order and update notices
 
@@ -118,11 +122,15 @@ are never announced. Publish in this order, so a notice never points at a missin
 4. Publish the GitHub release. Publish it as a normal release when running servers should
    announce it; a pre-release is not announced.
 
-Operators choose a version with `OPENBACKY_VERSION` (or a full `OPENBACKY_IMAGE`), with or
-without Dokploy, and change it to upgrade or go back. The 0.3.0-rc.1 Compose file reads only
-`OPENBACKY_IMAGE`; once a release ships the Compose file that reads `OPENBACKY_VERSION`, switch the
-installation example in `docs/self-hosting/install.md` to it. Distribute `compose.release.yaml`
-as `compose.yaml`:
+The `compose.release.yaml` attached to each release runs that release: `scripts/self-hosted-publish.ts`
+replaces the source file's required `${OPENBACKY_VERSION:?…}` with `${OPENBACKY_VERSION:-<version>}`.
+The README, the install guide and its agent prompt therefore link
+`releases/latest/download/compose.release.yaml` and never name a version, and a release needs no
+documentation edit. Operators upgrade by downloading the newer file, or choose a version with
+`OPENBACKY_VERSION` (or a full `OPENBACKY_IMAGE`), which overrides the file's own. The source copy, which
+server panels deploy from GitHub `main`, still requires `OPENBACKY_VERSION`. 0.3.0 was published with an
+unstamped file; on 2026-12-15 it was replaced by the same file stamped with 0.3.0 and the new header
+comment. Distribute `compose.release.yaml` as `compose.yaml`:
 
 ```sh
 docker compose pull
@@ -134,6 +142,11 @@ openBacky never generates a setup key. Complete setup at `http://localhost:8080`
 an HTTPS proxy with the matching `PUBLIC_ORIGIN`. The value is ignored once the owner
 exists and can then be removed. Never put it in a bug report.
 For a nondefault host port, set both `OPENBACKY_PORT` and `PUBLIC_ORIGIN`.
+
+Server panels can deploy `compose.release.yaml` straight from GitHub `main` (see the install
+guide), so the newest Compose file also runs older images that an operator has pinned with
+`OPENBACKY_VERSION`. Keep each change backward compatible: give new settings defaults that
+older images ignore, and never rename or remove a setting an existing install uses.
 
 ## Licenses and corresponding source
 
@@ -276,7 +289,7 @@ Rebuild with `--pull --no-cache` on release day and rescan before publishing.
 Keep a versioned image reference; do not silently change a published version tag.
 Stop the application, take and verify a complete recovery point, then change the
 image and start it. Never run two APIs against the same volume. Current self-hosted
-schema is **48**, enforced by `server/core.ts`. Migrations run forward at startup.
+schema is **53**, enforced by `server/core.ts`. Migrations run forward at startup.
 Rollback requires both the old image and a pre-upgrade data snapshot. Never boot
 an older image against a database already migrated by a newer release.
 

@@ -3,6 +3,7 @@ title: Configuration
 description: Every setting openBacky reads, with its default, and how to change storage limits, uploads, previews and optional features.
 slug: configuration
 order: 3
+updated: 14 December 2026
 ---
 
 openBacky is configured with environment variables. Put them in the `.env` file next to `compose.yaml`
@@ -12,15 +13,15 @@ openBacky is configured with environment variables. Put them in the `.env` file 
 docker compose up -d
 ```
 
-The release Compose file passes every setting below to the container. Leave a setting empty to use its
-default. Sizes are in **bytes**.
+Available settings depend on the release you run. Leave a setting empty to use its default.
+Sizes are in **bytes**.
 
 ## Required
 
 | Variable | Default | What it does |
 |---|---|---|
-| `OPENBACKY_VERSION` | none | The release to run, such as `0.3.0`. Change it and redeploy to upgrade or go back to a version. Read by Compose files from releases after 0.3.0-rc.1. |
-| `OPENBACKY_IMAGE` | none | The full image instead, for example `docker.io/ashishansurkar/openbacky:0.3.0-rc.1` or an image digest. When set, it replaces `OPENBACKY_VERSION`, and the 0.3.0-rc.1 Compose file requires it. Used by Compose only. |
+| `OPENBACKY_VERSION` | the release the Compose file came from | Runs another published release instead, without the `v`. A Compose file taken from the source code, such as one a server panel deploys from GitHub, needs it. |
+| `OPENBACKY_IMAGE` | none | The full image name with a tag or digest instead. When set, it replaces `OPENBACKY_VERSION`. Used by Compose only. |
 | `PUBLIC_ORIGIN` | `http://localhost:8080` | The exact address people use, with no trailing slash, such as `https://files.example.com`. Sign-in checks, secure cookies and passkeys depend on it. |
 | `SETUP_TOKEN` | none | One-time key for creating the administrator account; at least 24 characters. Ignored once the administrator exists, so remove it afterwards. |
 
@@ -71,7 +72,24 @@ default. Sizes are in **bytes**.
 | `OPENBACKY_UPDATE_CHECK` | on for published images | Twice a day the server asks GitHub for the latest openBacky release and shows administrators a notice when it is newer. Set to `0` to turn this off, or `1` to turn it on for an image you build yourself. |
 | `OPENBACKY_RELEASES_URL` | the openBacky GitHub repository | Where the update check reads the latest release, in GitHub's release format. Change it only for a fork. It must be an `https` address. |
 
-The update check sends one request to GitHub, which sees your server's IP address. It sends no account or library information, and it never installs anything: you choose when to change `OPENBACKY_VERSION`.
+The update check sends one request to GitHub, which sees your server's IP address. It sends no account or library information, and it never installs anything: you choose when to upgrade.
+
+## Home network
+
+Devices on the same network as the server can upload and stream over that network directly, instead of
+through your public address. This is optional, off by default and requires a release newer than 0.3.0.
+See [Fast access at home](#fast-access-at-home) for the steps.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `LOCAL_ORIGINS` | empty (off) | The server's home-network addresses, comma-separated, such as `http://192.168.1.20:8090`. Each is a scheme, host and port only. Plain `http` is accepted only for private addresses, such as `192.168.x.x`, `10.x.x.x` or a `.local` name. Up to four. Requires an `https` `PUBLIC_ORIGIN`. |
+| `OPENBACKY_HOME_BIND` | `127.0.0.1` | Compose only. The server address the home listener is published on. Set it to `0.0.0.0` to reach it from your network, and keep the port closed in your router. Avoid a specific IP: if the server's address changes, Docker can't start the container. |
+| `OPENBACKY_HOME_PORT` | `8090` | Compose only. The port the home listener is published on. Use the same port in `LOCAL_ORIGINS`. |
+
+Never route the home port through a reverse proxy, tunnel or Tailscale Funnel. The app proves it reached your
+server at home by asking the home listener a question the public address won't answer. The home listener
+refuses anything that arrives through a proxy, and devices that reach it over Tailscale. Passkeys work only
+at your public address.
 
 ## Common changes
 
@@ -107,8 +125,9 @@ MAX_UPLOAD_BYTES=53687091200
 
 ## Settings you should not change
 
-The image sets `HOST`, `PORT` and `DATA_DIR`. Change the published port with `OPENBACKY_PORT` and keep the
-data in the `openbacky_data` volume.
+The image sets `HOST`, `PORT` and `DATA_DIR`, and the home listener uses port 8090 inside the container
+(`HOME_PORT`, which only matters when running without Docker). Change the published ports with
+`OPENBACKY_PORT` and `OPENBACKY_HOME_PORT`, and keep the data in the `openbacky_data` volume.
 
 ## Keep these with your backups
 

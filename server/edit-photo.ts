@@ -1,3 +1,4 @@
+import {guestObjectMarker,matchesGuestMarker} from './guest-object';
 import {createReadStream} from 'node:fs';
 import {mkdir,mkdtemp,rename,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -9,8 +10,29 @@ import {changesGeometry,editFileName,editFilePattern,isOriginal,parseInPlace,sto
 import {boundedSource} from '../media-container/processor';
 import {isRawEntry} from '../media-container/media-types';
 
+const missingOriginal=()=>Object.assign(Error('File bytes are unavailable.'),{status:404});
+
+function editorObjectMarker(entry,storage){
+  if(!entry.connector_id||entry.object_key===storage.objectKey(entry.connector_id,entry.id))return null;
+  const leaf=entry.object_key?.split('/').at(-1);
+  if(entry.uploader_kind==='guest'&&leaf&&entry.object_key===storage.objectKey(entry.connector_id,leaf)){
+    const marker=guestObjectMarker(entry.id,entry.object_key);
+    if(marker)return marker;
+  }
+  throw missingOriginal();
+}
+
+export async function verifyEditorOriginal(entry,storage){
+  const marker=editorObjectMarker(entry,storage);
+  if(!marker)return;
+  const object=await storage.multipart(entry.connector_id,'head',entry.object_key,entry.version_id);
+  if(!matchesGuestMarker(object,marker)||object.ContentLength!==entry.size)throw missingOriginal();
+}
+
 export async function readConnectorPhoto(storage,entry,destination:string,signal=AbortSignal.timeout(60000)){
+  const marker=entry.uploader_kind==='guest'?editorObjectMarker(entry,storage):null;
   const remote=await storage.get(entry,undefined,signal);
+  if(marker&&!matchesGuestMarker(remote,marker)){remote.Body.destroy();throw missingOriginal();}
   const body=Readable.toWeb(addAbortSignal(signal,remote.Body)) as ReadableStream;
   const bytes=await boundedSource(new Response(body),destination,entry.size);
   if(bytes!==entry.size)throw Object.assign(Error('The original changed. Reopen the photo.'),{status:409});

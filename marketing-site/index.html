@@ -4,37 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#161b25">
-<meta name="description" content="Back up photos, videos and files to storage you own. Share the originals with one link in any chat. No server to run. 10 GB free forever, no card needed.">
+<meta name="description" content="Back up photos automatically on Android. Share an album with iPhone and Android users, choose who can add photos and download the originals. Get 10 GB free.">
 <link rel="canonical" href="https://openbacky.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="openBacky">
 <meta property="og:url" content="https://openbacky.com/">
-<meta property="og:title" content="openBacky — Your photos. Your own cloud.">
-<meta property="og:description" content="Keep originals in your Backblaze B2 account. We run the app. Share albums, folders or files your way, and start with 10 GB free.">
+<meta property="og:title" content="Android photo backup and shared family albums | openBacky">
+<meta property="og:description" content="Back up photos automatically on Android. Share an album with iPhone and Android users, choose who can add photos and download the originals. Get 10 GB free.">
 <meta property="og:image" content="https://openbacky.com/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="openBacky: Your photos. Your own cloud. Backy the whale carries photos and files across the harbour.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="openBacky — Your photos. Your own cloud.">
-<meta name="twitter:description" content="Photo and file backup on storage you own, with fully featured sharing. 10 GB free forever, no card needed.">
+<meta name="twitter:title" content="Android photo backup and shared family albums | openBacky">
+<meta name="twitter:description" content="Back up photos automatically on Android. Share an album with iPhone and Android users, choose who can add photos and download the originals. Get 10 GB free.">
 <meta name="twitter:image" content="https://openbacky.com/assets/og-image.png">
 <meta name="twitter:image:alt" content="openBacky: Your photos. Your own cloud. Backy the whale carries photos and files across the harbour.">
 <link rel="icon" href="/assets/favicon.ico?v=ink" sizes="any">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=ink">
 <link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=harbour-night-3">
-<title>openBacky — Your photos. Your own cloud.</title>
+<link rel="stylesheet" href="/styles.css?v=harbour-night-6">
+<title>Android photo backup and shared family albums | openBacky</title>
 <script>(()=>{const d=document.documentElement;d.classList.replace('no-js','js');let s=new URLSearchParams(location.search).get('scheme');try{s=s||localStorage.getItem('openbacky.site.scheme')}catch{}if(s!=='light'&&s!=='dark')s=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.scheme=s})()</script>
 <link rel="stylesheet" href="/analytics.css">
 <script type="module" src="/analytics.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "url": "https://openbacky.com/",
+  "name": "openBacky",
+  "description": "Back up photos automatically on Android. Share an album with iPhone and Android users, choose who can add photos and download the originals. Get 10 GB free.",
+  "inLanguage": "en"
+}
+</script>
 </head>
-<body>
+<body class="home">
 <div class="marketing">
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar" id="bar"><div class="bar-arch"></div><svg class="bar-tide" id="barTide" aria-hidden="true"><path id="tidePath" pathLength="1"/></svg>
 <a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-ink-64.png" srcset="/assets/whale-ink-128.png 2x" alt="" width="40" height="40"><span class="name" translate="no">open<span class="b">B</span>acky</span></a>
-<nav aria-label="Main navigation"><a href="/#own-cloud">Your storage</a><a href="/#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+<button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg></button>
+<nav id="main-nav" aria-label="Main navigation"><a href="#own-cloud">Your storage</a><a href="#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="/docs/">Self-hosting</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
 <div class="bar-actions"><button class="scheme" id="scheme" type="button" aria-label="Switch to light"><svg class="moon-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><a class="nav-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><span>Get the Android app</span></a><a class="pill small nav-app" href="https://app.openbacky.com">Sign in <span aria-hidden="true">→</span></a></div>
 </header>
 <main id="main">
@@ -43,21 +54,22 @@
     <svg class="tides back" data-tides="back" viewBox="0 0 2400 240" preserveAspectRatio="none" aria-hidden="true"></svg>
     <svg class="tides front" data-tides="front" viewBox="0 0 2400 240" preserveAspectRatio="none" aria-hidden="true"></svg>
     <div class="hero-in wrap">
-      <div>
-        <p class="kicker" data-in style="--d:.05s">Photo and file backup, hosted for you</p>
-        <h1 class="h1" id="hero-title" aria-label="Your photos. Your own cloud."><span class="l1" data-in style="--d:.2s" aria-hidden="true">Your <span class="roll"><span class="roll-track" id="roll"><span>photos.</span><span>videos.</span><span>files.</span><span>photos.</span></span></span></span><span class="l2" data-in style="--d:.32s" aria-hidden="true">Your own</span><span class="l3 accent" data-in style="--d:.42s" aria-hidden="true">cloud.</span></h1>
-        <p class="lede" data-in style="--d:.5s">Back up your photos, videos and files, and share them your way. Keep originals in your own Backblaze B2 account, or start with 10 GB free.</p>
-        <div class="ctas" data-in style="--d:.6s"><a class="pill hero-start" href="https://app.openbacky.com">Start free <span aria-hidden="true">→</span></a><a class="ghost ext hero-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app</a></div>
-        <p class="fine" data-in style="--d:.7s">10 GB free forever. No card needed. Full-quality originals.</p>
+      <div class="intro">
+        <div class="headline">
+          <h1 class="h1" id="hero-title" aria-label="Back up photos. Share albums."><span aria-hidden="true">Back up <span class="roll"><span class="roll-track" id="roll"><span>photos.</span><span data-word="videos."></span><span data-word="files."></span><span data-word="photos."></span></span></span></span> Share <span class="accent">albums.</span></h1>
+          <button class="roll-toggle" type="button" aria-label="Pause rotating headline" hidden>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M3 2h3v12H3zM10 2h3v12h-3z"/><path d="M4 2l10 6-10 6z"/></svg>
+          </button>
+        </div>
+        <p class="lede">openBacky backs up Android photos automatically. Share a family album across iPhone and Android. Keep originals with us or in your own <a href="#billing-title" translate="no">Backblaze B2</a> account.</p>
+        <div class="ctas"><a class="pill hero-start" href="https://app.openbacky.com">Start free <span aria-hidden="true">→</span></a><a class="ghost ext hero-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app</a></div>
+        <p class="offer"><strong>10 GB free forever.</strong> No card needed.</p>
       </div>
       <div class="prints" aria-hidden="true">
-        <div class="tidy" id="tidy"><b>Your library</b><span>✓ All backed up</span></div>
-        <figure class="print" data-order="4" style="--x:-130px;--y:-40px;--r:-9deg;--d:.35s;--img:var(--img-moment);--pos:30% 40%;--tone:sepia(.25) saturate(.85)"><i></i><figcaption>IMG_2203.HEIC<span>Jun 2019</span></figcaption></figure>
-        <figure class="print video" data-order="0" style="--x:-5px;--y:-120px;--r:-4deg;--d:.4s;--img:var(--img-moment);--pos:62% 55%;--zoom:300%"><i></i><figcaption>Weekend.mp4<span>Nov 30</span></figcaption></figure>
-        <figure class="print" data-order="3" style="--x:120px;--y:-70px;--r:7deg;--d:.45s;--img:var(--img-beach);--pos:50% 62%;--zoom:330%"><i></i><figcaption>IMG_0388.JPG<span>Aug 2024</span></figcaption></figure>
-        <figure class="print doc" data-order="5" style="--x:-150px;--y:150px;--r:5deg;--d:.55s"><i></i><figcaption>Scan_0007.PDF<span>1998</span></figcaption></figure>
-        <figure class="print" data-order="2" style="--x:150px;--y:150px;--r:-6deg;--d:.65s;--img:var(--img-moment);--pos:70% 30%"><i></i><figcaption>IMG_4410.HEIC<span>Sep 2026</span></figcaption></figure>
-        <figure class="print saved" data-order="1" style="--x:0px;--y:40px;--r:-2deg;--d:.8s;--img:var(--img-beach);--pos:center"><i></i><figcaption>Beach afternoon.jpg<span>Oct 18</span></figcaption></figure>
+        <div class="print portrait"><i></i></div>
+        <div class="album-phone"><img src="/assets/app/ink-phone-album.jpg" alt="" width="600" height="1298" fetchpriority="high"></div>
+        <div class="print saved"><i></i></div>
+        <div class="tidy" id="tidy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>All backed up</div>
       </div>
     </div>
     <img class="hero-whale" src="/assets/whale-ink-256.png" alt="" width="92" height="92">
@@ -65,13 +77,17 @@
 </div>
 
   <section class="film-feature wrap" aria-label="Two families. One album." id="film">
+    <div class="film-story">
+      <h2>One shared album for iPhone and Android</h2>
+      <p class="body">Two families came home from a weekend away with photos on six phones. See how they <a href="/guides/group-photos/">collect everyone’s photos in one album</a>.</p>
+    </div>
     <video id="film-loop" muted loop playsinline preload="none" width="1280" height="720" poster="/assets/film/openbacky-loop-poster.jpg" aria-hidden="true"></video>
     <template id="film-loop-sources">
       <source src="/assets/film/openbacky-loop.webm" type="video/webm">
       <source src="/assets/film/openbacky-loop.mp4" type="video/mp4">
     </template>
     <div class="film-actions">
-      <button class="film-watch" type="button" aria-haspopup="dialog" hidden><span aria-hidden="true">▶</span> Watch the film</button>
+      <button class="film-watch" type="button" aria-haspopup="dialog" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg> Watch the film</button>
       <noscript><a href="/assets/film/openbacky-hero.mp4">Watch the film</a></noscript>
       <span class="film-duration">46 seconds</span>
       <button class="film-toggle" type="button" hidden>Pause preview</button>
@@ -86,10 +102,10 @@
   </section>
 
   <section class="send wrap" id="send" aria-labelledby="send-title">
-    <div class="band-card send-card" data-rise>
-      <div><p class="kicker">We heard you</p><h2 id="send-title"><span>Sharing in WhatsApp is easy.</span> <span>So we fit right in.</span></h2><p>From your phone’s gallery, tap Share and choose openBacky. Send one link, and everyone opens the full-quality originals. Or start an album, and the people you add can put their photos in too.</p>
-        <p class="fine">On Android. A quick link lasts 30 days, and you can revoke it sooner.</p>
-        <div class="ctas"><a class="pill quiet ext send-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app</a><a class="ghost" href="#sharing">More ways to share</a></div></div>
+    <div class="band-card send-card">
+      <div><h2 id="send-title">Send original photos in WhatsApp</h2><p>On Android, select photos in your gallery. Tap <strong>Share</strong>, choose <strong>openBacky</strong> and select <strong>Send link</strong>. Tap <strong>Upload and get link</strong>. Then tap <strong>Send link</strong> and choose WhatsApp, or tap <strong>Copy link</strong> and paste it into the chat.</p>
+        <p class="fine">Anyone with this link can download the originals for 30 days. You can revoke it sooner.</p>
+        <div class="ctas"><a class="pill quiet ext send-android" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app</a><a class="ghost" href="/guides/whatsapp-originals/">How the link works</a></div></div>
       <div class="chat" aria-hidden="true">
         <div class="chat-out"><div class="chat-link"><i></i><span><b>Shared by Alex · 12 Jul</b><em><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8"/></svg>app.openbacky.com<img src="/assets/apple-touch-icon.png?v=ink" alt="" width="18" height="18" loading="lazy"></em></span></div><p>All of Saturday’s photos, full size</p></div>
         <div class="chat-in"><span class="av" style="background:#f0b85a">JM</span><p>Saved them all, thank you!</p></div>
@@ -100,9 +116,9 @@
 
   <section class="reel" aria-labelledby="reel-title">
     <div class="wrap">
-      <div class="r-head"><p class="kicker">What you get</p><h2 class="sweep" id="reel-title">Four rooms in one home</h2></div>
+      <h2 class="h2" id="reel-title">Photo storage and sharing</h2>
       <div class="r-body">
-        <nav class="r-index" aria-label="The four rooms"><ol id="rindex">
+        <nav class="r-index" aria-label="Library features"><ol id="rindex">
           <li><a href="#own-cloud"><span>01</span>Your storage</a></li>
           <li><a href="#sharing"><span>02</span>Sharing</a></li>
           <li><a href="#photos"><span>03</span>Photos</a></li>
@@ -110,8 +126,8 @@
         </ol></nav>
         <div class="r-list" id="rlist">
           <article class="chap" id="own-cloud" aria-labelledby="own-cloud-title">
-            <div><span class="num" aria-hidden="true">01</span><p class="kicker">Bring your own storage</p><h3 id="own-cloud-title">Your own cloud. No server to run.</h3><p>Keep originals in your Backblaze B2 account. We run the app.</p>
-              <ul class="feats brief"><li><b>Full quality.</b> Originals stay exactly as you uploaded them.</li><li><b>More space with B2.</b> Your free 10 GB remains available alongside it.</li><li><b>Nothing to maintain.</b> No server to set up or update.</li></ul></div>
+            <div><h3 id="own-cloud-title">Back up photos to Backblaze B2</h3><p>Use your own Backblaze B2 account. We run the app, so you don’t need a server.</p>
+              <ul class="feats brief"><li><b>Full quality.</b> Originals stay exactly as you uploaded them.</li><li><b>More space with B2.</b> Your free 10 GB remains available alongside it.</li><li><b>My storage plan.</b> US$30/year plus B2 charges.</li></ul></div>
             <div class="card" aria-hidden="true">
               <div class="panel k" style="--k:0"><div class="row"><span class="ic">◎</span><span><b>openBacky storage</b><small>2.3 GB of 10 GB free</small></span></div><div class="meter"><i style="--w:23%"></i></div></div>
               <div class="panel k" style="--k:1"><div class="row"><span class="ic">☁</span><span><b>Your Backblaze B2</b><small>Originals in your own account</small></span></div><div class="meter"><i style="--w:64%"></i></div></div>
@@ -119,8 +135,8 @@
             </div>
           </article>
           <article class="chap" id="sharing" aria-labelledby="sharing-title">
-            <div><span class="num" aria-hidden="true">02</span><p class="kicker">Fully featured sharing</p><h3 id="sharing-title">Share it your way.</h3><p>Albums, folders or files. Choose who can view, add or manage, and for how long.</p>
-              <ul class="feats brief"><li><b>One link for the chat.</b> Send it in WhatsApp or any app.</li><li><b>Collect everyone’s photos.</b> The people you add can put theirs in.</li><li><b>Who can see it.</b> Check any photo from its details.</li></ul></div>
+            <div><h3 id="sharing-title">Choose who can add photos</h3><p>Choose who can view or manage a shared album. You can also share folders and files.</p>
+              <ul class="feats brief"><li><b>One link for the chat.</b> Send it in WhatsApp or any app.</li><li><b>Contribute.</b> Let both parents add their photos.</li><li><b>View.</b> Let grandparents follow along without adding photos.</li></ul></div>
             <div class="card" aria-hidden="true">
               <div class="panel k" style="--k:0"><b style="display:block;margin-bottom:8px;font-size:14px">Share “Summer together”</b><div class="tabs"><span>Household</span><span>People</span><span class="on">Link</span></div><div class="field"><span>Anyone with the link · View</span><em>Copy</em></div></div>
               <div class="note k" style="--k:1"><span class="av" style="background:#f0b85a">JM</span>Jamie<span class="role">Contribute</span></div>
@@ -129,8 +145,8 @@
             </div>
           </article>
           <article class="chap" id="photos" aria-labelledby="photos-title">
-            <div><span class="num" aria-hidden="true">03</span><p class="kicker">A home for your memories</p><h3 id="photos-title">Every memory. One home.</h3><p>Photos, videos and files, together in your private library. Albums the people you choose can see and add to.</p>
-              <ul class="feats brief"><li><b>Browse by month.</b> Search, open originals and play videos.</li><li><b>Favourites and Recently added.</b> One tap away on Photos.</li><li><b>Albums without copies.</b> Adding photos to an album never duplicates them.</li></ul></div>
+            <div><h3 id="photos-title">Browse photos by month</h3><p>Find a trip in your timeline and add the highlights to an album.</p>
+              <ul class="feats brief"><li><b>Full resolution.</b> Open original photos and play videos.</li><li><b>Favourites and Recently added.</b> One tap away on Photos.</li><li><b>Albums without copies.</b> Adding photos to an album never duplicates them.</li></ul></div>
             <div class="card" aria-hidden="true">
               <div class="chips k" style="--k:0"><span>Favourites</span><span>Recently added</span></div>
               <div class="month k" style="--k:1">August 2026</div>
@@ -140,8 +156,8 @@
             </div>
           </article>
           <article class="chap" id="files" aria-labelledby="files-title">
-            <div><span class="num" aria-hidden="true">04</span><p class="kicker">The useful things, too</p><h3 id="files-title">Your files. Close at hand.</h3><p>Folders for paperwork and plans. Pin the ones you open most.</p>
-              <ul class="feats brief"><li><b>Pinned folders.</b> Waiting at the top of Files.</li><li><b>Keep out of Photos.</b> Scans and receipts stay off your timeline.</li><li><b>Documents or All files.</b> Switch in one tap.</li></ul></div>
+            <div><h3 id="files-title">Keep receipts out of Photos</h3><p>Put receipts and screenshots in a separate folder in Files.</p>
+              <ul class="feats brief"><li><b>Pinned folders.</b> Find them at the top of Files.</li><li><b>Keep out of Photos.</b> Hide that folder from your photo timeline.</li><li><b>Documents or All files.</b> Switch in one tap.</li></ul></div>
             <div class="card" aria-hidden="true">
               <div class="tabs two k" style="--k:0"><span class="on">Documents</span><span>All files</span></div>
               <div class="folder k" style="--k:1"><i></i>Paperwork<small>Pinned</small></div>
@@ -156,8 +172,8 @@
   </section>
 
   <section class="band wrap" aria-labelledby="billing-title">
-    <div class="band-card" data-rise>
-      <div><p class="kicker">Bring your own storage</p><h2 id="billing-title">How your storage is billed</h2><p>Connecting your own storage needs the My storage plan: US$30/year plus B2 charges. The US$30 is the app fee, billed yearly with tax included. Backblaze bills you directly for what you store and download, at its own rates.</p></div>
+    <div class="band-card">
+      <div><h2 id="billing-title">How much does Backblaze B2 cost with openBacky?</h2><p>Connect your Backblaze B2 account on the My storage plan for <strong>US$30/year plus B2 charges</strong>. The annual app fee includes tax. Backblaze bills you directly for storage and downloads at its own rates.</p></div>
       <div class="band-actions"><a class="pill" href="/pricing/#byo">Connect your storage <span aria-hidden="true">→</span></a><a class="ghost" href="/pricing/#compare">Explore plans</a></div>
     </div>
   </section>
@@ -166,13 +182,13 @@
     <div class="c-track">
       <div class="c-stage">
         <div class="c-head wrap">
-          <div><p class="kicker">Back up your phone</p><h2 class="sweep" id="backup-title">Your phone. Backed up.</h2><p class="body">Automatic backup on Android. See each photo arrive safely.</p>
-            <div class="c-feats"><span><b>Auto Backup</b> · Choose what to back up from your phone and where it goes.</span><span><b>Pause and resume</b> · Pause transfers when you need to and resume them later.</span></div></div>
+          <div><h2 class="h2" id="backup-title">Automatic Android photo backup</h2><p class="body">Choose which phone folders to back up, then check which photos still need to upload.</p>
+            <div class="c-feats"><span><b>Auto Backup</b> · Include existing photos or start with new ones.</span><span><b>Pause and resume</b> · Continue transfers when you’re ready.</span></div></div>
           <a class="pill quiet ext" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app</a>
         </div>
         <div class="c-scene" id="cscene" aria-hidden="true">
           <svg class="c-svg" id="csvg"><path id="ghost"/><path id="wake"/></svg>
-          <figure class="c-phone" id="cphone"><img src="/assets/app/ink-phone-photos.jpg" alt="" width="600" height="1298"><span class="c-tag">Alex's phone</span></figure>
+          <figure class="c-phone" id="cphone"><img src="/assets/app/ink-phone-photos.jpg" alt="" width="600" height="1298" loading="lazy"><span class="c-tag">Alex’s phone</span></figure>
           <div class="shelf" id="shelf">
             <div class="shelf-top"><b>Your space</b><small>openBacky storage · 2.3 GB of 10 GB</small></div>
             <div class="slots">
@@ -193,46 +209,87 @@
   </section>
 
   <section class="screens" aria-labelledby="screens-title">
-    <div class="wrap"><p class="kicker">Photos, files and sharing</p><h2 class="sweep" id="screens-title">One library, under one roof.</h2>
-      <p class="captions"><span><b>Photos.</b> A shared album opens on its cover.</span><span><b>Files.</b> Files, with your most-used folders pinned.</span><span><b>Sharing.</b> Who has access, their role, expiry and downloads.</span></p></div>
+    <div class="wrap"><h2 class="h2" id="screens-title">Your albums on phone and desktop</h2>
+      <p class="body">Open a shared album, find your pinned folders or check who can download a file.</p></div>
     <div class="arch-stage wrap" id="archStage">
-      <div class="arch" id="arch"><img src="/assets/app/ink-desk-photos.jpg" alt="openBacky Photos on a desktop, in the Dark ink and coral theme" width="1400" height="875" loading="lazy"></div>
+      <div class="arch" id="arch"><img src="/assets/app/ink-desk-photos.jpg" alt="openBacky Photos on a desktop, organised by month" width="1400" height="875" loading="lazy"></div>
       <figure class="s-phone" id="sphone"><img src="/assets/app/ink-phone-album.jpg" alt="A shared album in openBacky on a phone" width="600" height="1298" loading="lazy"></figure>
     </div>
   </section>
 
   <section class="plans-sec wrap" id="pricing" aria-labelledby="pricing-title">
-    <div class="plans-head"><div><p class="kicker">Pricing</p><h2 class="sweep" id="pricing-title">Start free. Add room when you need it.</h2></div><p class="billed">Billed yearly · tax included</p></div>
-    <div class="plan-grid">
-      <article class="plan home-plan" data-rise style="--d:0s"><h3>Free</h3><p class="room">10 GB<small>managed storage</small></p><p class="members">10 GB free forever. No card needed.</p><p class="price">$0 <span>forever</span></p></article>
-      <article class="plan home-plan featured" data-rise style="--d:.08s"><h3>My storage</h3><p class="room">Your B2<small>Your Backblaze B2</small></p><p class="members">Your free 10 GB remains available alongside it.</p><p class="price">US$30<span>/year plus B2 charges</span></p></article>
-      <article class="plan home-plan" data-rise style="--d:.16s"><h3>Plus</h3><p class="room">100 GB<small>managed storage</small></p><p class="members">3 members.</p><p class="price">US$48<span>/year</span></p></article>
-      <article class="plan home-plan" data-rise style="--d:.24s"><h3>Family</h3><p class="room">1 TB<small>managed storage</small></p><p class="members">8 members.</p><p class="price">US$99<span>/year</span></p></article>
+    <div class="plans-head">
+      <div><h2 class="h2" id="pricing-title">Photo storage plans</h2><p class="body">Paid plans are billed yearly, including tax.</p></div>
+      <a class="ghost" href="/pricing/">Compare plans</a>
     </div>
-    <p class="plan-note"><a class="ghost" href="/pricing/">Compare plans</a></p>
+    <div class="plan-grid">
+      <article class="plan home-plan"><h3>Free</h3><p class="room">10 GB<small>managed storage</small></p><p class="members">10 GB free forever. No card needed.</p><p class="price">$0 <span>forever</span></p></article>
+      <article class="plan home-plan featured"><h3>My storage</h3><p class="room">Backblaze B2<small>your own account</small></p><p class="members">Your free 10 GB remains available alongside it.</p><p class="price">US$30<span>/year plus B2 charges</span></p></article>
+      <article class="plan home-plan"><h3>Plus</h3><p class="room">100 GB<small>managed storage</small></p><p class="members">3 members</p><p class="price">US$48<span>/year</span></p></article>
+      <article class="plan home-plan"><h3>Family</h3><p class="room">1 TB<small>managed storage</small></p><p class="members">8 members</p><p class="price">US$99<span>/year</span></p></article>
+    </div>
   </section>
 
   <section class="open wrap" id="self-host" aria-labelledby="open-title">
-    <div class="open-card" data-rise>
-      <div class="code" aria-hidden="true"><b>$</b> mkdir openbacky &amp;&amp; cd openbacky
-<b>$</b> curl -fsSL -o compose.yaml …/compose.release.yaml
-<b>$</b> docker compose up -d</div>
-      <div><p class="kicker">Open source</p><h2 class="sweep" id="open-title">Yours to inspect. Yours to run.</h2><p class="body">openBacky is open source under the MIT licence. Prefer your own server? Self-host with local disk, Backblaze B2, Amazon S3 or compatible storage.</p>
-        <div class="ctas"><a class="pill quiet ext" href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">View the source</a><a class="ghost" href="/docs/">Read the self-hosting guide</a></div></div>
+    <div class="open-card">
+      <div>
+        <h2 class="h2" id="open-title">Host photos on your own server</h2>
+        <p class="body">openBacky is free and open source under the MIT licence. Keep files on your server’s disk. Connections to Backblaze B2, Amazon S3 and other S3-compatible storage are experimental. You handle updates, backups and hosting costs.</p>
+        <div class="ctas"><a class="pill" href="/docs/">Self-hosting guide <span aria-hidden="true">→</span></a><a class="ghost ext" href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">View on GitHub</a></div>
+      </div>
+      <nav class="guide-links" aria-label="Self-hosting shortcuts">
+        <a href="/docs/#what-you-need">Check requirements</a>
+        <a href="/docs/#install">Install with Docker Compose</a>
+        <a href="/docs/#install-with-a-server-panel">Use Dokploy or Portainer</a>
+        <a href="/docs/#configuration">Configure your server</a>
+      </nav>
     </div>
   </section>
 
   <section class="faq" id="questions" aria-labelledby="questions-title">
     <div class="wrap">
-      <p class="kicker">Questions</p><h2 class="sweep" id="questions-title">The little details.</h2>
+      <h2 class="h2" id="questions-title">Photo backup and sharing FAQs</h2>
       <ol class="qs">
-        <li class="q" data-wipe style="--d:0s"><button aria-expanded="false"><span class="qn">01</span><span class="qt">Really free forever?</span><i class="chev"></i></button><div class="qa"><div><p>Yes. Your 10 GB of managed storage is free forever. No card needed. <a href="/pricing">See all plans.</a></p></div></div></li>
-        <li class="q" data-wipe style="--d:.06s"><button aria-expanded="false"><span class="qn">02</span><span class="qt">Full quality, even on Free?</span><i class="chev"></i></button><div class="qa"><div><p>Yes. Uploaded originals are preserved as supplied. Smaller previews help you browse; they never replace your originals. There is no video-duration paywall. Storage and per-file limits still apply; hosted files can currently be up to 512 MiB.</p></div></div></li>
-        <li class="q" data-wipe style="--d:.12s"><button aria-expanded="false"><span class="qn">03</span><span class="qt">Can I still share in WhatsApp?</span><i class="chev"></i></button><div class="qa"><div><p>Yes. On Android, share photos and videos from your gallery to openBacky, then send one link in WhatsApp or any other app. Anyone with that link can view and save the full-quality originals for 30 days, and you can revoke it sooner. For a group, start an album and add the people who can view it or add their own photos.</p></div></div></li>
-        <li class="q" data-wipe style="--d:.18s"><button aria-expanded="false"><span class="qn">04</span><span class="qt">Do I need to run a server?</span><i class="chev"></i></button><div class="qa"><div><p>No. We run the app. For managed storage, we store originals in US East and copy them to US West for recovery. You can also keep files in your own Backblaze B2 account.</p></div></div></li>
-        <li class="q" data-wipe style="--d:.24s"><button aria-expanded="false"><span class="qn">05</span><span class="qt">How is my own storage billed?</span><i class="chev"></i></button><div class="qa"><div><p>Connecting Backblaze B2 needs the My storage plan: US$30/year plus B2 charges. Backblaze bills you directly for storage and transfer. Your free 10 GB remains available alongside it.</p></div></div></li>
-        <li class="q" data-wipe style="--d:.3s"><button aria-expanded="false"><span class="qn">06</span><span class="qt">Can I export my library?</span><i class="chev"></i></button><div class="qa"><div><p>You can download individual originals. A single archive export of your entire library is not available yet.</p></div></div></li>
-        <li class="q" data-wipe style="--d:.36s"><button aria-expanded="false"><span class="qn">07</span><span class="qt">Can I self-host?</span><i class="chev"></i></button><div class="qa"><div><p>Yes. openBacky is open source under the MIT licence. Self-host with local disk, B2, Amazon S3 or compatible storage. <a href="/docs/">Read the self-hosting guide.</a></p></div></div></li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-free-storage"><span class="qn" aria-hidden="true">01</span><span class="qt">How much photo storage is free?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-free-storage"><div><p>Your 10 GB of managed storage is free forever. No card needed. <a href="/pricing">Compare storage plans</a>.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-photo-quality"><span class="qn" aria-hidden="true">02</span><span class="qt">Does the free plan keep original photo quality?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-photo-quality"><div><p>Yes. openBacky keeps the original file you upload. Smaller previews help you browse. Hosted uploads can be up to 512 MiB per file, with no separate video length limit. <a href="/trust/#check">Check a downloaded original</a>.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-shared-albums"><span class="qn" aria-hidden="true">03</span><span class="qt">Can iPhone and Android users share a private album?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-shared-albums"><div><p>Yes. Use a browser on iPhone or the openBacky app on Android. Invite people with <strong>Contribute</strong> access to add photos or <strong>View</strong> access to look through the album. <a href="/guides/group-photos/">Set up a family album</a>.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-whatsapp"><span class="qn" aria-hidden="true">04</span><span class="qt">Can I send photos on WhatsApp without losing quality?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-whatsapp"><div><p>Yes. In openBacky on Android, choose <strong>Send link</strong>, then <strong>Upload and get link</strong>. Tap <strong>Send link</strong> to choose WhatsApp or <strong>Copy link</strong> to paste it into your chat. Anyone with that link can download the originals for 30 days, even if the message is forwarded. <a href="/guides/whatsapp-originals/#stop">Revoke the link</a> to stop new downloads sooner.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-android-cleanup"><span class="qn" aria-hidden="true">05</span><span class="qt">How do I free up space on Android without losing photos?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-android-cleanup"><div><p>Check that you can download and open the originals first. On Android 11 or later, use <strong>Free up phone space</strong> in <strong>Device backup</strong> to review local copies before moving them to the recycle bin. <a href="/guides/free-up-android-space/">Follow the cleanup steps</a>.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-file-storage"><span class="qn" aria-hidden="true">06</span><span class="qt">Where does openBacky store my photos?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-file-storage"><div><p>With managed storage, we store originals in US East and copy them to US West for recovery. You can also use your own Backblaze B2 account. <a href="/trust/">See who can access your files</a>.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-backblaze"><span class="qn" aria-hidden="true">07</span><span class="qt">Do I need a server to use my own Backblaze B2 storage?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-backblaze"><div><p>No. We run the app. The My storage plan costs US$30/year plus B2 charges. Backblaze bills you directly for storage and transfer. <a href="/pricing/#byo">See how billing works</a>.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-export"><span class="qn" aria-hidden="true">08</span><span class="qt">Can I export my library?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-export"><div><p>You can download individual originals. A single archive export of your entire library is not available yet.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-photo-server"><span class="qn" aria-hidden="true">09</span><span class="qt">Can I host my photos on my own server?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-photo-server"><div><p>Yes. Run openBacky with Docker Compose. The software is free and open source under the MIT licence. You handle server costs, updates and backups. <a href="/guides/self-hosted-photo-storage/">Set up and test a photo server</a>.</p></div></div>
+        </li>
+        <li class="q">
+          <h3><button type="button" disabled aria-expanded="true" aria-controls="answer-google-photos-alternative"><span class="qn" aria-hidden="true">10</span><span class="qt">Is openBacky a Google Photos alternative for families?</span><i class="chev"></i></button></h3>
+          <div class="qa" id="answer-google-photos-alternative"><div><p>Yes, if you want automatic Android backup and shared family albums. On Android, you can <a href="/guides/free-up-android-space/#folders">back up just the folders you choose</a>. On iPhone, you select photos in a browser and add them to the album manually.</p></div></div>
+        </li>
       </ol>
     </div>
   </section>
@@ -242,19 +299,20 @@
     <div class="glints" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <svg class="tides back" data-tides="horizon" viewBox="0 0 2400 240" preserveAspectRatio="none" aria-hidden="true"></svg>
     <div class="swimmer" id="swimmer" aria-hidden="true"><img src="/assets/whale-ink-256.png" alt="" width="150" height="150"></div>
-    <div class="h-copy wrap"><p class="kicker">Tonight</p><h2 class="sweep" id="horizon-title">Bring them home tonight.</h2><p>Start with 10 GB free forever. No card needed.</p><div class="ctas"><a class="pill" href="https://app.openbacky.com">Start free <span aria-hidden="true">→</span></a><a class="ghost ext" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app</a></div></div>
+    <div class="h-copy wrap"><h2 class="h2" id="horizon-title">Start with 10 GB of free photo storage</h2><p>Keep your originals. No card needed.</p><div class="ctas"><a class="pill" href="https://app.openbacky.com">Start free <span aria-hidden="true">→</span></a><a class="ghost ext" href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app</a></div></div>
   </section>
 </main>
 
 <footer class="foot" id="footer"><div class="wrap">
 <div class="foot-main">
 <div class="foot-brand"><a class="wordmark" href="/" aria-label="openBacky home"><img src="/assets/whale-ink-64.png" srcset="/assets/whale-ink-128.png 2x" alt="" width="40" height="40"><span class="name" translate="no">open<span class="b">B</span>acky</span></a><p>Your photos.<br>Your own cloud.</p><a class="pill small" href="https://app.openbacky.com">Start free <span aria-hidden="true">→</span></a></div>
-<nav class="foot-col" aria-label="Explore openBacky"><h2>Explore</h2><a href="/#own-cloud">Your storage</a><a href="/#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
-<nav class="foot-col" aria-label="openBacky ownership"><h2>Make it yours</h2><a href="/pricing/#self-host">Self-hosting</a><a href="/docs/">Self-hosting docs</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">Open source <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a href="/privacy">Privacy policy</a><a href="/terms/">Terms</a><a href="/refunds/">Refunds &amp; cancellation</a></nav>
+<nav class="foot-col" aria-label="Explore openBacky"><h2>Explore</h2><a href="/guides/">Photo guides</a><a href="#own-cloud">Your storage</a><a href="#sharing">Sharing</a><a href="/pricing">Pricing</a><a href="https://play.google.com/store/apps/details?id=app.openbacky.android" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get the Android app <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+<nav class="foot-col" aria-label="Open source"><h2>Open source</h2><a href="/docs/">Self-hosting docs</a><a href="/docs/#install">Install with Docker</a><a href="/docs/#configuration">Configuration</a><a href="https://github.com/ashansurkar/openbacky" target="_blank" rel="noreferrer">GitHub <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a></nav>
+<nav class="foot-col" aria-label="Policies"><h2>Policies</h2><a href="/trust/">Trust &amp; storage</a><a href="/privacy">Privacy policy</a><a href="/terms/">Terms</a><a href="/refunds/">Refunds &amp; cancellation</a></nav>
 </div>
 <div class="foot-bottom"><span>&copy; 2026 openBacky · <a href="mailto:support@openbacky.com">support@openbacky.com</a></span><small class="footer-credits">App screens show openBacky with fictional sample data. Sample photos by <a href="https://unsplash.com/photos/SIOdjcYotms" target="_blank" rel="noreferrer">Natalya Zaritskaya</a> and <a href="https://unsplash.com/photos/ry_sD0P1ZL0" target="_blank" rel="noreferrer">Xavier Mouton Photographie</a> / Unsplash.</small></div>
 </div><svg class="foot-mark" viewBox="0 0 1000 178" aria-hidden="true"><text x="500" y="150" text-anchor="middle" textLength="986" lengthAdjust="spacingAndGlyphs">open<tspan class="b">B</tspan>acky</text></svg></footer>
 </div>
-<script src="/main.js?v=harbour-night-3" defer></script>
+<script src="/main.js?v=harbour-night-6" defer></script>
 </body>
 </html>

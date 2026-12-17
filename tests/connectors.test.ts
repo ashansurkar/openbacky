@@ -12,9 +12,10 @@ const directory=mkdtempSync(join(tmpdir(),'openbacky-connectors-'));
 const objects=new Map([['test-bucket/existing-photo.jpg',{body:Buffer.from('leave me alone'),version:'old-version'}]]);
 const multiparts=new Map();
 const objectReads:{key:string;method:string}[]=[];
-let fixture,child,base,endpoint,cookie='',denyDeletes=false,denyList=false,denyAborts=false,putGate;
+let fixture,child,base,endpoint,cookie='',denyDeletes=false,denyList=false,denyAborts=false,putGate,finishGate,partGate;
 const xmlEscape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;');
 function storedEntry(id){const db=new Database(join(directory,'openbacky.sqlite'));try{return db.query('SELECT object_key,version_id FROM entries WHERE id=?').get(id);}finally{db.close();}}
+function reservedKey(id){const db=new Database(join(directory,'openbacky.sqlite'),{readonly:true});try{return 'test-bucket/'+db.query('SELECT object_key FROM upload_sessions WHERE id=?').get(id).object_key;}finally{db.close();}}
 function xml(res,body,status=200){res.writeHead(status,{'Content-Type':'application/xml'});res.end(body);}
 async function startApp(){
   child=spawn(process.execPath,['server/index.ts'],{env:{...process.env,PORT:'0',HOST:'127.0.0.1',DATA_DIR:directory,SETUP_TOKEN:'connector-test-setup-long-enough-key',MAX_UPLOAD_BYTES:String(20*1024*1024),STORAGE_QUOTA_BYTES:String(40*1024*1024),STORAGE_ENDPOINT_ALLOWLIST:endpoint,OPENBACKY_ADAPTIVE_VIDEO:'0'},stdio:['ignore','pipe','pipe']});
@@ -34,26 +35,35 @@ before(async()=>{
       return xml(res,'<ListAllMyBucketsResult><Buckets><Bucket><Name>test-bucket</Name></Bucket></Buckets></ListAllMyBucketsResult>');
     }
     if(url.searchParams.has('list-type'))return xml(res,'<ListBucketResult><Name>test-bucket</Name><KeyCount>0</KeyCount><IsTruncated>false</IsTruncated></ListBucketResult>');
-    if(req.method==='POST'&&url.searchParams.has('uploads')){const id=randomUUID();multiparts.set(id,{key,parts:new Map()});return xml(res,`<InitiateMultipartUploadResult><Bucket>test-bucket</Bucket><Key>${xmlEscape(key.slice(12))}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`);}
+    const marker=req.headers['x-amz-meta-openbacky-reservation'];
+    if(req.method==='POST'&&url.searchParams.has('uploads')){const id=randomUUID();multiparts.set(id,{key,marker,parts:new Map()});return xml(res,`<InitiateMultipartUploadResult><Bucket>test-bucket</Bucket><Key>${xmlEscape(key.slice(12))}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`);}
     const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=Buffer.concat(chunks);
     if(url.searchParams.has('uploadId')){
       const upload=multiparts.get(url.searchParams.get('uploadId'));
-      if(req.method==='PUT'){upload.parts.set(Number(url.searchParams.get('partNumber')),body);res.setHeader('ETag','"part-'+url.searchParams.get('partNumber')+'"');return res.end();}
-      if(req.method==='POST'){const buffer=Buffer.concat([...upload.parts].sort((a,b)=>a[0]-b[0]).map(([,data])=>data));const version=randomUUID();objects.set(key,{body:buffer,version});multiparts.delete(url.searchParams.get('uploadId'));res.setHeader('x-amz-version-id',version);return xml(res,'<CompleteMultipartUploadResult><Bucket>test-bucket</Bucket><Key>'+xmlEscape(key.slice(12))+'</Key><ETag>"complete"</ETag></CompleteMultipartUploadResult>');}
+      if(req.method==='PUT'){if(partGate){const gate=partGate;gate.arrive();await gate.wait;}upload.parts.set(Number(url.searchParams.get('partNumber')),body);res.setHeader('ETag','"part-'+url.searchParams.get('partNumber')+'"');return res.end();}
+      if(req.method==='POST'){
+        const version=finishGate?.version??randomUUID();
+        if(finishGate){const gate=finishGate;finishGate=null;gate.entered();await gate.wait;}
+        if(upload.marker){assert.equal(req.headers['if-none-match'],'*');if(objects.has(key))return xml(res,'<Error><Code>PreconditionFailed</Code></Error>',412);}
+        const buffer=Buffer.concat([...upload.parts].sort((a,b)=>a[0]-b[0]).map(([,data])=>data));objects.set(key,{body:buffer,version,...(upload.marker?{marker:upload.marker}:{})});multiparts.delete(url.searchParams.get('uploadId'));res.setHeader('x-amz-version-id',version);return xml(res,'<CompleteMultipartUploadResult><Bucket>test-bucket</Bucket><Key>'+xmlEscape(key.slice(12))+'</Key><ETag>"complete"</ETag></CompleteMultipartUploadResult>');}
       if(req.method==='DELETE'){if(denyAborts)return xml(res,'<Error><Code>AccessDenied</Code></Error>',403);multiparts.delete(url.searchParams.get('uploadId'));res.writeHead(204);return res.end();}
     }
-    if(req.method==='PUT'){if(putGate){const gate=putGate;putGate=null;gate.entered();await gate.wait;}const version=randomUUID();objects.set(key,{body,version});res.writeHead(200,{'ETag':'"fixture"','x-amz-version-id':version});return res.end();}
+    if(req.method==='PUT'){if(putGate){const gate=putGate;putGate=null;gate.entered();await gate.wait;}
+      if(marker){assert.equal(req.headers['if-none-match'],'*');if(objects.has(key))return xml(res,'<Error><Code>PreconditionFailed</Code></Error>',412);}
+      const version=randomUUID();objects.set(key,{body,version,...(marker?{marker}:{})});res.writeHead(200,{'ETag':'"fixture"','x-amz-version-id':version});return res.end();}
     const object=objects.get(key);
     if(req.method==='DELETE'){
       if(denyDeletes)return xml(res,'<Error><Code>AccessDenied</Code></Error>',403);
       if(object)assert.equal(url.searchParams.get('versionId'),object.version,'Delete must specify exact version');
+      if(object?.marker&&object.version==='null')assert.equal(req.headers['if-match'],'"fixture"');
       objects.delete(key);res.writeHead(204);return res.end();
     }
     if(!object)return xml(res,'<Error><Code>NoSuchKey</Code></Error>',404);
     if(url.searchParams.has('versionId')&&url.searchParams.get('versionId')!==object.version)return xml(res,'<Error><Code>NoSuchVersion</Code></Error>',404);
     if(req.method==='GET'||req.method==='HEAD')objectReads.push({key,method:req.method});
     const match=/bytes=(\d+)-(\d+)/.exec(req.headers.range||'');const bytes=match?object.body.subarray(Number(match[1]),Number(match[2])+1):object.body;
-    res.writeHead(match?206:200,{'Content-Length':bytes.length,'Content-Type':'application/octet-stream','x-amz-version-id':object.version,'ETag':'"fixture"',...(match?{'Content-Range':`bytes ${match[1]}-${match[2]}/${object.body.length}`}:{})});res.end(req.method==='HEAD'?undefined:bytes);
+    const responseMarker=req.method==='GET'&&object.readMarker!==undefined?object.readMarker:object.marker;
+    res.writeHead(match?206:200,{'Content-Length':bytes.length,'Content-Type':'application/octet-stream','x-amz-version-id':object.version,'ETag':'"fixture"',...(responseMarker?{'x-amz-meta-openbacky-reservation':responseMarker}:{}),...(match?{'Content-Range':`bytes ${match[1]}-${match[2]}/${object.body.length}`}:{})});res.end(req.method==='HEAD'?undefined:bytes);
   });
   await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));endpoint='http://127.0.0.1:'+fixture.address().port;
   await startApp();
@@ -297,6 +307,172 @@ describe('connector lifecycle through the real S3 SDK and a versioned HTTP fixtu
     assert.equal(objects.get('test-bucket/'+storedEntry(id).object_key).body.length,part.length+tail.length);
     assert.equal((await api('/uploads/'+id+'/complete',{method:'POST'})).status,200);
     await api('/entries/'+id,{method:'DELETE'});await api('/trash/'+id,{method:'DELETE'});
+  });
+  async function guestCameraAlbum(title,sharedGallery=false){
+    const id=(await api('/albums',{method:'POST',data:{title}})).value.album.id;
+    assert.equal((await api('/albums/'+id,{method:'PATCH',data:{uploadConnectorId:connection}})).status,200);
+    const manager='/albums/'+id+'/event',visitor='/events/'+id+'/collect';
+    const opened=await api(manager,{method:'POST',data:{action:'setup',title,closes:Date.now()+86400000,sharedGallery,allowDownloads:sharedGallery}});
+    const galleryId=opened.value.event.gallery?.id;
+    return {id,galleryId,async join(){
+      const joined=await api(visitor+'/join',{method:'POST',auth:false,data:{key:opened.value.event.collectKey}});
+      assert.equal(joined.status,200);
+      return joined.headers.get('set-cookie').split(';')[0];
+    },async reserve(session,name,bytes){
+      const fileId=randomUUID(),path=visitor+'/uploads/'+fileId;
+      assert.equal((await api(visitor+'/uploads',{method:'POST',session,data:{id:fileId,name,size:bytes.length,galleryId,collectionId:opened.value.event.collectionId}})).status,201);
+      return {fileId,path,part:()=>fetch(base+'/api'+path,{method:'PATCH',headers:{Cookie:session,'X-Openbacky':'1','Upload-Offset':'0','Upload-Checksum':createHash('sha256').update(bytes).digest('hex')},body:bytes}),
+        finish:()=>api(path+'/complete',{method:'POST',session,data:{}})};
+    }};
+  }
+
+  for(const raw of [false,true])test.skipIf(raw&&(!Bun.which('dcraw_emu')||!Bun.which('raw-identify')))('owner edits a connector guest '+(raw?'DNG':'PNG')+' after reservation cleanup',async()=>{
+    const {default:sharp}=await import('sharp');
+    const album=await guestCameraAlbum('Guest photo editor',true),session=await album.join();
+    const bytes=raw?Buffer.from(await Bun.file(new URL('./fixtures/guest-camera.dng',import.meta.url)).arrayBuffer()):await sharp({create:{width:64,height:48,channels:3,background:'#837465'}}).png().toBuffer();
+    const upload=await album.reserve(session,raw?'guest.dng':'guest.png',bytes);
+    const entries=[upload.fileId],db=new Database(join(directory,'openbacky.sqlite'));
+    try{
+      assert.equal((await upload.part()).status,200);assert.equal((await upload.finish()).status,200);
+      db.query('DELETE FROM upload_sessions WHERE id=?').run(upload.fileId);
+      const original=storedEntry(upload.fileId),record=objects.get('test-bucket/'+original.object_key);
+      const modified=db.query('SELECT modified FROM entries WHERE id=?').get(upload.fileId).modified;
+      const path='/entries/'+upload.fileId;
+      const recipe={version:1,turns:1,crop:{x:0,y:0,width:1,height:1}};
+      const copy=()=>api(path+'/edited-copy',{method:'POST',data:{requestId:randomUUID(),modified,recipe}});
+      assert.equal((await api(path+'/edited-copy',{method:'POST',session,data:{requestId:randomUUID(),modified,recipe}})).status,401);
+      if(raw){
+        assert.equal((await api(path+'/edit-source',{session})).status,401);
+        const source=await fetch(base+'/api'+path+'/edit-source',{headers:{Cookie:cookie}});
+        assert.equal(source.status,200);assert.equal(source.headers.get('content-type'),'image/jpeg');
+        const preview=await sharp(Buffer.from(await source.arrayBuffer())).metadata();assert.deepEqual([preview.width,preview.height],[64,48]);
+      }
+      const saved=await copy();assert.equal(saved.status,201);entries.push(saved.value.entry.id);
+      const edited=objects.get('test-bucket/'+storedEntry(saved.value.entry.id).object_key);
+      const meta=await sharp(edited.body).metadata();assert.deepEqual([meta.width,meta.height],[48,64]);
+      assert.deepEqual(record.body,bytes);assert.equal(record.version,original.version_id);
+      const reader=await album.join();
+      const originalUrl=base+'/api/events/'+album.id+'/collect/gallery/'+album.galleryId+'/'+upload.fileId+'/download';
+      const download=()=>fetch(originalUrl,{headers:{Cookie:reader}});
+      assert.deepEqual(Buffer.from(await (await download()).arrayBuffer()),bytes);
+      const marker=record.marker;
+      try{record.marker='another-reservation';assert.equal((await download()).status,404);assert.equal((await copy()).status,404);
+        if(raw)assert.equal((await api(path+'/edit-source')).status,404);
+      }finally{record.marker=marker;}
+      // The object returned by GET must still be the original verified by HEAD.
+      try{record.readMarker='different-object';assert.equal((await copy()).status,404);
+        if(raw)assert.equal((await api(path+'/edit-source')).status,404);
+      }finally{delete record.readMarker;}
+      if(!raw){
+        // A legitimate move to local storage and back preserves the gallery and original bytes.
+        for(const connectorId of [null,connection]){
+          assert.equal((await api(path,{method:'PATCH',data:{connectorId,parent:null}})).status,200);
+          const moved=await download();assert.equal(moved.status,200);
+          assert.deepEqual(Buffer.from(await moved.arrayBuffer()),bytes);
+        }
+        const moved=objects.get('test-bucket/'+storedEntry(upload.fileId).object_key);
+        assert.ok(moved.marker);
+        moved.readMarker='unrelated';assert.equal((await download()).status,404);delete moved.readMarker;
+      }
+    }finally{
+      db.close();await api('/albums/'+album.id,{method:'DELETE'});
+      for(const id of entries){await api('/entries/'+id,{method:'DELETE'});await api('/trash/'+id,{method:'DELETE'});}
+      await api('/connectors/cleanup',{method:'POST'});
+    }
+  });
+
+  test('seven active guest transfers leave capacity for a signed-in upload',async()=>{
+    const album=await guestCameraAlbum('Family transfer capacity'),bytes=Buffer.from('camera fixture'),accountId=randomUUID();
+    const guests=await Promise.all(Array.from({length:8},async(_,i)=>{
+      const session=await album.join();return {session,upload:await album.reserve(session,'phone-'+i+'.jpg',bytes)};
+    }));
+    // Hold the synthetic storage fixture at a known part boundary.
+    const arrived=Promise.withResolvers<void>(),release=Promise.withResolvers<void>();let count=0;
+    partGate={arrive(){if(++count===7)arrived.resolve();},wait:release.promise};
+    const parts=guests.slice(0,7).map(g=>g.upload.part());
+    try{
+      await arrived.promise;
+      const eighth=guests[7];
+      assert.equal((await eighth.upload.part()).status,503);
+      assert.equal((await api('/uploads',{method:'POST',data:{id:accountId,name:'account-capacity.txt',size:bytes.length}})).status,201);
+      const account=await fetch(base+'/api/uploads/'+accountId,{method:'PATCH',headers:{Cookie:cookie,'X-Openbacky':'1','Upload-Offset':'0','Upload-Checksum':createHash('sha256').update(bytes).digest('hex')},body:bytes});
+      assert.equal(account.status,200);assert.equal((await api('/uploads/'+accountId+'/complete',{method:'POST'})).status,200);
+      release.resolve();for(const part of await Promise.all(parts))assert.equal(part.status,200);
+      assert.equal((await eighth.upload.part()).status,200);
+    }finally{
+      partGate=null;release.resolve();await Promise.allSettled(parts);
+      await api('/albums/'+album.id,{method:'DELETE'});await api('/operations/retry',{method:'POST'});
+      await api('/entries/'+accountId,{method:'DELETE'});await api('/trash/'+accountId,{method:'DELETE'});
+    }
+  });
+
+  test('guest connector uploads resume after restart and a close during completion cleans the exact object',async()=>{
+    const album=(await api('/albums',{method:'POST',data:{title:'Guest connector camera'}})).value.album.id;
+    const manager='/albums/'+album+'/event',visitor='/events/'+album+'/collect',dest=visitor+'/uploads';
+    const folder=(await api('/folders',{method:'POST',data:{name:'Guest camera folder',connectorId:connection}})).value.entry.id;
+    assert.equal((await api('/albums/'+album,{method:'PATCH',data:{uploadConnectorId:connection,uploadParentId:folder}})).status,200);
+    const setup=await api(manager,{method:'POST',data:{action:'setup',title:'Guest connector',closes:Date.now()+86400000}});
+    const joined=await api(visitor+'/join',{method:'POST',auth:false,data:{key:setup.value.event.collectKey}});
+    const session=joined.headers.get('set-cookie').split(';')[0],video=Buffer.alloc(8*1024*1024,21),tail=Buffer.from('original tail');
+    const reserve=(id,size)=>api(dest,{method:'POST',session,data:{id,name:'camera.mov',size}});
+    const send=(id,bytes,offset)=>fetch(base+'/api'+dest+'/'+id,{method:'PATCH',headers:{Cookie:session,'X-Openbacky':'1','Upload-Offset':String(offset),'Upload-Checksum':createHash('sha256').update(bytes).digest('hex')},body:bytes});
+    const finish=id=>api(dest+'/'+id+'/complete',{method:'POST',session,data:{}});
+    const first=randomUUID(),racing=randomUUID(),pending=randomUUID();
+    assert.equal((await reserve(first,video.length+tail.length)).status,201);
+    assert.equal((await send(first,video,0)).status,200);assert.equal(storedEntry(first),null);
+    await stopApp();await startApp();
+    const resume=await api(dest+'/'+first,{session});
+    assert.equal(resume.value.offset,video.length);assert.equal(resume.value.parts.length,1);
+    assert.equal((await send(first,tail,video.length)).status,200);
+    const repair=new Database(join(directory,'openbacky.sqlite'));
+    try{
+      repair.exec(`CREATE TRIGGER pause_guest_publication BEFORE INSERT ON entries WHEN NEW.id='${first}' BEGIN SELECT RAISE(ABORT,'Synthetic interruption'); END`);
+      assert.equal((await finish(first)).status,500);assert.equal(storedEntry(first),null);
+    }finally{repair.exec('DROP TRIGGER IF EXISTS pause_guest_publication');repair.close();}
+    const finalized=objects.get(reservedKey(first)).version;
+    await stopApp();await startApp();
+    assert.deepEqual((await finish(first)).value,{entry:{id:first,name:'camera.mov'}});
+    assert.equal((await finish(first)).status,200);
+    const object=objects.get('test-bucket/'+storedEntry(first).object_key);
+    assert.match(object.marker,/^[0-9a-f]{64}$/);
+    assert.deepEqual(object.body,Buffer.concat([video,tail]));assert.equal(storedEntry(first).version_id,finalized);
+    // An uncatalogued provider object carries no evidence of this reservation.
+    const collision=randomUUID();assert.equal((await reserve(collision,tail.length)).status,201);
+    const privateKey=reservedKey(collision),original={body:Buffer.alloc(tail.length,77),version:randomUUID(),marker:object.marker};
+    assert.notEqual(privateKey.split('/').at(-1),collision);
+    objects.set(privateKey,original);
+    assert.equal((await send(collision,tail,0)).status,200);
+    assert.equal((await finish(collision)).status,409);assert.equal(storedEntry(collision),null);
+    assert.equal((await api(dest+'/'+collision,{session,method:'DELETE'})).status,200);
+    await api('/operations/retry',{method:'POST'});await api('/connectors/cleanup',{method:'POST'});
+    assert.deepEqual(objects.get(privateKey),original);objects.delete(privateKey);
+    const empty=randomUUID();assert.equal((await reserve(empty,0)).status,201);
+    assert.equal((await finish(empty)).status,200);assert.match(objects.get(reservedKey(empty)).marker,/^[0-9a-f]{64}$/);
+    // Guest album usage includes both committed and reserved connector bytes.
+    assert.equal((await reserve(pending,20*1024*1024)).status,201);
+    assert.equal((await reserve(randomUUID(),20*1024*1024)).status,413);
+    assert.equal((await api(dest+'/'+pending,{session,method:'DELETE'})).status,200);
+    assert.equal((await reserve(racing,tail.length)).status,201);
+    assert.equal((await send(racing,tail,0)).status,200);
+    let entered,release;
+    const started=new Promise(resolve=>entered=resolve);
+    // A suspended-version bucket returns the mutable null version.
+    finishGate={entered,wait:new Promise(resolve=>release=resolve),version:'null'};
+    const inFlight=finish(racing);
+    try{
+      await started;
+      assert.equal((await api(manager,{method:'POST',data:{action:'close'}})).status,200);
+    }finally{release();}
+    assert.equal((await inFlight).status,404);
+    assert.equal(storedEntry(racing),null);assert.ok(storedEntry(first));
+    const abandoned=reservedKey(racing);assert.ok(objects.has(abandoned));
+    assert.equal(objects.get(abandoned).version,'null');
+    await api('/operations/retry',{method:'POST'});await api('/connectors/cleanup',{method:'POST'});
+    assert.equal(objects.has(abandoned),false);assert.equal(multiparts.size,0);
+    assert.ok(objects.has('test-bucket/'+storedEntry(first).object_key));
+    await api('/albums/'+album,{method:'DELETE'});
+    await api('/entries/'+folder,{method:'DELETE'});await api('/trash/'+folder,{method:'DELETE'});
+    await api('/connectors/cleanup',{method:'POST'});
   });
   test('finalized provider bytes survive failed metadata publication and complete once after restart',async()=>{
     const id=randomUUID(),bytes=Buffer.from('confirmed remote bytes');

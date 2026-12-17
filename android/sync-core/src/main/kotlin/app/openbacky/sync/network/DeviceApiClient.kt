@@ -1,5 +1,7 @@
 package app.openbacky.sync.network
 
+import app.openbacky.sync.route.HomeRouteRules
+import app.openbacky.sync.route.RouteProvider
 import app.openbacky.sync.state.NativeErrorCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -42,6 +44,11 @@ class DeviceApiClient(
     private val random: () -> Double = { kotlin.random.Random.nextDouble() },
     /** The user-chosen plain-HTTP server, if any; see [CleartextPolicy]. */
     cleartextOrigin: String? = null,
+    /**
+     * A verified home-network route to the same server (docs/HOME_NETWORK.md). Requests still present
+     * [origin] as their Origin; only the connection target changes, and a failed route falls back to [origin].
+     */
+    private val route: RouteProvider = RouteProvider.NONE,
 ) {
     private val origin: URI = DeviceOrigin.parse(origin, CleartextPolicy(cleartextAllowed, cleartextOrigin))
     private val originHeader: String = DeviceOrigin.headerValue(this.origin)
@@ -104,7 +111,7 @@ class DeviceApiClient(
         }
         if (target.protocol != "https" && target.protocol != "http") throw ApiException.network()
         return withRetries(transfer = true, retryAmbiguous = false) {
-            exchange(target, "PUT", emptyMap(), length.toLong(), transfer = true, write)
+            exchange(target, "PUT", emptyMap(), length.toLong(), transfer = true, write).response
         }
     }
 
@@ -117,10 +124,27 @@ class DeviceApiClient(
         transfer: Boolean,
         retryAmbiguous: Boolean,
     ): ApiResponse {
-        val url: URL = DeviceOrigin.apiUrl(origin, path)
         val headers: Map<String, String> = deviceHeaders() + extraHeaders
         return withRetries(transfer, retryAmbiguous) {
-            exchange(url, method, headers, contentLength, transfer, write)
+            // Chosen per attempt, so a retry after a failed home route goes to the public origin.
+            val via: URI? = if (HomeRouteRules.publicOnly(path)) null else route.current()
+            val public: URL = DeviceOrigin.apiUrl(origin, path)
+            if (via == null) return@withRetries exchange(public, method, headers, contentLength, transfer, write).response
+            val routed = try {
+                exchange(DeviceOrigin.apiUrl(via, path), method, headers, contentLength, transfer, write)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Any transport failure on the route, including one while reading the body, sends the next attempt public.
+                val transport = error !is ApiException || (error.status == 0 && error.message == "NETWORK")
+                if (transport) route.failed(via)
+                throw error
+            }
+            if (!routed.refused) return@withRetries routed.response
+            // The home listener refused before running anything (another address, or not a home network), so the
+            // same request goes to the public origin straight away. Ordinary HTTP errors are the server's answer.
+            route.failed(via)
+            exchange(public, method, headers, contentLength, transfer, write).response
         }
     }
 
@@ -169,7 +193,7 @@ class DeviceApiClient(
         contentLength: Long,
         transfer: Boolean,
         write: (OutputStream) -> Unit,
-    ): ApiResponse {
+    ): Exchanged {
         currentCoroutineContext().ensureActive()
         val client: OkHttpClient = if (transfer) {
             http.newBuilder().readTimeout(timeouts.transferReadMs.toLong(), TimeUnit.MILLISECONDS).build()
@@ -200,13 +224,16 @@ class DeviceApiClient(
                 current.header("X-Request-ID")?.let(RequestCorrelation::remember)
                 val stream: InputStream? = current.body?.byteStream()
                 val body: String = stream?.use { it.readAtMost(maxResponseBytes) }?.toString(Charsets.UTF_8) ?: ""
-                return ApiResponse(status, body)
+                return Exchanged(ApiResponse(status, body), current.header(HomeRouteRules.ROUTE_HEADER) == HomeRouteRules.REFUSED)
             }
         } finally {
             handle.dispose()
         }
     }
 }
+
+/** A response, and whether a home listener refused it before any handler ran. */
+private class Exchanged(val response: ApiResponse, val refused: Boolean)
 
 private fun wrapNetwork(error: Exception): ApiException {
     if (error is ApiException) return error

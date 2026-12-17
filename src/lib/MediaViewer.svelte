@@ -619,12 +619,11 @@
     // Without a tile to grow from, the picture fades in.
     if(!releaseOpening&&slideNode){const spring=slideSpring();spring?.jump({opacity:0});void spring?.to({opacity:1},{spring:'fade'}).then(settled=>{if(settled)spring.clear();});}
     requestAnimationFrame(()=>{if(viewerPhase==='opening')viewerPhase='open';});
-    const previous=document.body.style.overflow;document.body.style.overflow='hidden';
     const resize=()=>placeStage(false);addEventListener('resize',resize);
     // The video's glass bar floats just above the action bar, which overlays the picture.
     const stopBottomSpace=trackBottomSpace(viewerNode);
     void loadMediaInfo();if(kind==='video'){void loadPlayer();void playback();}else loading=false;
-    return()=>{for(const listener of listeners)void listener.then(handle=>handle?.remove()).catch(()=>{});account?.removeEventListener('abort',resetAccountVideo);document.removeEventListener('visibilitychange',videoVisibility);document.removeEventListener('visibilitychange',photoVisibility);stopBottomSpace();desktop.removeEventListener('change',syncSide);disposed=true;removePreviewBack();systemBars?.release();systemBars=undefined;removeEventListener('resize',resize);clearTimeout(mediaTimer);clearTimeout(playbackTimer);document.body.style.overflow=previous;};
+    return()=>{for(const listener of listeners)void listener.then(handle=>handle?.remove()).catch(()=>{});account?.removeEventListener('abort',resetAccountVideo);document.removeEventListener('visibilitychange',videoVisibility);document.removeEventListener('visibilitychange',photoVisibility);stopBottomSpace();desktop.removeEventListener('change',syncSide);disposed=true;removePreviewBack();systemBars?.release();systemBars=undefined;removeEventListener('resize',resize);clearTimeout(mediaTimer);clearTimeout(playbackTimer);};
   });
   onDestroy(()=>{disposed=true;stopPhoneVideo();releaseOpening?.();taps.cancel();clearTimeout(noteTimer);viewerSession.clear();cancelPrefetch();clearTimeout(presentationTimer);closeDownloads();clearOriginal();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});});
   $: videoPoster=basePath&&!videoTicket&&!(loading&&isNativeSyncAvailable())?endpoint('/thumbnail'):'';

@@ -1612,13 +1612,34 @@ test('album sharing opens active quick-link controls',async({page,app},testInfo)
   await setup(page,app);const created=await page.request.post(app.url+'/api/albums',{headers:{'X-Openbacky':'1'},data:{title:'Shared moments'}}),album=(await created.json()).album;
   const quick=await page.request.post(app.url+'/api/albums/'+album.id+'/links',{headers:{'X-Openbacky':'1'},data:{minutes:30,allowDownload:false}});expect(quick.status()).toBe(201);
   await page.goto(app.url+'/albums/'+album.id);const summary=page.getByRole('button',{name:'Share album',exact:true});await expect(summary).toBeVisible();await summary.click();
-  // Active quick links are rows in People with access (Phase 6); the Link tab makes new ones.
+  // Active quick links remain available in the Link tab. Creating another takes an explicit step.
   const dialog=page.getByRole('dialog',{name:/^Share /}),people=dialog.getByRole('region',{name:'People with access'}),quickRows=people.getByRole('listitem').filter({hasText:/^Link/});await expect(dialog.getByRole('tab',{name:'Household'})).toHaveAttribute('aria-selected','true');
   await expect(quickRows).toHaveCount(1);await expect(quickRows).toContainText('View only');await expect(quickRows.getByText(/Expires in (?:30m 0s|29m \d{1,2}s) · Downloads off/)).toBeVisible();await expect(dialog.getByText('Until '+new Date((await quick.json()).expires).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))).toHaveCount(0);
   await dialog.getByRole('button',{name:'Edit access for Link'}).click();await expect(dialog.getByRole('button',{name:'Replace and copy this link'})).toBeVisible();await expect(dialog.getByRole('button',{name:'Revoke link',exact:true})).toBeVisible();
-  await dialog.getByRole('tab',{name:'Link',exact:true}).click();await expect(dialog.getByRole('radio',{name:/People with access/})).toBeChecked();await dialog.getByRole('radio',{name:/Anyone can view/}).check();await expect(dialog.getByRole('tabpanel',{name:'Link'})).toContainText('Anyone with the link can open this album');
+  await dialog.getByRole('tab',{name:'Link',exact:true}).click();await expect(dialog.getByRole('radio',{name:/People with access/})).toBeChecked();await dialog.getByRole('radio',{name:/Anyone can view/}).check();const view=dialog.getByRole('tabpanel',{name:'Link'});
+  const oldLink=view.getByLabel('Your link',{exact:true});
+  await expect(oldLink).toBeVisible();
+  const original=await oldLink.inputValue();
+  await expect(view.getByLabel('Link expires',{exact:true})).toHaveCount(0);
+  await view.getByRole('button',{name:'Edit link',exact:true}).click();
+  await view.getByLabel('Link expires',{exact:true}).click();
+  await page.getByRole('option',{name:'Until revoked',exact:true}).click();
+  await view.getByRole('button',{name:'Save changes'}).click();
+  await expect(view.getByText(/View only · Until revoked/)).toBeVisible();
+  expect(await oldLink.inputValue()===original).toBe(true);
+  await view.getByRole('button',{name:'Create new link'}).click();
+  await view.getByRole('button',{name:'Cancel',exact:true}).click();
+  expect(await oldLink.inputValue()===original).toBe(true);
+  await view.getByRole('button',{name:'Create new link'}).click();
+  await expect(view).toContainText('Anyone with the link can open this album');
   await dialog.getByLabel('Link expires',{exact:true}).click();await expect(page.getByRole('option',{name:'5 minutes',exact:true})).toBeVisible();const thirtyDays=page.getByRole('option',{name:'30 days',exact:true});await expect(thirtyDays).toBeVisible();await thirtyDays.click();await expect(dialog.getByLabel('Link expires',{exact:true})).toContainText('30 days');
-  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}));const createdLong=page.waitForResponse(response=>response.url().endsWith('/api/albums/'+album.id+'/links')&&response.request().method()==='POST');await dialog.getByRole('button',{name:'Create link',exact:true}).click();const longResponse=await createdLong;expect(longResponse.status()).toBe(201);expect((await longResponse.json()).expires-Date.now()).toBeGreaterThan(43_199*60_000);await expect(quickRows).toHaveCount(2);await expect(people.getByText(/Expires in (?:30d 0h|29d 23h)/)).toBeVisible();
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}));const createdLong=page.waitForResponse(response=>response.url().endsWith('/api/albums/'+album.id+'/links')&&response.request().method()==='POST');await dialog.getByRole('button',{name:'Create link',exact:true}).click();const longResponse=await createdLong;expect(longResponse.status()).toBe(201);expect((await longResponse.json()).expires-Date.now()).toBeGreaterThan(43_199*60_000);await expect(quickRows).toHaveCount(2);
+  await expect(view.getByLabel('Active view links')).toBeVisible();
+  expect(await oldLink.inputValue()!==original).toBe(true);
+  await view.getByLabel('Active view links').click();
+  await page.getByRole('option',{name:/Link 2/}).click();
+  expect(await oldLink.inputValue()===original).toBe(true);
+  await expect(people.getByText(/Expires in (?:30d 0h|29d 23h)/)).toBeVisible();
   await page.setViewportSize({width:390,height:844});await dialog.getByRole('button',{name:'Edit access for Link'}).first().click();const copy=await dialog.getByRole('button',{name:'Replace and copy this link'}).first().boundingBox(),revoke=await dialog.getByRole('button',{name:'Revoke link',exact:true}).first().boundingBox();expect(copy).not.toBeNull();expect(revoke).not.toBeNull();
   // Copy and Revoke never overlap on a phone, and the sheet never scrolls sideways.
   expect(revoke!.y>=copy!.y+copy!.height||revoke!.x>=copy!.x+copy!.width).toBe(true);expect(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath('album-sharing-tabs.png'),fullPage:true});
@@ -2119,7 +2140,7 @@ test('bulk delete defaults to Trash and requires an explicit permanent choice',a
   expect((await trash.json()).entries.some((entry:{id:string})=>entry.id===id)).toBe(false);
 });
 
-test('single file Delete uses the same Trash confirmation and JSON request',async({page,app},testInfo)=>{
+for(const from of ['tile','viewer'])test('single file Delete uses the same Trash confirmation and JSON request from the '+from,async({page,app},testInfo)=>{
   await setup(page,app);
   const uploaded=await page.request.put(app.url+'/api/upload?name=single-trash.png',{
     headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/png'},
@@ -2128,9 +2149,13 @@ test('single file Delete uses the same Trash confirmation and JSON request',asyn
   expect(uploaded.status()).toBe(201);
   const id=(await uploaded.json()).entry.id;
   await page.reload();
-  await (await openTileActions(page,'single-trash.png')).getByRole('button',{name:'Move to Trash',exact:true}).click();
-  const dialog=page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox',{name:/Permanently delete/})).not.toBeChecked();
+  if(from==='viewer'){
+    await page.getByRole('button',{name:'Preview single-trash.png'}).click();
+    await expect(page.locator('body')).toHaveCSS('overflow-y','hidden');
+    await page.getByRole('button',{name:'Move single-trash.png to Trash'}).click();
+  }else await (await openTileActions(page,'single-trash.png')).getByRole('button',{name:'Move to Trash',exact:true}).click();
+  const dialog=from==='viewer'?page.getByRole('dialog',{name:'Confirm deletion'}):page.getByRole('dialog');
+  if(from==='tile')await expect(dialog.getByRole('checkbox',{name:/Permanently delete/})).not.toBeChecked();
   await page.screenshot({path:testInfo.outputPath('single-delete-confirmation.png')});
   let body:unknown;
   await page.route('**/api/entries/'+id,async route=>{
@@ -2144,6 +2169,13 @@ test('single file Delete uses the same Trash confirmation and JSON request',asyn
   expect(body).toEqual({});
   const trash=await page.request.get(app.url+'/api/trash');
   expect((await trash.json()).entries.some((entry:{id:string})=>entry.id===id)).toBe(true);
+  await expect(page.locator('body')).not.toHaveCSS('overflow-y','hidden');
+  if(testInfo.project.name==='chromium'){
+    // Leave room to scroll even after deleting the fixture's only photo.
+    await page.addStyleTag({content:'body {min-height:200vh}'});
+    await page.mouse.wheel(0,300);
+    await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
+  }
 });
 
 test('account profile edits inline and crops an avatar in desktop dialog or mobile sheet',async({page,app},testInfo)=>{
