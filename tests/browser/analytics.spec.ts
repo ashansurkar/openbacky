@@ -28,7 +28,12 @@ const test=base.extend<{analytics:{url:string;events:Event[];requests:string[]}}
       const response=await context.request.fetch(new URL(path,url).href,{method:route.request().method(),data:route.request().postDataBuffer()||undefined});
       await route.fulfill({response});
     });
-    try{await use({url,events,requests});}finally{child.kill('SIGTERM');}
+    try{
+      await use({url,events,requests});
+      // Close test tabs and drain intercepted requests before stopping the local asset server.
+      await Promise.all(context.pages().map(tab=>tab.close()));
+      await context.unrouteAll({behavior:'wait'});
+    }finally{child.kill('SIGTERM');}
   }
 });
 // The home page's choice bar waits until the hero has scrolled away (marketing-site/main.js).
@@ -48,6 +53,26 @@ async function posthogStorage(page:Page){
   return [...cookies,...stored].filter(name=>/ph_|posthog/i.test(name));
 }
 const tabRevisit=(page:Page)=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+
+test('guide and Trust clicks keep the marketing page when navigating away',async({page,context,analytics})=>{
+  await context.route('https://play.google.com/**',route=>route.fulfill({contentType:'text/html',body:'Play Store fixture'}));
+  const guide={surface:'marketing',page:'guides/whatsapp-originals',$pathname:'/guides/whatsapp-originals',$current_url:'https://openbacky.com/guides/whatsapp-originals'};
+  await page.goto(guide.$current_url+'/?utm_source=whatsapp&q=private-search#private-token');
+  await expect.poll(()=>anonymous(analytics.events).find(e=>e.event==='$pageview')?.properties).toMatchObject({...guide,utm_source:'whatsapp'});
+  await page.getByRole('link',{name:'Get openBacky for Android',exact:true}).click();
+  await expect.poll(()=>anonymous(analytics.events).find(e=>e.event==='android_clicked')?.properties).toMatchObject(guide);
+  expect(identified(analytics.events)).toEqual([]);
+
+  const trust={surface:'marketing',page:'trust',$pathname:'/trust',$current_url:'https://openbacky.com/trust'};
+  await page.goto(trust.$current_url+'/');
+  await page.getByRole('button',{name:'Allow analytics',exact:true}).click();
+  await expect.poll(()=>identified(analytics.events).find(e=>e.event==='$pageview')?.properties).toMatchObject(trust);
+  await page.getByRole('link',{name:'Start free',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'App analytics fixture'})).toBeVisible();
+  await expect.poll(()=>identified(analytics.events).some(e=>e.event==='$pageview'&&e.properties.surface==='app')).toBe(true);
+  expect(identified(analytics.events).find(e=>e.event==='signup_clicked')?.properties).toMatchObject(trust);
+  expect(JSON.stringify(analytics.events)).not.toMatch(/private-search|private-token|app\.openbacky\.android/);
+});
 
 test('marketing waits for consent, shares the choice and identity with the app, and redacts outgoing payloads',async({page,context,analytics})=>{
   await page.goto('https://openbacky.com/?utm_source=newsletter&utm_campaign=autumn&q=private-search#private-token');await pastHero(page);
@@ -105,6 +130,64 @@ test('marketing waits for consent, shares the choice and identity with the app, 
   expect((await context.cookies()).find(cookie=>cookie.name==='openbacky_analytics_v2')).toMatchObject({value:'decline',domain:'.openbacky.com'});
 });
 
+test('analytics choices show the current selection when reopened and after reload',async({page,analytics})=>{
+  await page.goto('https://app.openbacky.com/library');
+  const opener=page.getByRole('button',{name:'Analytics choices',exact:true});
+  const allow=page.getByRole('button',{name:'Allow analytics',exact:true});
+  const decline=page.getByRole('button',{name:'Decline analytics',exact:true});
+  await expect(allow).toHaveAttribute('aria-pressed','false');
+  await expect(decline).toHaveAttribute('aria-pressed','false');
+  for(const [selected,other] of [[decline,allow],[allow,decline]]){
+    await selected.click();
+    await opener.click();
+    await expect(selected).toHaveAttribute('aria-pressed','true');
+    await expect(other).toHaveAttribute('aria-pressed','false');
+    await page.reload();
+    await opener.click();
+    await expect(selected).toHaveAttribute('aria-pressed','true');
+    await expect(other).toHaveAttribute('aria-pressed','false');
+    expect(await selected.evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(await other.evaluate(el=>getComputedStyle(el).backgroundColor));
+  }
+});
+
+for(const initial of ['Allow','Decline'])test(`reopening analytics choices reads changes in another visible window after ${initial}`,async({page,context,analytics})=>{
+  const next=initial==='Allow'?'Decline':'Allow';
+  const button=(tab:Page,label:string)=>tab.getByRole('button',{name:label+' analytics',exact:true});
+  const open=(tab:Page)=>tab.getByRole('button',{name:'Analytics choices',exact:true}).click();
+  const check=async(tab:Page,selected:string,other:string)=>{
+    await open(tab);
+    await expect(button(tab,selected)).toHaveAttribute('aria-pressed','true');
+    await expect(button(tab,other)).toHaveAttribute('aria-pressed','false');
+    await expect(tab.locator('#analytics-panel .analytics-status')).toContainText(selected==='Allow'?'Analytics are allowed':'Analytics are off');
+  };
+  await page.goto('https://app.openbacky.com/library');
+  await button(page,initial).click();
+  const site=await context.newPage();
+  await site.goto('https://openbacky.com/');await pastHero(site);
+  await open(site);
+  await button(site,next).click();
+  // Side-by-side windows can stay visible throughout. Do not simulate a tab revisit.
+  await check(page,next,initial);
+  await button(page,initial).click();
+  await check(site,initial,next);
+});
+
+test('reopening analytics choices keeps a withdrawal effective when storage writes fail',async({page,analytics})=>{
+  await page.goto('https://app.openbacky.com/library');
+  await page.getByRole('button',{name:'Allow analytics',exact:true}).click();
+  await expect.poll(()=>analytics.events.some(event=>event.event==='$pageview')).toBe(true);
+  await page.evaluate(()=>{
+    const saved=document.cookie;
+    Object.defineProperty(document,'cookie',{get:()=>saved,set:()=>{}});
+    Storage.prototype.setItem=()=>{throw Error('Storage blocked');};
+  });
+  const open=page.getByRole('button',{name:'Analytics choices',exact:true});
+  const decline=page.getByRole('button',{name:'Decline analytics',exact:true});
+  await open.click();await decline.click();await open.click();
+  await expect(decline).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Allow analytics',exact:true})).toHaveAttribute('aria-pressed','false');
+});
+
 test('declining persists, keyboard controls work, and desktop/mobile controls stay within the viewport',async({page,analytics},testInfo)=>{
   const evidence='factory/evidence/posthog-analytics-1028a';mkdirSync(evidence,{recursive:true});
   await page.route('https://openbacky.com/analytics.js',route=>route.fulfill({contentType:'application/javascript',body:''}));
@@ -121,6 +204,7 @@ test('declining persists, keyboard controls work, and desktop/mobile controls st
   await expect(page.getByRole('heading',{name:'Help improve openBacky?'})).toBeHidden();
   const opener=page.getByRole('button',{name:'Analytics choices',exact:true});await opener.focus();await opener.press('Enter');
   await expect(page.getByRole('button',{name:'Decline analytics',exact:true})).toBeFocused();
+  await expect(page.getByRole('button',{name:'Decline analytics',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.keyboard.press('Escape');await expect(opener).toBeFocused();
   await tabRevisit(page);
   await expect.poll(()=>anonymous(analytics.events).filter(e=>e.event==='$pageview').length).toBeGreaterThanOrEqual(1);
@@ -133,6 +217,8 @@ test('Do Not Track and Global Privacy Control keep marketing pages from counting
   await page.goto('https://openbacky.com/pricing/');
   await page.getByRole('button',{name:'Analytics choices',exact:true}).click();await marketingDetails(page);
   await expect(page.getByText('Your browser’s privacy preference keeps analytics off.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Allow analytics',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Decline analytics',exact:true})).toHaveAttribute('aria-pressed','false');
   await expect(page.getByText('this website only counts visits anonymously',{exact:false})).toBeHidden();
   await tabRevisit(page);await page.waitForTimeout(3500);
   await page.goto('https://openbacky.com/');await pastHero(page);
@@ -248,6 +334,79 @@ test('You contains the Android Privacy control in the built app',async({page,ana
   expect(analytics.requests).toEqual([]);
 });
 
+test('reopening unchanged analytics choices preserves the Privacy deletion draft until consent changes',async({page,context,analytics})=>{
+  await page.addInitScript(()=>localStorage.setItem('openbacky_analytics_v2_deletion_reference','synthetic-draft-reference'));
+  await page.goto('https://app.openbacky.com/account');
+  await page.getByRole('button',{name:'Decline analytics',exact:true}).click();
+  const privacy=page.getByRole('region',{name:'Privacy',exact:true});
+  await privacy.getByText('Delete previous analytics',{exact:true}).click();
+  await privacy.getByRole('button',{name:'Prepare deletion request',exact:true}).click();
+  const draft=privacy.getByRole('link',{name:'Open deletion request email',exact:true});
+  const href=await draft.getAttribute('href');
+  expect(href).toContain('synthetic-draft-reference');
+  const open=page.getByRole('button',{name:'Analytics choices',exact:true});
+  await open.click();
+  await page.getByRole('button',{name:'Close choices',exact:true}).click();
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveAttribute('href',href!);
+  await expect(privacy.locator('.analytics-reference')).toHaveText('synthetic-draft-reference');
+  expect(analytics.requests).toEqual([]);
+
+  const site=await context.newPage();
+  await site.goto('https://openbacky.com/');await pastHero(site);
+  await site.getByRole('button',{name:'Analytics choices',exact:true}).click();
+  await site.getByRole('button',{name:'Allow analytics',exact:true}).click();
+  await open.click();
+  await expect(page.getByRole('button',{name:'Allow analytics',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(draft).toHaveCount(0);
+});
+
+for(const signal of ['globalPrivacyControl','doNotTrack'])test(`reopening a declined panel keeps both controls in sync with ${signal}`,async({page,analytics})=>{
+  await page.goto('https://app.openbacky.com/account');
+  const decline=page.getByRole('button',{name:'Decline analytics',exact:true});
+  const allow=page.getByRole('button',{name:'Allow analytics',exact:true});
+  const toggle=page.getByRole('switch',{name:'Share usage analytics',exact:true});
+  const open=page.getByRole('button',{name:'Analytics choices',exact:true});
+  await decline.click();
+  for(const restricted of [true,false]){
+    await page.evaluate(({signal,restricted})=>{
+      const value=signal==='doNotTrack'?(restricted?'1':'0'):restricted;
+      Object.defineProperty(navigator,signal,{value,configurable:true});
+    },{signal,restricted});
+    await open.click();
+    await expect(decline).toHaveAttribute('aria-pressed',String(!restricted));
+    if(restricted)await expect(allow).toBeDisabled();else await expect(allow).toBeEnabled();
+    await page.getByRole('button',{name:'Close choices',exact:true}).click();
+    if(restricted)await expect(toggle).toBeDisabled();else await expect(toggle).toBeEnabled();
+    await expect(toggle).not.toBeChecked();
+  }
+  expect(analytics.requests).toEqual([]);
+});
+
+for(const surface of ['panel','settings'])test(`a stale ${surface} control cannot save an opt-in during a privacy override`,async({page,context,analytics})=>{
+  await page.goto('https://app.openbacky.com/account');
+  const open=page.getByRole('button',{name:'Analytics choices',exact:true});
+  const decline=page.getByRole('button',{name:'Decline analytics',exact:true});
+  const toggle=page.getByRole('switch',{name:'Share usage analytics',exact:true});
+  await decline.click();
+  if(surface==='panel')await open.click();
+  // The signal changes between rendering an enabled control and clicking it.
+  await page.evaluate(()=>{Object.defineProperty(navigator,'globalPrivacyControl',{value:true,configurable:true});});
+  if(surface==='panel')await page.getByRole('button',{name:'Allow analytics',exact:true}).click();
+  else await toggle.click();
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).not.toBeChecked();
+  const keys=['openbacky_analytics_v1','openbacky_analytics_v2'];
+  expect(await page.evaluate(keys=>keys.map(key=>localStorage.getItem(key)),keys)).toEqual(['decline','decline']);
+  const cookies=await context.cookies();
+  expect(keys.map(key=>cookies.find(c=>c.name===key)?.value)).toEqual(['decline','decline']);
+  await page.evaluate(()=>{Object.defineProperty(navigator,'globalPrivacyControl',{value:false,configurable:true});});
+  await open.click();
+  await expect(decline).toHaveAttribute('aria-pressed','true');
+  await expect(toggle).toBeEnabled();
+  expect(analytics.requests).toEqual([]);
+});
+
 test('anonymous deletion drafts preserve the captured reference after withdrawal and reload without sending requests',async({page,analytics},testInfo)=>{
   await page.goto('https://openbacky.com/');await pastHero(page);
   await page.getByRole('button',{name:'Allow analytics',exact:true}).click();
@@ -308,6 +467,8 @@ for(const initiallyAllowed of [false,true])test(`a fresh opt-in on another subdo
   await expect.poll(()=>analytics.events.filter(e=>e.event==='$pageview'&&e.properties.surface==='app').length).toBe(visits+1);
   await page.getByRole('button',{name:'Analytics choices',exact:true}).click();
   await expect(page.getByText('Analytics are allowed on this browser.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Allow analytics',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Decline analytics',exact:true})).toHaveAttribute('aria-pressed','false');
   await marketing.close();
 });
 
@@ -451,7 +612,8 @@ for(const change of ['account','consent'])test(`delayed API errors never cross a
     started=true;await new Promise<void>(resolve=>release=resolve);
     await route.fulfill({status:500,contentType:'application/json',headers:{'X-Request-ID':'b4b7d698-1c97-42e8-869c-6e06322d9445'},body:'{"error":"private-server-error"}'});
   });
-  await page.getByRole('button',{name:'Fail server request',exact:true}).click();
+  // Start the request while consent is pending. The mobile prompt can cover this fixture button.
+  await page.getByRole('button',{name:'Fail server request',exact:true}).press('Enter');
   await expect.poll(()=>started).toBe(true);
   if(change==='account')await page.getByRole('button',{name:'Switch account',exact:true}).click();
   else await page.getByRole('button',{name:'Allow analytics',exact:true}).click();

@@ -91,7 +91,7 @@ See [recovery](RECOVERY.md) for the transaction and interruption behavior.
 
 SQLite is a good fit for this single-server release: metadata writes are short, WAL allows concurrent readers, and streamed file bytes never enter the database. PostgreSQL becomes worth considering if the product adds multiple API replicas, high write concurrency, or a distributed deployment—not simply because there are many files.
 
-The schema uses `PRAGMA user_version=53`. Future schema changes need explicit migrations before deployment; do not downgrade a future database into this version.
+The schema uses `PRAGMA user_version=55`. Future schema changes need explicit migrations before deployment; do not downgrade a future database into this version.
 
 HTTPS makes the session cookie Secure. The application enforces a custom request header and origin checks on mutations, uses SameSite=Strict sessions, hashes share/session tokens for lookup, encrypts saved share addresses for their owners, rate-limits authentication, and prevents folder cycles and user-controlled disk paths. These measures do not replace a deployment security review. Anyone holding a share link can download its file until expiry or revocation; previously downloaded copies cannot be revoked.
 

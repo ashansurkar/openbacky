@@ -98,7 +98,8 @@ Dokploy or a Cloudflare Tunnel.</li>
 <li>Back up the data volume regularly and test that you can restore it. A backup is the only way to
 recover from a failed disk or a mistake.</li>
 <li>Files are not end-to-end encrypted. Whoever runs the server can read the files on it.</li>
-<li>There is no email-based password reset. As the administrator you reset passwords from the server.</li>
+<li>There is no email-based password reset. Administrators reset members' passwords in <strong>Users</strong>. A forgotten
+administrator password is reset with the setup key on the sign-in page, or from the server's terminal.</li>
 </ul>
 <div class="hd hd-3"><h3 id="next-steps">Next steps</h3><a class="anchor" href="#next-steps" aria-label="Link to Next steps"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <ol>
@@ -129,8 +130,8 @@ EOF</code></pre></figure>
 <li><code>PUBLIC_ORIGIN</code> is the address people type into their browser, with no trailing slash. Keep
 <code>http://localhost:8080</code> for now; when you put openBacky behind HTTPS, set it to that address, for
 example <code>https://files.example.com</code>.</li>
-<li><code>SETUP_TOKEN</code> is the one-time key that creates the administrator account. openBacky never makes one up
-for you: it must be at least 24 characters, and it is ignored once the administrator exists.</li>
+<li><code>SETUP_TOKEN</code> is the key that creates the administrator account. openBacky never makes one up for you:
+it must be at least 24 characters, and each key works only once.</li>
 </ul>
 <p>Every other setting is optional. See <a href="#configuration">Configuration</a>.</p>
 <div class="hd hd-3"><h3 id="3-start-openbacky">3. Start openBacky</h3><a class="anchor" href="#3-start-openbacky" aria-label="Link to 3. Start openBacky"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
@@ -139,7 +140,7 @@ docker compose up -d
 docker compose ps</code></pre></figure>
 <p>After a few seconds the status shows <code>healthy</code>. If it does not, read the log:</p>
 <figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>docker compose logs openbacky</code></pre></figure>
-<p>The log ends with <code>Create the owner account with your SETUP_TOKEN.</code> when everything is ready.</p>
+<p>When everything is ready, the last log line starts with <code>Create the owner account with your SETUP_TOKEN.</code></p>
 <div class="hd hd-3"><h3 id="4-create-the-administrator-account">4. Create the administrator account</h3><a class="anchor" href="#4-create-the-administrator-account" aria-label="Link to 4. Create the administrator account"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <ol>
 <li>Open <code>http://localhost:8080</code> in a browser on the server. On another computer, use an SSH tunnel such as
@@ -147,11 +148,17 @@ docker compose ps</code></pre></figure>
 <li>Enter the <code>SETUP_TOKEN</code> value from <code>.env</code> as the <strong>Setup key</strong>.</li>
 <li>Enter your email address and a password of at least 12 characters, then choose <strong>Create your space</strong>.</li>
 </ol>
-<p>Your email address is your username; openBacky does not send email. Now remove the setup key, because it
-is no longer needed:</p>
+<p>Your email address is your username; openBacky does not send email, so it can't email you a password
+reset. The setup key is now used up, so remove it. A restored backup from before it was used would accept
+it again:</p>
 <figure class="code"><figcaption><span>Shell</span><button class="copy" type="button" data-copy aria-label="Copy shell commands"><svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><svg class="i-done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span data-copy-text>Copy</span></button></figcaption><pre><code>sed -i.bak '/^SETUP_TOKEN=/d' .env &amp;&amp; rm .env.bak
 docker compose up -d</code></pre></figure>
 <p>In a server panel, delete <code>SETUP_TOKEN</code> from the environment settings and redeploy.</p>
+<p>If you forget the administrator password later, set a new <code>SETUP_TOKEN</code> (<code>openssl rand -base64 32</code>) and
+restart openBacky. The sign-in page then shows <strong>Forgot administrator password?</strong>: enter the new key, the
+administrator's email and a new password. That key also works only once. Until it's used, anyone who has it
+and can reach the sign-in page can take over the administrator account, so remove it if you change your
+mind.</p>
 <div class="hd hd-3"><h3 id="5-invite-your-household">5. Invite your household</h3><a class="anchor" href="#5-invite-your-household" aria-label="Link to 5. Invite your household"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>Open <strong>You → Household</strong> and add each person. openBacky shows a temporary password once; give it to them
 privately. They choose their own password when they first sign in, and each person gets a private space.</p>
@@ -229,11 +236,13 @@ file.</p>
 <div class="hd hd-3"><h3 id="fast-access-at-home">Fast access at home</h3><a class="anchor" href="#fast-access-at-home" aria-label="Link to Fast access at home"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>When your public address goes through a tunnel or relay, such as Tailscale Funnel or Cloudflare Tunnel,
 devices at home still send every upload out to the internet and back. Turn on the home listener so they
-can use your home network directly. This is optional, needs a release newer than 0.3.0, and needs an
-<code>https</code> <code>PUBLIC_ORIGIN</code>.</p>
+can use your home network directly. This is optional, needs 0.4.0 or newer, and needs an <code>https</code>
+<code>PUBLIC_ORIGIN</code>.</p>
 <ol>
 <li>
-<p>In your router, reserve a fixed address for the server, for example <code>192.168.1.20</code>.</p>
+<p>In your router, reserve a fixed address for the server, for example <code>192.168.1.20</code>. Use the server's
+address on your home network, which usually starts with <code>192.168.</code>, <code>10.</code> or <code>172.16</code>–<code>172.31</code>, not your
+internet (public) address.</p>
 </li>
 <li>
 <p>Add these lines to <code>.env</code>, using that address:</p>
@@ -249,9 +258,12 @@ logs show <code>home network listener on 0.0.0.0:8090</code>.</p>
 </ol>
 <p>On the home network, browsers and iPhones can open <code>http://192.168.1.20:8090</code> and sign in with a password.
 They stay signed in there separately from your public address.
-Passkeys and installing as an app still need your public address. An upcoming Android app update learns the
-home address when you sign in, checks that it really is your server, and uses it for uploads and viewing
+Passkeys and installing as an app still need your public address. The Android app (0.4.35 or newer) learns
+the home address when you sign in, checks that it really is your server, and uses it for uploads and viewing
 whenever it is reachable. Elsewhere, it uses your public address.</p>
+<p>To see which address the Android app is using, open <strong>You</strong>: the line at the bottom says <strong>Connected over
+your home network</strong> while it uses the home address. Reopen the page after moving between home and away.
+A browser stays on whichever address you opened, so its address bar tells you.</p>
 <p>Traffic on the home address is not encrypted, so anyone already on your home network could read it. Keep
 port <code>8090</code> closed in your router, and never put it behind a reverse proxy, tunnel or Funnel: the home
 listener refuses anything that arrives that way. Other web apps on the same server address can see the home
@@ -290,7 +302,8 @@ newer database, so keep your backup until you are happy with the new version.</p
 <tr><td data-label="What you see">The setup page says <strong>Set SETUP_TOKEN…</strong> or <strong>must be at least 24 characters</strong></td><td data-label="What to do">Add or lengthen <code>SETUP_TOKEN</code> in <code>.env</code>, then run <code>docker compose up -d</code>.</td></tr>
 <tr><td data-label="What you see"><code>Another OpenBacky process owns this data directory</code> in the log</td><td data-label="What to do">Another openBacky container is using the same volume. Stop it first.</td></tr>
 <tr><td data-label="What you see">Sign-in works on the server but not through your domain</td><td data-label="What to do">Make sure <code>PUBLIC_ORIGIN</code> exactly matches the address in the browser, including <code>https://</code>.</td></tr>
-<tr><td data-label="What you see">You forgot the administrator password</td><td data-label="What to do">Run <code>docker compose exec openbacky bun server/reset-password.ts</code> in an interactive terminal. In a server panel, run <code>bun server/reset-password.ts</code> in the container's terminal, or <code>docker exec -it &lt;container&gt; bun server/reset-password.ts</code> on the server.</td></tr>
+<tr><td data-label="What you see">You forgot the administrator password</td><td data-label="What to do">Set a new <code>SETUP_TOKEN</code> (at least 24 characters) and restart openBacky, then choose <strong>Forgot administrator password?</strong> on the sign-in page. Or run <code>docker compose exec openbacky bun server/reset-password.ts</code> in an interactive terminal. In a server panel, run <code>bun server/reset-password.ts</code> in the container's terminal, or <code>docker exec -it &lt;container&gt; bun server/reset-password.ts</code> on the server.</td></tr>
+<tr><td data-label="What you see">The sign-in page says <strong>This setup key was already used</strong></td><td data-label="What to do">Each key works once. Set a different <code>SETUP_TOKEN</code>, then run <code>docker compose up -d</code>, or change it and redeploy in a server panel.</td></tr>
 </tbody>
 </table></div>
 </section>
@@ -310,7 +323,7 @@ Sizes are in <strong>bytes</strong>.</p>
 <tr><td data-label="Variable"><code>OPENBACKY_VERSION</code></td><td data-label="Default">the release the Compose file came from</td><td data-label="What it does">Runs another published release instead, without the <code>v</code>. A Compose file taken from the source code, such as one a server panel deploys from GitHub, needs it.</td></tr>
 <tr><td data-label="Variable"><code>OPENBACKY_IMAGE</code></td><td data-label="Default">none</td><td data-label="What it does">The full image name with a tag or digest instead. When set, it replaces <code>OPENBACKY_VERSION</code>. Used by Compose only.</td></tr>
 <tr><td data-label="Variable"><code>PUBLIC_ORIGIN</code></td><td data-label="Default"><code>http://localhost:8080</code></td><td data-label="What it does">The exact address people use, with no trailing slash, such as <code>https://files.example.com</code>. Sign-in checks, secure cookies and passkeys depend on it.</td></tr>
-<tr><td data-label="Variable"><code>SETUP_TOKEN</code></td><td data-label="Default">none</td><td data-label="What it does">One-time key for creating the administrator account; at least 24 characters. Ignored once the administrator exists, so remove it afterwards.</td></tr>
+<tr><td data-label="Variable"><code>SETUP_TOKEN</code></td><td data-label="Default">none</td><td data-label="What it does">Key for creating the administrator account; at least 24 characters. Each key works once. To reset a forgotten administrator password later, set a new key and restart; the sign-in page then offers <strong>Forgot administrator password?</strong>. Remove a used key: restoring a backup taken before it was used would make it work again.</td></tr>
 </tbody>
 </table></div>
 <div class="hd hd-3"><h3 id="storage-and-uploads">Storage and uploads</h3><a class="anchor" href="#storage-and-uploads" aria-label="Link to Storage and uploads"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
@@ -381,7 +394,7 @@ Sizes are in <strong>bytes</strong>.</p>
 <p>The update check sends one request to GitHub, which sees your server's IP address. It sends no account or library information, and it never installs anything: you choose when to upgrade.</p>
 <div class="hd hd-3"><h3 id="home-network">Home network</h3><a class="anchor" href="#home-network" aria-label="Link to Home network"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a></div>
 <p>Devices on the same network as the server can upload and stream over that network directly, instead of
-through your public address. This is optional, off by default and requires a release newer than 0.3.0.
+through your public address. This is optional, off by default and requires 0.4.0 or newer.
 See <a href="#fast-access-at-home">Fast access at home</a> for the steps.</p>
 <div class="docs-table" tabindex="0" role="region" aria-label="Home network"><table>
 <thead>

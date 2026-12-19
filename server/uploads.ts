@@ -61,7 +61,7 @@ export function createUploads(db,data,{storage,media,maxFile,quota,reserved=()=>
       const fingerprint=fingerprintFromParts(value.size,db.prepare('SELECT offset,size,digest FROM verified_upload_parts WHERE upload_id=? ORDER BY offset').all(value.id));
       if(fingerprint)db.prepare(fingerprintInsert).run(...fingerprintArgs({...value,version_id:version},fingerprint,revision));
       if(value.album_id){const position=db.prepare('SELECT COALESCE(MAX(position),0)+1 value FROM album_items WHERE album_id=?').get(value.album_id)?.value||1;db.prepare('INSERT INTO album_items(album_id,entry_id,contributor,created,position,notification_batch) VALUES(?,?,?,?,?,?)').run(value.album_id,value.id,value.contributor,Date.now(),position,value.notification_batch);db.prepare('UPDATE albums SET updated=? WHERE id=?').run(Date.now(),value.album_id);}
-      if(value.guest_key)db.prepare('INSERT INTO album_guest_files(entry_id,album_id,collection_id) VALUES(?,?,?)').run(value.id,value.album_id,value.guest_collection_id);
+      if(value.guest_key)db.prepare('INSERT INTO album_guest_files(entry_id,album_id,collection_id,guest_display_name) VALUES(?,?,?,?)').run(value.id,value.album_id,value.guest_collection_id,value.guest_display_name);
       for(const statement of queueAlbumCopy(value,Date.now()))db.prepare(statement.sql).run(...statement.args);
       db.prepare("UPDATE upload_sessions SET status='complete',version_id=? WHERE id=?").run(version,value.id);
     })();
@@ -78,7 +78,7 @@ export function createUploads(db,data,{storage,media,maxFile,quota,reserved=()=>
   return {async close(){clearInterval(timer);await cleanupRun;},
     async retryCleanup(){if(cleaning)await cleanupRun;db.prepare('UPDATE upload_sessions SET cleanup_attempts=0,cleanup_next_attempt=0,cleanup_error=NULL WHERE expires<?').run(Date.now());cleanupRun=clean();await cleanupRun;},
     list(owner,actorId=owner){return db.prepare("SELECT * FROM upload_sessions WHERE guest_key IS NULL AND (owner=? OR contributor=?) AND expires>? AND status!='complete' ORDER BY created LIMIT 100").all(owner,owner,Date.now()).map(row=>safe(row,actorId));},
-    guestList(album,guest){return db.prepare("SELECT * FROM upload_sessions WHERE album_id=? AND guest_key=? AND expires>? AND status!='complete' ORDER BY created LIMIT 100").all(album,guest,Date.now()).map(item=>safe(item,null,false));},
+    guestList(album,guest,displayName){return db.prepare("SELECT * FROM upload_sessions WHERE album_id=? AND guest_key=? AND guest_display_name IS ? AND expires>? AND status!='complete' ORDER BY created LIMIT 100").all(album,guest,displayName,Date.now()).map(item=>safe(item,null,false));},
     lookup(id){return db.prepare('SELECT * FROM upload_sessions WHERE id=?').get(id);},
     async create(owner,actor,input,actorId=actor,guest=null){
       if(typeof input.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(input.id))throw fail(400,'A valid upload ID is required.');
@@ -137,7 +137,7 @@ export function createUploads(db,data,{storage,media,maxFile,quota,reserved=()=>
         if(db.prepare('SELECT COUNT(*) n FROM upload_sessions WHERE album_id=? AND guest_key IS NOT NULL AND created>?').get(input.albumId,Date.now()-60000).n>=900)throw fail(429,'Too many uploads. Try again shortly.');
       }
       db.transaction(()=>{
-        db.prepare('INSERT INTO upload_sessions(id,owner,parent,connector_id,name,size,mime,created,expires,replaces_id,replaces_modified,album_id,contributor,folder_share_id,contribution_root,album_share_id,uploader_user_id,notification_batch,personal_copy_batch,guest_key,guest_name,guest_collection_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(input.id,owner,parent,connectorId,name,size,resolveMediaMime(name,input.mime),Date.now(),Math.min(Date.now()+7*86400000,guest?.closes??Infinity),duplicate?.id||null,duplicate?.modified??null,input.albumId||null,input.contributor||null,input.folderShareId||null,input.contributionRoot||null,input.albumShareId||null,actorId,batch,personalCopy?crypto.randomUUID():null,guest?.key??null,guest?sourceName:null,guest?.collectionId??null);
+        db.prepare('INSERT INTO upload_sessions(id,owner,parent,connector_id,name,size,mime,created,expires,replaces_id,replaces_modified,album_id,contributor,folder_share_id,contribution_root,album_share_id,uploader_user_id,notification_batch,personal_copy_batch,guest_key,guest_name,guest_collection_id,guest_display_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(input.id,owner,parent,connectorId,name,size,resolveMediaMime(name,input.mime),Date.now(),Math.min(Date.now()+7*86400000,guest?.closes??Infinity),duplicate?.id||null,duplicate?.modified??null,input.albumId||null,input.contributor||null,input.folderShareId||null,input.contributionRoot||null,input.albumShareId||null,actorId,batch,personalCopy?crypto.randomUUID():null,guest?.key??null,guest?sourceName:null,guest?.collectionId??null,guest?.displayName??null);
         if(connectorId){const key=storage.objectKey(connectorId,guest?'guest-'+crypto.randomUUID():input.id);db.prepare('UPDATE upload_sessions SET object_key=? WHERE id=?').run(key,input.id);}
       })();
       return safe(row(input.id,owner,guest?.key));

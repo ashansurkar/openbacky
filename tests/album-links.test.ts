@@ -154,6 +154,13 @@ describe('self-hosted album links and access requests',()=>{
     try{
       const read=(suffix:string)=>fetch(base+'/api'+suffix,{headers:{Cookie:reader,Range:'bytes=0-3'}});
       db.query('DELETE FROM upload_sessions WHERE id=?').run(final);
+      const manager=await member('guest-attribution@example.test');
+      expect((await api('/albums/'+id+'/grants',{method:'PUT',body:{userId:manager.user.id,permission:'MANAGE'}})).status).toBe(200);
+      const ownerView=(await api('/albums/'+id+'?uploader=guest')).value;
+      expect(ownerView.entries.find(item=>item.id===final).uploader.name).toBe('Mia Chen');
+      const memberView=(await api('/albums/'+id,{cookie:manager.session})).value;
+      expect(memberView.entries.find(item=>item.id===final).uploader.name).toBe('Guest uploader');
+      expect(JSON.stringify(memberView)).not.toContain('Mia Chen');
       expect((await read(download)).status).toBe(206);
       // A burst of camera shots can share a timestamp. Pagination still needs a stable tie-breaker.
       const ownerId=db.query('SELECT owner FROM albums WHERE id=?').get(id).owner;
@@ -189,15 +196,18 @@ describe('self-hosted album links and access requests',()=>{
     const c=await collection('A dozen cameras');
     const folder=(await api('/folders',{method:'POST',body:{name:'Family originals'}})).value.entry.id;
     expect((await api('/albums/'+c.id,{method:'PATCH',body:{uploadParentId:folder}})).status).toBe(200);
-    const phones=await Promise.all(Array.from({length:12},async(_,i)=>({cookie:await c.join(),id:crypto.randomUUID(),bytes:Buffer.from([0,255,i,0]),name:'IMG_0001.HEIC'})));
+    const phones=await Promise.all(Array.from({length:12},async(_,i)=>({cookie:await c.join(),id:crypto.randomUUID(),bytes:Buffer.from([0,255,i,0]),name:'IMG_0001.HEIC',guestName:i?'Relative '+i:'   '})));
     expect(new Set(phones.map(p=>p.cookie)).size).toBe(12);
     const db=new Database(join(data,'openbacky.sqlite'),{readonly:true});
     try{
       await Promise.all(phones.map(async p=>{
-        const created=await api(c.dest,{method:'POST',cookie:p.cookie,body:{id:p.id,name:p.name,size:p.bytes.length,mime:'',parent:'unused',connectorId:'unused'}});
+        const created=await api(c.dest,{method:'POST',cookie:p.cookie,body:{id:p.id,name:p.name,guestName:p.guestName,size:p.bytes.length,mime:'',parent:'unused',connectorId:'unused'}});
         expect(created.status).toBe(201);
         expect(Object.keys(created.value).sort()).toEqual(['expires','id','name','offset','partSize','parts','size','status','transport'].sort());
-        expect((await api(c.dest,{cookie:p.cookie})).value.uploads.map(u=>u.id)).toEqual([p.id]);
+        const pending=await api(c.dest,{cookie:p.cookie,method:'POST',body:{action:'resume',guestName:p.guestName}});
+        expect(pending.value.uploads.map(u=>u.id)).toEqual([p.id]);
+        const anonymous=await api(c.dest,{cookie:p.cookie});
+        expect(anonymous.value.uploads.map(u=>u.id)).toEqual(p.guestName.trim()?[]:[p.id]);
       }));
       const p=phones[0],other=phones[1],path=c.dest+'/'+p.id;
       for(const method of ['GET','DELETE','PATCH'])expect((await api(path,{method,cookie:other.cookie})).status).toBe(404);
@@ -221,6 +231,8 @@ describe('self-hosted album links and access requests',()=>{
         expect(Buffer.from(await original.arrayBuffer())).toEqual(phone.bytes);
         expect(db.query('SELECT parent,connector_id,mime,uploader_kind,uploader_user_id FROM entries WHERE id=?').get(phone.id)).toEqual({parent:folder,connector_id:null,mime:'image/heic',uploader_kind:'guest',uploader_user_id:null});
       }
+      const entries=(await api('/albums/'+c.id)).value.entries;
+      for(const phone of phones)expect(entries.find(item=>item.id===phone.id).uploader.name).toBe(phone.guestName.trim()||'Guest uploader');
       expect(db.query('SELECT COUNT(*) n,COUNT(DISTINCT name) names FROM entries WHERE parent=?').get(folder)).toEqual({n:12,names:12});
     }finally{db.close();}
   });

@@ -127,7 +127,12 @@ Owners see album previews on guest upload rows. Links default to the last link c
 falling back to the link creation time. Date created and Name are also available. Date grouping and
 filters follow the selected date. SQLite 53 and D1 0079 start tracking upload link dates. Older links
 without a recorded date appear last. SQLite can recover the last successful settings change from activity.
-Each guest can resume their own uploads in the same browser. Completed originals
+Guests can add an optional name. The browser remembers the name or the choice to leave it
+blank for that link. Guests can change or clear it for future uploads. Only the album owner
+sees the supplied name beside a **Guest** label on the original album's photos and videos.
+The name is self-reported and grants no access. SQLite 54 and D1 0080 preserve it after upload cleanup.
+Selecting a file again in the same browser resumes an interrupted upload only if the name
+or anonymous choice still matches. **Retry** keeps the original choice. Completed originals
 go to the owner's selected folder on disk or a connector. Closing stops in-flight uploads,
 and reopening issues a fresh link. SQLite schema 49 adds the self-hosted link and reservation
 metadata. SQLite 50 and D1 0076 add an optional gallery for each new upload link.
@@ -137,6 +142,9 @@ Transfers started on older pages stay private. Hosted connector originals requir
 New links default to private. Owners can change visibility without changing a link, QR code or deadline.
 Sharing includes earlier and future completed contributions through that link. Enabling sharing
 or original downloads shows the owner how many existing uploads will become available.
+In a shared guest gallery, visitors can zoom into a photo preview. When the owner allows original
+downloads, visitors can also choose **View original** to load the photo at full resolution. Opening
+or zooming the preview does not request the original. Videos keep their preview and download controls.
 Switching back to private revokes gallery access. Closing and creating a fresh link starts an empty gallery.
 Other album items, uploads through earlier links and older files with no verified link stay out.
 

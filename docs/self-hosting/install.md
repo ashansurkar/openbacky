@@ -36,8 +36,8 @@ EOF
 - `PUBLIC_ORIGIN` is the address people type into their browser, with no trailing slash. Keep
   `http://localhost:8080` for now; when you put openBacky behind HTTPS, set it to that address, for
   example `https://files.example.com`.
-- `SETUP_TOKEN` is the one-time key that creates the administrator account. openBacky never makes one up
-  for you: it must be at least 24 characters, and it is ignored once the administrator exists.
+- `SETUP_TOKEN` is the key that creates the administrator account. openBacky never makes one up for you:
+  it must be at least 24 characters, and each key works only once.
 
 Every other setting is optional. See [Configuration](configuration.md).
 
@@ -55,7 +55,7 @@ After a few seconds the status shows `healthy`. If it does not, read the log:
 docker compose logs openbacky
 ```
 
-The log ends with `Create the owner account with your SETUP_TOKEN.` when everything is ready.
+When everything is ready, the last log line starts with `Create the owner account with your SETUP_TOKEN.`
 
 ## 4. Create the administrator account
 
@@ -64,8 +64,9 @@ The log ends with `Create the owner account with your SETUP_TOKEN.` when everyth
 2. Enter the `SETUP_TOKEN` value from `.env` as the **Setup key**.
 3. Enter your email address and a password of at least 12 characters, then choose **Create your space**.
 
-Your email address is your username; openBacky does not send email. Now remove the setup key, because it
-is no longer needed:
+Your email address is your username; openBacky does not send email, so it can't email you a password
+reset. The setup key is now used up, so remove it. A restored backup from before it was used would accept
+it again:
 
 ```sh
 sed -i.bak '/^SETUP_TOKEN=/d' .env && rm .env.bak
@@ -73,6 +74,12 @@ docker compose up -d
 ```
 
 In a server panel, delete `SETUP_TOKEN` from the environment settings and redeploy.
+
+If you forget the administrator password later, set a new `SETUP_TOKEN` (`openssl rand -base64 32`) and
+restart openBacky. The sign-in page then shows **Forgot administrator password?**: enter the new key, the
+administrator's email and a new password. That key also works only once. Until it's used, anyone who has it
+and can reach the sign-in page can take over the administrator account, so remove it if you change your
+mind.
 
 ## 5. Invite your household
 
@@ -158,10 +165,12 @@ file.
 
 When your public address goes through a tunnel or relay, such as Tailscale Funnel or Cloudflare Tunnel,
 devices at home still send every upload out to the internet and back. Turn on the home listener so they
-can use your home network directly. This is optional, needs a release newer than 0.3.0, and needs an
-`https` `PUBLIC_ORIGIN`.
+can use your home network directly. This is optional, needs 0.4.0 or newer, and needs an `https`
+`PUBLIC_ORIGIN`.
 
-1. In your router, reserve a fixed address for the server, for example `192.168.1.20`.
+1. In your router, reserve a fixed address for the server, for example `192.168.1.20`. Use the server's
+   address on your home network, which usually starts with `192.168.`, `10.` or `172.16`–`172.31`, not your
+   internet (public) address.
 2. Add these lines to `.env`, using that address:
 
    ```sh
@@ -177,9 +186,13 @@ can use your home network directly. This is optional, needs a release newer than
 
 On the home network, browsers and iPhones can open `http://192.168.1.20:8090` and sign in with a password.
 They stay signed in there separately from your public address.
-Passkeys and installing as an app still need your public address. An upcoming Android app update learns the
-home address when you sign in, checks that it really is your server, and uses it for uploads and viewing
+Passkeys and installing as an app still need your public address. The Android app (0.4.35 or newer) learns
+the home address when you sign in, checks that it really is your server, and uses it for uploads and viewing
 whenever it is reachable. Elsewhere, it uses your public address.
+
+To see which address the Android app is using, open **You**: the line at the bottom says **Connected over
+your home network** while it uses the home address. Reopen the page after moving between home and away.
+A browser stays on whichever address you opened, so its address bar tells you.
 
 Traffic on the home address is not encrypted, so anyone already on your home network could read it. Keep
 port `8090` closed in your router, and never put it behind a reverse proxy, tunnel or Funnel: the home
@@ -224,4 +237,5 @@ newer database, so keep your backup until you are happy with the new version.
 | The setup page says **Set SETUP_TOKEN…** or **must be at least 24 characters** | Add or lengthen `SETUP_TOKEN` in `.env`, then run `docker compose up -d`. |
 | `Another OpenBacky process owns this data directory` in the log | Another openBacky container is using the same volume. Stop it first. |
 | Sign-in works on the server but not through your domain | Make sure `PUBLIC_ORIGIN` exactly matches the address in the browser, including `https://`. |
-| You forgot the administrator password | Run `docker compose exec openbacky bun server/reset-password.ts` in an interactive terminal. In a server panel, run `bun server/reset-password.ts` in the container's terminal, or `docker exec -it <container> bun server/reset-password.ts` on the server. |
+| You forgot the administrator password | Set a new `SETUP_TOKEN` (at least 24 characters) and restart openBacky, then choose **Forgot administrator password?** on the sign-in page. Or run `docker compose exec openbacky bun server/reset-password.ts` in an interactive terminal. In a server panel, run `bun server/reset-password.ts` in the container's terminal, or `docker exec -it <container> bun server/reset-password.ts` on the server. |
+| The sign-in page says **This setup key was already used** | Each key works once. Set a different `SETUP_TOKEN`, then run `docker compose up -d`, or change it and redeploy in a server panel. |

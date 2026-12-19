@@ -22,6 +22,28 @@ describe('analytics privacy boundary',()=>{
     for(const path of ['/s/secret','/guest/private','/folder-guest/private','/share-import','/auth/callback','/api/private','/private-token'])expect(analyticsPage(path,'app')).toBeNull();
     expect(analyticsPage('/pricing/','marketing')).toBe('pricing');
   });
+  test('every marketing page in the sitemap has its own safe pageview and click label',async()=>{
+    const xml=await Bun.file(new URL('../marketing-site/sitemap.xml',import.meta.url)).text();
+    const paths=Array.from(xml.matchAll(/<loc>https:\/\/openbacky\.com(\/[^<]*)<\/loc>/g),match=>match[1]);
+    expect(paths).toContain('/guides/whatsapp-originals/');
+    for(const path of paths){
+      const label=path.slice(1,-1)||'home';
+      const pathname=path==='/'?'/':path.slice(0,-1);
+      for(const variant of [path,pathname,path+'index.html'])expect(analyticsPage(variant,'marketing')).toBe(label);
+      for(const event of ['$pageview','signup_clicked','android_clicked','self_host_clicked']){
+        const clean=filterAnalyticsEvent({event,properties:{surface:'marketing',page:label,$current_url:'https://openbacky.com/?private',$pathname:'/private'}} as any);
+        expect(clean?.properties).toMatchObject({page:label,$pathname:pathname,$current_url:'https://openbacky.com'+pathname});
+      }
+    }
+  });
+  test('unlisted marketing paths never count as home or reveal arbitrary guide names',()=>{
+    for(const path of ['/unknown','/guides/private-name/','/guides/whatsapp-originals/private','/trust/private','/guides/%2Fprivate']){
+      expect(analyticsPage(path,'marketing')).toBe('other');
+      expect(analyticsProperties({page:path.slice(1)})).toEqual({});
+    }
+    expect(analyticsProperties({page:'other'})).toEqual({page:'other'});
+    expect(analyticsPage('/guides/whatsapp-originals/','app')).toBeNull();
+  });
   test('drops unknown events and strips nested data, full URLs, titles, identifiers and person properties',()=>{
     expect(filterAnalyticsEvent({event:'$autocapture',properties:{}} as any)).toBeNull();
     const safe=filterAnalyticsEvent({event:'$pageview',properties:{surface:'app',page:'library',distinct_id:'openbacky:opaque-id',$current_url:'https://app.openbacky.com/library/id?q=private-search#token',$referrer:'https://mail.test/private-message',$initial_current_url:'private-url',$set:{email:'private@email.test'},$set_once:{name:'private-name'},filename:'private.jpg',connector:{secret:'private-key'},$browser:'Chrome'},$set:{email:'private@email.test'}} as any);

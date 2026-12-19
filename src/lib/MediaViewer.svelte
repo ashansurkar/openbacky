@@ -688,7 +688,7 @@
   <div class="viewer-bottom viewer-chrome" inert={(!!sheet&&!sideDetails)||playbackOpen}>
     {#if originalError}<p class="viewer-status error" role="alert">{originalError}</p>{/if}
     {#if uploader||reactionPath}<div class="viewer-social">
-      {#if uploader}<div class="viewer-uploader"><span class="uploader-avatar" aria-hidden="true">{#if uploaderAvatar&&!uploaderAvatarFailed}<img src={uploaderAvatar} alt="" width="30" height="30" onerror={()=>uploaderAvatarFailed=true}/>{:else}{uploader.initials||'?'}{/if}</span><span class="uploader-name">Added by <strong>{uploader.name}</strong>{#if uploader.username}<span class="visually-hidden">{' (@'+uploader.username+')'}</span>{/if}<small>{addedBy}</small></span></div>{/if}
+      {#if uploader}<div class="viewer-uploader"><span class="uploader-avatar" aria-hidden="true">{#if uploaderAvatar&&!uploaderAvatarFailed}<img src={uploaderAvatar} alt="" width="30" height="30" onerror={()=>uploaderAvatarFailed=true}/>{:else}{uploader.initials||'?'}{/if}</span><span class="uploader-name">Added by <strong>{uploader.name}</strong>{#if uploader.username}<span class="visually-hidden">{' (@'+uploader.username+')'}</span>{/if}<small>{#if uploader.kind==='guest'&&uploader.name!=='Guest uploader'}Guest · {/if}{addedBy}</small></span></div>{/if}
       {#if reactionPath}<Reactions path={reactionPath} {canReact} onChanged={onReactionChanged}/>{/if}
     </div>{/if}
     <p class="viewer-note" bind:this={noteNode} role="status"><Star size={16} fill="currentColor"/>{note}</p>

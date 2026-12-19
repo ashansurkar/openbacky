@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.1 — 2026-12-20
+
+- **Back up the `openbacky_data` volume before upgrading.** On first start the database moves from
+  schema 53 to 55. Going back to 0.4.0 afterwards needs that backup. (0.4.0 moved databases to schema 53,
+  not 52 as its notes said.)
+- **Forgot administrator password?** If you forget the administrator password, set a new `SETUP_TOKEN` and
+  restart openBacky. The sign-in page then shows **Forgot administrator password?**, which resets it with
+  that key. Each key works once, whether it created the owner or reset a password, and only over your
+  normal address, never the home-network address.
+- Upgrade note: the `SETUP_TOKEN` set when the upgraded server first starts counts as used, so a key left
+  over from creating the owner can't reset anything. When you need a reset, set a new key.
+- **Guest names.** People adding photos through an album link can give their name. Only the album owner
+  sees it, on the photos and videos that guest added, and the guest's browser remembers it for that link.
+  The name is self-reported and grants no access.
+- **View original in guest galleries.** When the owner allows original downloads, visitors to a shared
+  guest gallery can choose **View original** to load a photo at full resolution.
+
 ## 0.4.0 — 2026-12-17
 
 - **Back up the `openbacky_data` volume before upgrading.** On first start the database moves from

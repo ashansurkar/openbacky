@@ -37,7 +37,8 @@
   let video=$derived(entry.preview_kind==='video');
   let duration=$derived(video?length(entry.duration_ms):'');
   const describedId=$props.id();
-  let uploaderDescription=$derived(uploader?'Uploaded by '+uploader.name+(uploader.username?' (@'+uploader.username+')':''):undefined);
+  let namedGuest=$derived(uploader?.kind==='guest'&&uploader.name!=='Guest uploader');
+  let uploaderDescription=$derived(uploader?'Uploaded by '+uploader.name+(namedGuest?' (guest)':'')+(uploader.username?' (@'+uploader.username+')':''):undefined);
   let placeLabel=$derived(presence&&presence!=='checking'?presenceLabels[presence]:'');
   let description=$derived([uploader&&!selectionMode?uploaderDescription:'',favourite?'Favourite':ownerStar?ownerFavourite:'',video?(duration?'Video, '+duration:'Video'):''].filter(Boolean).join('. '));
 
@@ -80,9 +81,12 @@
     {#if statusHint}<span class="media-status-hint">{@render statusHint()}</span>
     {:else if favourite}<span class="tile-mark tile-star" aria-hidden="true"><Star size={15} fill="currentColor" strokeWidth={2.25}/></span>
     {:else if ownerStar}<span class="tile-mark tile-star owner-star" aria-hidden="true" title={ownerFavourite}><Star size={15} strokeWidth={2.25}/></span>{/if}
-    {#if (owner||uploader||summary.total)&&!selectionMode}<span class="tile-who">
+    {#if (owner||uploader||summary.total)&&!selectionMode}<span class="tile-who" class:guest-photo={!video&&uploader?.kind==='guest'}>
       {#if owner}<span class="owner-cue"><OwnerAvatar person={owner}/></span>
-      {:else if uploader}<span class="uploader-badge" data-initials={uploader.initials||uploader.name.slice(0,1).toUpperCase()} title={uploaderDescription} aria-hidden="true"><UserRound size={11}/><span>{uploader.name}</span></span>{/if}
+      {:else if uploader}<span class="uploader-badge" class:named-guest={namedGuest} data-initials={uploader.initials||uploader.name.slice(0,1).toUpperCase()} title={uploaderDescription} aria-hidden="true">
+          {#if namedGuest}<strong>Guest</strong>{:else}<UserRound size={11}/>{/if}
+          <span dir="auto">{uploader.name}</span>
+        </span>{/if}
       {#if summary.total&&!selected}<span class="card-reactions" aria-label={`${summary.total} ${summary.total===1?'reaction':'reactions'}`}>{#each summary.reactions as item}<b>{item.reaction}</b>{/each}<small>{summary.total}</small></span>{/if}
     </span>{/if}
     {#if video}<span class="tile-mark media-kind" class:timed={!!duration} aria-hidden="true"><Play size={11} fill="currentColor"/>{#if duration}<span>{duration}</span>{/if}</span>{/if}
@@ -126,10 +130,12 @@
   .media-kind{right:6px;bottom:6px}.media-kind.timed{width:auto;gap:3px;padding:0 8px 0 7px;border-radius:13px;grid-auto-flow:column;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
   .media-status-hint{position:absolute;right:0;top:0;z-index:5;pointer-events:none}.selection-mode .media-status-hint{display:none}
   .tile-who{position:absolute;left:6px;bottom:6px;right:44px;z-index:3;display:flex;align-items:center;gap:4px;min-width:0;pointer-events:none}
+  .tile-who.guest-photo{right:6px}
   .owner-cue{display:flex;flex:none}
   .owner-cue :global(.owner-avatar){width:26px;height:26px;border-radius:9px;border:0;box-shadow:0 0 0 2px #fff}
   .uploader-badge{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;height:24px;padding:0 8px 0 3px;border-radius:12px;font-size:max(10.5px,.6875rem);font-weight:650;line-height:1;text-align:left}
-  .uploader-badge::before{content:attr(data-initials);display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:7px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:700}
+  .uploader-badge:not(.named-guest)::before,.uploader-badge strong{content:attr(data-initials);display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:7px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:700}
+  .uploader-badge strong{width:auto;padding:0 4px;font-weight:700}
   .uploader-badge :global(svg){display:none}.uploader-badge span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .card-reactions{display:flex;flex:none;align-items:center;gap:2px;height:24px;padding:0 7px;border-radius:12px;font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
   .card-reactions b{font-weight:400}.card-reactions b+b{margin-left:-3px}.card-reactions small{margin-left:3px;font-size:12px;font-weight:700;color:inherit}

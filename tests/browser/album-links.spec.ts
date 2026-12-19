@@ -204,11 +204,13 @@ test('a signed-out guest can add an original to a self-hosted album from a brows
       }
       return route.continue();
     });
+    await expect(visitor.getByText('Uploading without a name')).toBeVisible();
     await visitor.getByLabel('Choose event photos and videos').setInputFiles(video);
     await expect(visitor.getByRole('button',{name:'Retry camera.mp4'})).toBeVisible({timeout:15000});
     expect(offsets[0]).toBe(0);expect(offsets).toContain(checkpoint);
     interrupted=false;offsets.length=0;
     await visitor.reload();
+    await expect(visitor.getByText('Uploading without a name')).toBeVisible();
     await visitor.getByLabel('Choose event photos and videos').setInputFiles(video);
     await expect(visitor.getByText('1 of 1 saved')).toBeVisible();
     expect(offsets).toEqual([checkpoint]);

@@ -4,6 +4,35 @@ Updated October 26, 2026.
 
 openBacky has two authentication modes. Self-hosted Bun uses its existing setup key, email/password accounts, administrator resets and hashed sessions. Hosted Cloudflare uses first-party email OTP sent through Resend. The existing `AUTH_PROVIDER=magic` setting and `magic` session rows remain the hosted provider identifier so existing sessions stay valid.
 
+## Self-hosted administrator reset
+
+`SETUP_TOKEN` also resets a forgotten administrator password: `POST /api/auth/admin-reset`, offered on the
+sign-in page as **Forgot administrator password?** while `/api/auth/status` returns `adminReset: true`.
+
+- It runs only after the owner exists, with a key of at least 24 characters, and only on the public
+  listener. The plain-HTTP home listener returns 404 and never offers it, so the key never crosses the
+  home network unencrypted.
+- A wrong key and an unknown or non-administrator email get the same 401, so the form can't be used to
+  find accounts. Members are reset by an administrator in **Users**.
+- Failures share one budget of 5 per 15 minutes. Behind a proxy every request has the same address, so a
+  per-address limit would let reset attempts lock everyone out of sign-in, which keeps its own limit.
+- One transaction replaces the password, clears `must_change_password` and deletes the account's browser
+  sessions; the response signs the administrator in. Paired phones stay paired, as with other password
+  changes.
+- Each key value works once, ever: creating the owner or one reset records its SHA-256 in `setup_keys`
+  (schema 55) in the same transaction, and a recorded key is refused after restarts too. The next reset
+  needs a new `SETUP_TOKEN` and a restart. Until an unused key is used, anyone holding it can take over an
+  administrator account.
+- Upgrading from schema 54 or earlier with an owner leaves an `earlier-release` marker. At the next start
+  the server records whatever key is set as used and removes the marker, so a key left over from setup on
+  an older release can't reset anything.
+- Restoring a schema-55 backup taken before a key was used makes that key work again, so operators should
+  remove a key once it's used.
+
+Hosted openBacky signs in with email codes and has no administrator password to reset, so the Worker has no
+matching route. This
+difference is deliberate.
+
 ## Better Auth compatibility core
 
 The first Better Auth slice uses pinned `better-auth@1.7.13` behind the existing

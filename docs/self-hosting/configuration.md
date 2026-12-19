@@ -23,7 +23,7 @@ Sizes are in **bytes**.
 | `OPENBACKY_VERSION` | the release the Compose file came from | Runs another published release instead, without the `v`. A Compose file taken from the source code, such as one a server panel deploys from GitHub, needs it. |
 | `OPENBACKY_IMAGE` | none | The full image name with a tag or digest instead. When set, it replaces `OPENBACKY_VERSION`. Used by Compose only. |
 | `PUBLIC_ORIGIN` | `http://localhost:8080` | The exact address people use, with no trailing slash, such as `https://files.example.com`. Sign-in checks, secure cookies and passkeys depend on it. |
-| `SETUP_TOKEN` | none | One-time key for creating the administrator account; at least 24 characters. Ignored once the administrator exists, so remove it afterwards. |
+| `SETUP_TOKEN` | none | Key for creating the administrator account; at least 24 characters. Each key works once. To reset a forgotten administrator password later, set a new key and restart; the sign-in page then offers **Forgot administrator password?**. Remove a used key: restoring a backup taken before it was used would make it work again. |
 
 ## Storage and uploads
 
@@ -77,7 +77,7 @@ The update check sends one request to GitHub, which sees your server's IP addres
 ## Home network
 
 Devices on the same network as the server can upload and stream over that network directly, instead of
-through your public address. This is optional, off by default and requires a release newer than 0.3.0.
+through your public address. This is optional, off by default and requires 0.4.0 or newer.
 See [Fast access at home](#fast-access-at-home) for the steps.
 
 | Variable | Default | What it does |

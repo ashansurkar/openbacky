@@ -6,6 +6,7 @@ import {analyticsEnabled,analyticsPage,analyticsProperties,analyticsSdkOptions,f
 import {analyticsReminderDue} from './analytics-reminder';
 
 export type AnalyticsChoice='allow'|'decline';
+export type AnalyticsConsentState={choice:AnalyticsChoice|null;privacy:boolean};
 const choiceKey='openbacky_analytics_v2';
 const androidChoiceKey='openbacky_analytics_android_v2',reminderKey='openbacky_analytics_android_review_v2';
 const currentChoiceKey=()=>platform==='android'?androidChoiceKey:choiceKey;
@@ -158,6 +159,8 @@ export function trackAnalytics(event:AnalyticsEvent,properties:Record<string,unk
   if(sdk)capture();else void start().then(capture);
 }
 export function chooseAnalytics(choice:AnalyticsChoice){
+  // A browser override can start after either control was rendered. Never save a blocked opt-in.
+  if(choice==='allow'&&privacySignal()){refreshAnalyticsConsent();return;}
   if(choice==='decline')rememberDeletionReference();
   declinedForSession=choice==='decline';
   revision++;
@@ -186,21 +189,24 @@ export function captureFrontendError(error:unknown,source:'window'|'promise'|'sv
   if(object)reported.add(object);errorsSent++;
   try{sdk.captureException(error,{surface,platform,page:analyticsPage(location.pathname,surface),$exception_source:source,app_release:typeof __OPENBACKY_RELEASE__==='string'?__OPENBACKY_RELEASE__:undefined,...(diagnostic?{correlation_id:diagnostic.correlationId,request_id:diagnostic.requestId,http_status:diagnostic.status}:{})});}catch{/* Error reporting must never fail the product. */}
 }
+export function refreshAnalyticsConsent(displayed?:AnalyticsConsentState){
+  // Other subdomains update the shared cookie without firing a storage event here.
+  // Keep a failed local withdrawal effective until a newer persisted choice is observed.
+  if(declinedForSession&&storedChoiceAtDecline==='decline'&&storedAnalyticsChoice()==='allow')declinedForSession=false;
+  // A forced decline and a saved decline have different controls. Only a genuine
+  // change should notify Privacy settings and invalidate a prepared deletion draft.
+  if(displayed&&displayed.privacy===privacySignal()&&displayed.choice===analyticsChoice())return;
+  revision++;
+  const mode=captureMode();
+  syncSdkConsent();
+  if(mode==='full')void start().then(()=>{identify();pageview();});
+  else{if(mode==='off')lastPage='';void start();}
+  notify();
+}
 export function initAnalytics(nextSurface:AnalyticsSurface,nextPlatform:'web'|'android'='web'){
   surface=nextSurface;platform=nextPlatform;active=true;
-  const update=()=>{
-    // Other subdomains update the shared cookie without firing a storage event here.
-    // Keep a failed local withdrawal effective until a newer persisted choice is observed.
-    if(declinedForSession&&storedChoiceAtDecline==='decline'&&storedAnalyticsChoice()==='allow')declinedForSession=false;
-    revision++;
-    const mode=captureMode();
-    syncSdkConsent();
-    if(mode==='full')void start().then(()=>{identify();pageview();});
-    else{if(mode==='off')lastPage='';void start();}
-    notify();
-  };
-  const visible=()=>{if(document.visibilityState==='visible')update();};
-  const storage=(event:StorageEvent)=>{if(event.key===currentChoiceKey()||event.key===legacyChoiceKey()){declinedForSession=false;update();}else if(event.key===reminderKey)notify();};
+  const visible=()=>{if(document.visibilityState==='visible')refreshAnalyticsConsent();};
+  const storage=(event:StorageEvent)=>{if(event.key===currentChoiceKey()||event.key===legacyChoiceKey()){declinedForSession=false;refreshAnalyticsConsent();}else if(event.key===reminderKey)notify();};
   const exception=(event:ErrorEvent)=>{if(event.error)captureFrontendError(event.error,'window');};
   const rejection=(event:PromiseRejectionEvent)=>captureFrontendError(event.reason,'promise');
   window.addEventListener('error',exception);window.addEventListener('unhandledrejection',rejection);

@@ -13,7 +13,7 @@ test('uploader filters are bounded, canonical and reject malformed identities',(
 
 test('only explicit Album projection exposes uploader identity',()=>{
   const id='00000000-0000-4000-8000-000000000001',row={id:'file',uploader_kind:'account',uploader_user_id:id,uploader_key:'account:'+id,uploader_name:'A Person',uploader_username:'person',uploader_avatar_version:2};
-  expect(withoutUploader(row)).toEqual({id:'file'});
+  expect(withoutUploader({...row,guest_display_name:'Guest name'})).toEqual({id:'file'});
   expect(albumUploader(row,id)).toMatchObject({key:'account:'+id,name:'You',kind:'account'});
   expect(albumUploader(row,'other')).toMatchObject({name:'A Person',initials:'AP'});
   expect(albumUploader({uploader_kind:'account',uploader_user_id:id},'other')).toMatchObject({key:'unknown',name:'Unknown uploader'});

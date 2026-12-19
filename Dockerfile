@@ -41,7 +41,7 @@ COPY licenses/bun ./licenses/bun
 COPY server ./server
 COPY media-container/photo-edit ./media-container/photo-edit
 COPY media-container/render-photo.ts media-container/happy-loop.ogg media-container/album-film-contract.ts media-container/album-film.ts media-container/processor.ts media-container/media-types.ts media-container/photo-capture-time.ts media-container/raw.ts media-container/preview-contract.ts media-container/focal-point.ts media-container/video-contract.ts media-container/video.ts media-container/poster.ts ./media-container/
-COPY src/lib/event-album.ts src/lib/content-fingerprint.ts src/lib/diagnostic-id.ts src/lib/collection-query.ts src/lib/photo-calendar.ts src/lib/document-files.ts src/lib/file-type-filter.ts src/lib/library-access.ts src/lib/library-listing.ts src/lib/album-people.ts src/lib/album-uploaders.ts src/lib/media-diagnostic-contract.ts src/lib/native-sync-contract.ts src/lib/notification-copy.ts src/lib/server-info.ts src/lib/release-updates.ts src/lib/viewer-original.ts ./src/lib/
+COPY src/lib/event-album.ts src/lib/guest-name.ts src/lib/content-fingerprint.ts src/lib/diagnostic-id.ts src/lib/collection-query.ts src/lib/photo-calendar.ts src/lib/document-files.ts src/lib/file-type-filter.ts src/lib/library-access.ts src/lib/library-listing.ts src/lib/album-people.ts src/lib/album-uploaders.ts src/lib/media-diagnostic-contract.ts src/lib/native-sync-contract.ts src/lib/notification-copy.ts src/lib/server-info.ts src/lib/release-updates.ts src/lib/viewer-original.ts ./src/lib/
 COPY server/package.json ./package.json
 COPY media-container/license-scan.ts ./licenses/scan-debian.ts
 RUN bun licenses/scan-debian.ts

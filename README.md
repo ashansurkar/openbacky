@@ -81,7 +81,7 @@ curl -fsSL -o compose.yaml https://github.com/ashansurkar/openbacky/releases/lat
 docker compose up -d
 ```
 
-Current self-hosted SQLite schema is **53**. Migrations run forward at startup and an older version won't start on a migrated database, so rolling back means restoring the pre-upgrade backup. See [Updating to a new version](docs/self-hosting/install.md#updating-to-a-new-version).
+Current self-hosted SQLite schema is **55**. Migrations run forward at startup and an older version won't start on a migrated database, so rolling back means restoring the pre-upgrade backup. See [Updating to a new version](docs/self-hosting/install.md#updating-to-a-new-version).
 
 Back up the whole data volume regularly and test that you can restore it. [Backup, restore and rollback](docs/RECOVERY.md#with-docker) has the commands. If you connected cloud storage, test an old backup only on a copy that can't write to or delete from that bucket: a restored copy resumes its queued deletions when it starts.
 

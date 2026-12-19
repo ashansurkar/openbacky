@@ -626,7 +626,7 @@ p.body{color:var(--text-2);max-width:52ch;margin:0}
    Privacy details, deletion and Close revealed on demand. Without main.js the full layout above still applies. */
 .marketing~.analytics-choice .analytics-panel.slim{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title more" "actions actions";row-gap:6px;padding-block:8px calc(10px + env(safe-area-inset-bottom))}
 .marketing~.analytics-choice .slim h2{font-size:15px;line-height:1.3}
-.marketing~.analytics-choice .slim .analytics-actions{flex-wrap:nowrap;gap:8px}.marketing~.analytics-choice .slim .analytics-actions button{min-width:0;padding-inline:12px}
+.marketing~.analytics-choice .slim .analytics-actions{gap:8px}.marketing~.analytics-choice .slim .analytics-actions button{padding-inline:12px}
 .marketing~.analytics-choice .analytics-more{grid-area:more;justify-self:end;min-height:44px;padding:8px 2px;border:0;background:transparent;color:var(--accent);font-size:14px;text-decoration:underline;text-underline-offset:3px}
 .marketing~.analytics-choice .analytics-more:hover{background:transparent;color:var(--shell)}
 .marketing~.analytics-choice .slim:not(.is-expanded)>:is(p,a,details,.analytics-close){display:none}

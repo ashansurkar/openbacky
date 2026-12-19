@@ -14,7 +14,9 @@
 .analytics-panel a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent,#0c6660);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .analytics-panel .analytics-status{margin:12px 0;color:var(--muted,#4e6366);font-size:14px}
 .analytics-actions{display:flex;gap:10px;flex-wrap:wrap}
-.analytics-actions button{flex:1;white-space:nowrap}
+.analytics-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;padding-inline:9px;font-size:14px;white-space:nowrap}
+.analytics-actions button[aria-pressed=true]{background:var(--accent,#0c6660);border-color:var(--accent,#0c6660);color:var(--on-accent,#fff)}
+.analytics-actions button[aria-pressed=true]::before{content:"";flex:none;width:.75em;height:.4em;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-.1em) rotate(-45deg)}
 .analytics-panel .analytics-close{margin-top:8px;border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:720px){.analytics-choice{right:12px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}.analytics-panel{max-width:calc(100vw - 24px);padding:18px}.analytics-choice .analytics-open{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.analytics-choice button{transition:none}.analytics-choice button:active:not(:disabled){transform:none}}

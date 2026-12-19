@@ -7,14 +7,22 @@ export type AnalyticsConfig={projectToken:string;apiHost:string;origins:string[]
 export type AnalyticsEvent='$pageview'|'signup_clicked'|'pricing_viewed'|'android_clicked'|'self_host_clicked'|'signed_in'|'signup_completed'|'onboarding_completed'|'storage_connected'|'album_created'|'share_created'|'upload_batch_completed';
 const events=new Set<string>(['$pageview','signup_clicked','pricing_viewed','android_clicked','self_host_clicked','signed_in','signup_completed','onboarding_completed','storage_connected','album_created','share_created','upload_batch_completed','$identify']);
 const appPages=new Set(['login','signup','library','albums','shared','you','received','recent','shares','storage','connectors','users','account','billing','trash','activity','operations','config','device-backup','device-cleanup','search']);
-const marketingPages=new Set(['pricing','privacy','terms','refunds']);
+// Only fixed, public labels can become PostHog paths. Keep in sync with the sitemap.
+const marketingPages=new Set([
+  'pricing','privacy','terms','refunds','docs','trust','guides','other',
+  'guides/group-photos','guides/whatsapp-originals','guides/free-up-android-space','guides/self-hosted-photo-storage'
+]);
 
 export function analyticsEnabled(config:AnalyticsConfig,origin:string){
   return /^phc_[a-zA-Z0-9_-]+$/.test(config.projectToken)&&['https://us.i.posthog.com','https://eu.i.posthog.com'].includes(config.apiHost)&&config.origins.includes(origin);
 }
 export function analyticsPage(path:string,surface:AnalyticsSurface){
+  if(surface==='marketing'){
+    if(path==='/'||path==='/index.html')return 'home';
+    const page=path.slice(1).replace(/\/(?:index\.html)?$/,'');
+    return marketingPages.has(page)?page:'other';
+  }
   const part=path.split('/')[1]||'';
-  if(surface==='marketing')return marketingPages.has(part)?part:'home';
   if(['s','guest','folder-guest','share-import','auth','api'].includes(part))return null;
   return appPages.has(part)?part==='connectors'?'storage':part:part===''?'library':null;
 }

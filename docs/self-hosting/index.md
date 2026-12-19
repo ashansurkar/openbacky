@@ -34,7 +34,8 @@ database and your accounts stay on your server.
 - Back up the data volume regularly and test that you can restore it. A backup is the only way to
   recover from a failed disk or a mistake.
 - Files are not end-to-end encrypted. Whoever runs the server can read the files on it.
-- There is no email-based password reset. As the administrator you reset passwords from the server.
+- There is no email-based password reset. Administrators reset members' passwords in **Users**. A forgotten
+  administrator password is reset with the setup key on the sign-in page, or from the server's terminal.
 
 ## Next steps
 

@@ -17,11 +17,11 @@ import {keepOutColumn,keptOutIndex,pinnedFolderSchema} from './pinned-folders.ts
 import {sharedFilmSchema} from './shared-film-schema';
 import {albumFilmSchema} from './album-film-schema';
 import {filmMembersSchema} from './film-members-schema';
-export const SCHEMA_VERSION=53;
+export const SCHEMA_VERSION=55;
 export function migrateCore(db) {
   const version=db.prepare('PRAGMA user_version').get().user_version;
   if(version>SCHEMA_VERSION)throw Error('Database schema is newer than this application. Restore a compatible backup.');
-  if(version>=4){migrateRecovery(db);migrateIdentity(db);migrateAvatars(db);migrateRecipients(db);migrateEntitlements(db);migrateAlbumLifecycle(db);migrateAlbumOrder(db);migrateAlbumUploads(db);migrateBatches(db);migrateMediaMetadata(db);migrateReactions(db);migrateOrganization(db);migrateNotifications(db);migrateFolderContributions(db);migratePush(db);migrateMediaSocial(db);migrateRecipientExpiry(db);migrateAccessDelivery(db);migrateAlbumDescriptions(db);migrateExternalContributions(db);migrateReceivedMediaSocial(db);migrateDeviceSessions(db);migrateDevicePush(db);migrateVideo(db);migrateFocalPoint(db);migrateAlbumDestination(db);migrateAlbumExports(db);migrateHiddenCollections(db);migrateUploaders(db);migrateNotificationGroups(db);migrateAccountContacts(db);migrateFolderInviters(db);migratePasskeys(db);migrateNotificationEvents(db);migrateContentFingerprints(db);migrateFingerprintIndex(db);migrateFolderPreferences(db);migrateAlbumUploadCopies(db);migrateShareAddresses(db);migrateAlbumFilms(db);migrateSharedFilms(db);migrateFilmMembers(db);migrateEntryEdits(db);migrateAlbumLinks(db);migrateAlbumGuestUploads(db);migrateGuestGallery(db);migrateGuestLinkVisibility(db);migrateGuestConsent(db);migrateLinkDates(db);return;}
+  if(version>=4){migrateRecovery(db);migrateIdentity(db);migrateAvatars(db);migrateRecipients(db);migrateEntitlements(db);migrateAlbumLifecycle(db);migrateAlbumOrder(db);migrateAlbumUploads(db);migrateBatches(db);migrateMediaMetadata(db);migrateReactions(db);migrateOrganization(db);migrateNotifications(db);migrateFolderContributions(db);migratePush(db);migrateMediaSocial(db);migrateRecipientExpiry(db);migrateAccessDelivery(db);migrateAlbumDescriptions(db);migrateExternalContributions(db);migrateReceivedMediaSocial(db);migrateDeviceSessions(db);migrateDevicePush(db);migrateVideo(db);migrateFocalPoint(db);migrateAlbumDestination(db);migrateAlbumExports(db);migrateHiddenCollections(db);migrateUploaders(db);migrateNotificationGroups(db);migrateAccountContacts(db);migrateFolderInviters(db);migratePasskeys(db);migrateNotificationEvents(db);migrateContentFingerprints(db);migrateFingerprintIndex(db);migrateFolderPreferences(db);migrateAlbumUploadCopies(db);migrateShareAddresses(db);migrateAlbumFilms(db);migrateSharedFilms(db);migrateFilmMembers(db);migrateEntryEdits(db);migrateAlbumLinks(db);migrateAlbumGuestUploads(db);migrateGuestGallery(db);migrateGuestLinkVisibility(db);migrateGuestConsent(db);migrateLinkDates(db);migrateGuestNames(db);migrateSetupKeys(db);return;}
   db.transaction(()=>{db.exec(`
     ALTER TABLE entries ADD COLUMN deleted_at INTEGER;
     ALTER TABLE entries ADD COLUMN trash_root TEXT;
@@ -48,7 +48,7 @@ export function migrateCore(db) {
     CREATE INDEX entries_page ON entries(owner,connector_id,parent,created,id);
     PRAGMA user_version=4;`);
   db.exec('CREATE TABLE page_sequence(id INTEGER PRIMARY KEY AUTOINCREMENT)');for(const table of ['users','entries','shares','connectors','albums']){db.exec(`ALTER TABLE ${table} ADD COLUMN page_key INTEGER NOT NULL DEFAULT 0`);for(const item of db.prepare(`SELECT id FROM ${table} ORDER BY created,id`).all()){const result=db.prepare('INSERT INTO page_sequence DEFAULT VALUES').run();db.prepare(`UPDATE ${table} SET page_key=? WHERE id=?`).run(Number(result.lastInsertRowid),item.id);}db.exec(`CREATE INDEX ${table}_page_key ON ${table}(page_key);CREATE TRIGGER ${table}_page_insert AFTER INSERT ON ${table} BEGIN INSERT INTO page_sequence VALUES(NULL); UPDATE ${table} SET page_key=last_insert_rowid() WHERE id=NEW.id; DELETE FROM page_sequence; END;`);}db.exec('DELETE FROM page_sequence');})();
-  migrateRecovery(db);migrateIdentity(db);migrateAvatars(db);migrateRecipients(db);migrateEntitlements(db);migrateAlbumLifecycle(db);migrateAlbumOrder(db);migrateAlbumUploads(db);migrateBatches(db);migrateMediaMetadata(db);migrateReactions(db);migrateOrganization(db);migrateNotifications(db);migrateFolderContributions(db);migratePush(db);migrateMediaSocial(db);migrateRecipientExpiry(db);migrateAccessDelivery(db);migrateAlbumDescriptions(db);migrateExternalContributions(db);migrateReceivedMediaSocial(db);migrateDeviceSessions(db);migrateDevicePush(db);migrateVideo(db);migrateFocalPoint(db);migrateAlbumDestination(db);migrateAlbumExports(db);migrateHiddenCollections(db);migrateUploaders(db);migrateNotificationGroups(db);migrateAccountContacts(db);migrateFolderInviters(db);migratePasskeys(db);migrateNotificationEvents(db);migrateContentFingerprints(db);migrateFingerprintIndex(db);migrateFolderPreferences(db);migrateAlbumUploadCopies(db);migrateShareAddresses(db);migrateAlbumFilms(db);migrateSharedFilms(db);migrateFilmMembers(db);migrateEntryEdits(db);migrateAlbumLinks(db);migrateAlbumGuestUploads(db);migrateGuestGallery(db);migrateGuestLinkVisibility(db);migrateGuestConsent(db);migrateLinkDates(db);
+  migrateRecovery(db);migrateIdentity(db);migrateAvatars(db);migrateRecipients(db);migrateEntitlements(db);migrateAlbumLifecycle(db);migrateAlbumOrder(db);migrateAlbumUploads(db);migrateBatches(db);migrateMediaMetadata(db);migrateReactions(db);migrateOrganization(db);migrateNotifications(db);migrateFolderContributions(db);migratePush(db);migrateMediaSocial(db);migrateRecipientExpiry(db);migrateAccessDelivery(db);migrateAlbumDescriptions(db);migrateExternalContributions(db);migrateReceivedMediaSocial(db);migrateDeviceSessions(db);migrateDevicePush(db);migrateVideo(db);migrateFocalPoint(db);migrateAlbumDestination(db);migrateAlbumExports(db);migrateHiddenCollections(db);migrateUploaders(db);migrateNotificationGroups(db);migrateAccountContacts(db);migrateFolderInviters(db);migratePasskeys(db);migrateNotificationEvents(db);migrateContentFingerprints(db);migrateFingerprintIndex(db);migrateFolderPreferences(db);migrateAlbumUploadCopies(db);migrateShareAddresses(db);migrateAlbumFilms(db);migrateSharedFilms(db);migrateFilmMembers(db);migrateEntryEdits(db);migrateAlbumLinks(db);migrateAlbumGuestUploads(db);migrateGuestGallery(db);migrateGuestLinkVisibility(db);migrateGuestConsent(db);migrateLinkDates(db);migrateGuestNames(db);migrateSetupKeys(db);
 }
 function migratePasskeys(db){if(db.prepare('PRAGMA user_version').get().user_version>=37)return;db.transaction(()=>{db.exec(passkeySchema);db.exec('PRAGMA user_version=37');})();}
 function migrateFolderInviters(db){if(db.prepare('PRAGMA user_version').get().user_version>=36)return;db.transaction(()=>{if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='recipient_shares'").get())db.exec('ALTER TABLE recipient_shares ADD COLUMN invited_by TEXT REFERENCES users(id) ON DELETE SET NULL');db.exec('PRAGMA user_version=36');})();}
@@ -539,5 +539,24 @@ function migrateLinkDates(db){
       FROM (SELECT target,MAX(time) stamp FROM activity WHERE action='POST /api/albums/[album]/event'
         AND outcome='success' GROUP BY target) history WHERE album_id=history.target`);
     db.exec('PRAGMA user_version=53');
+  })();
+}
+
+function migrateSetupKeys(db){
+  if(db.prepare('PRAGMA user_version').get().user_version>=55)return;
+  db.transaction(()=>{
+    // Each SETUP_TOKEN value works once: to create the owner or to reset one administrator password.
+    db.exec('CREATE TABLE IF NOT EXISTS setup_keys(key_hash TEXT PRIMARY KEY,used INTEGER NOT NULL)');
+    // An owner made by an earlier release used whatever key is still set; the server records it at its next start.
+    if(db.prepare('PRAGMA table_info(users)').all().length&&db.prepare('SELECT 1 FROM users LIMIT 1').get())db.prepare("INSERT INTO setup_keys(key_hash,used) VALUES('earlier-release',?)").run(Date.now());
+    db.exec('PRAGMA user_version=55');
+  })();
+}
+
+function migrateGuestNames(db){
+  if(db.prepare('PRAGMA user_version').get().user_version>=54)return;
+  db.transaction(()=>{
+    if(db.prepare('PRAGMA table_info(upload_sessions)').all().length)db.exec('ALTER TABLE upload_sessions ADD COLUMN guest_display_name TEXT');
+    db.exec('ALTER TABLE album_guest_files ADD COLUMN guest_display_name TEXT; PRAGMA user_version=54');
   })();
 }

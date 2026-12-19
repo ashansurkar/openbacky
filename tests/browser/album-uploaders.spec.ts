@@ -97,7 +97,18 @@ test('Album thumbnails identify uploaders without filtering on desktop and mobil
     await page.setViewportSize({width,height:844});await page.mouse.move(0,0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     // Thumbnail rule: the uploader and its reactions share the bottom-left row, clear of the video length.
-    if(!before){const badge=page.locator('.uploader-badge').nth(1),bounds=await badge.boundingBox(),card=await page.locator('.album-media .media-card').nth(1).boundingBox(),reaction=await page.locator('.album-media .card-reactions').boundingBox(),kind=await page.locator('.album-media .media-kind').boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(card!.x);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(card!.x+card!.width);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(reaction!.x);expect(Math.abs(reaction!.y+reaction!.height/2-bounds!.y-bounds!.height/2)).toBeLessThan(1);expect(reaction!.x+reaction!.width).toBeLessThanOrEqual(kind!.x);}
+    if(!before){
+      // Resizing animates the album grid. Compare the rectangles from the same frame.
+      const {card,badge,reaction,kind}=await page.locator('.album-media .media-card').nth(1).evaluate(tile=>{
+        const rect=(selector:string)=>tile.querySelector(selector)!.getBoundingClientRect().toJSON();
+        return {card:tile.getBoundingClientRect().toJSON(),badge:rect('.uploader-badge'),reaction:rect('.card-reactions'),kind:rect('.media-kind')};
+      });
+      expect(badge.left).toBeGreaterThanOrEqual(card.left);
+      expect(badge.right).toBeLessThanOrEqual(card.right);
+      expect(badge.right).toBeLessThanOrEqual(reaction.left);
+      expect(Math.abs(reaction.y+reaction.height/2-badge.y-badge.height/2)).toBeLessThan(1);
+      expect(reaction.right).toBeLessThanOrEqual(kind.left);
+    }
     await page.screenshot({path:join(evidence,(before?'before':'after')+'-'+name+'.png')});
   }
   if(before)return;

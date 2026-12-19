@@ -294,7 +294,7 @@ test('SQLite 48 gains guest links without adopting older sessions or publishing 
     INSERT INTO upload_sessions VALUES('partial','album',123,'provider-id','pending',12345678);
     PRAGMA user_version=48;`);
   migrateCore(db);migrateCore(db);
-  assert.deepEqual(db.query('SELECT * FROM upload_sessions').get(),{id:'partial',album_id:'album',offset:123,multipart_id:'provider-id',status:'pending',expires:12345678,guest_key:null,guest_name:null,guest_collection_id:null});
+  assert.deepEqual(db.query('SELECT * FROM upload_sessions').get(),{id:'partial',album_id:'album',offset:123,multipart_id:'provider-id',status:'pending',expires:12345678,guest_key:null,guest_name:null,guest_collection_id:null,guest_display_name:null});
   assert.deepEqual(db.query('SELECT id FROM entries').all(),[{id:'old-file'}]);
   assert.equal(db.query('SELECT COUNT(*) n FROM album_upload_links').get().n,0);
   assert.equal(db.query('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
@@ -331,8 +331,12 @@ for(const hosted of RUNTIMES)test((hosted?'D1 75':'SQLite 49')+' preserves priva
       db.exec(readFileSync('cloudflare/migrations/0078_guest_upload_consent.sql','utf8'));
     if(hosted&&db.query('SELECT version FROM schema_meta').get().version===78)
       db.exec(readFileSync('cloudflare/migrations/0079_link_dates.sql','utf8'));
+    if(hosted&&db.query('SELECT version FROM schema_meta').get().version===79)
+      db.exec(readFileSync('cloudflare/migrations/0080_guest_display_names.sql','utf8'));
   };
   upgrade();upgrade();
+  assert.equal(db.query(`SELECT guest_display_name FROM ${files} WHERE entry_id='private'`).get().guest_display_name,null);
+  assert.equal(db.query(`SELECT guest_display_name FROM ${hosted?'uploads':'upload_sessions'} WHERE id='pending'`).get().guest_display_name,null);
   assert.deepEqual(db.query('SELECT created,updated FROM shares').get(),{created:123,updated:null});
   assert.deepEqual(db.query(`SELECT created,updated FROM ${links}`).get(),{created:null,updated:hosted?null:456});
   assert.deepEqual(db.query(`SELECT gallery_id,gallery_downloads,${hosted?'collection_hash':'key_hash'} digest FROM ${links}`).get(),
@@ -342,9 +346,9 @@ for(const hosted of RUNTIMES)test((hosted?'D1 75':'SQLite 49')+' preserves priva
   db.exec(`UPDATE ${links} SET gallery_id='new'`);
   if(hosted){
     db.exec("INSERT INTO uploads(id,wedding_guest,album_id,wedding_name,status,guest_collection_id) SELECT 'shared','browser','album','new.png','pending',collection_id FROM wedding_events; UPDATE uploads SET status='complete'");
-    assert.equal(db.query('SELECT version FROM schema_meta').get().version,79);
+    assert.equal(db.query('SELECT version FROM schema_meta').get().version,80);
   }else{
-    db.exec("INSERT INTO album_guest_files SELECT 'pending','album',guest_collection_id FROM upload_sessions; INSERT INTO album_guest_files SELECT 'shared','album',collection_id FROM album_upload_links");
+    db.exec("INSERT INTO album_guest_files(entry_id,album_id,collection_id) SELECT 'pending','album',guest_collection_id FROM upload_sessions; INSERT INTO album_guest_files(entry_id,album_id,collection_id) SELECT 'shared','album',collection_id FROM album_upload_links");
     assert.equal(db.query('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
   }
   assert.deepEqual(db.query(`SELECT entry_id,collection_id FROM ${files} ORDER BY entry_id`).all(),
@@ -369,4 +373,17 @@ for(const hosted of RUNTIMES)test((hosted?'D1 76':'SQLite 50')+' keeps only the 
   db.exec(`UPDATE ${links} SET gallery_id='rotated'`);
   assert.deepEqual(db.query(`SELECT entry_id FROM ${files} JOIN ${links} USING(album_id,collection_id)`).all(),[{entry_id:'third'}]);
   db.close();
+});
+
+test('SQLite 55 records used setup keys and marks an owner from an earlier release once',()=>{
+  for(const owner of [true,false]){
+    // Only the tables this step reads; every earlier step is already applied at 54.
+    const db=new Database(':memory:');db.exec('CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,created INTEGER NOT NULL);PRAGMA user_version=54');
+    if(owner)db.query("INSERT INTO users(id,email,password,created) VALUES('owner','owner@example.test','salt:hash',1)").run();
+    migrateCore(db);migrateCore(db);
+    assert.equal(db.query('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
+    assert.deepEqual(db.query('SELECT key_hash FROM setup_keys').all(),owner?[{key_hash:'earlier-release'}]:[]);
+    if(owner)assert.deepEqual(db.query('SELECT id,email,password FROM users').all(),[{id:'owner',email:'owner@example.test',password:'salt:hash'}]);
+    db.close();
+  }
 });

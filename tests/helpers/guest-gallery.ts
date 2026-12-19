@@ -22,11 +22,30 @@ export async function exerciseGuestGallery(album:string,call:Request,preparePrev
   };
   const close=async()=>expect((await call(manager,'POST',{action:'close'})).status).toBe(200);
   const photo=readFileSync('static/icon-192.png');
-  const reserve=(cookie:string,id:string,galleryId?:string,legacy=false)=>call(base+'/uploads','POST',
-    {id,name:'family.png',size:photo.length,mime:'image/png',galleryId,collectionId:legacy?undefined:collections.get(cookie)},cookie);
-  async function upload(cookie:string,galleryId?:string,beforeComplete?:()=>Promise<void>,legacy=false){
+  const reserve=(cookie:string,id:string,galleryId?:string,legacy=false,guestName?:unknown)=>call(base+'/uploads','POST',
+    {id,name:'family.png',size:photo.length,mime:'image/png',guestName,galleryId,collectionId:legacy?undefined:collections.get(cookie)},cookie);
+  async function upload(cookie:string,galleryId?:string,beforeComplete?:()=>Promise<void>,legacy=false,guestName?:string){
     const id=crypto.randomUUID(),path=base+'/uploads/'+id;
-    expect((await reserve(cookie,id,galleryId,legacy)).status).toBe(201);
+    const start=await reserve(cookie,id,galleryId,legacy,guestName);
+    expect(start.status).toBe(201);
+    if(guestName){
+      const firstName=guestName.trim().split(' ')[0];
+      expect(await start.text()).not.toContain(firstName);
+      expect((await reserve(cookie,id,galleryId,legacy,'Different name')).ok).toBe(true);
+      // Neither a name change nor clearing the name may silently adopt this reservation.
+      const resume=async(name:string|null)=>{
+        const result=await call(base+'/uploads','POST',{action:'resume',guestName:name},cookie);
+        expect(result.status).toBe(200);
+        const {uploads}=await result.json();
+        expect(JSON.stringify(uploads)).not.toContain(firstName);
+        return uploads.map((u:any)=>u.id);
+      };
+      expect(await resume(guestName.trim().replace(/\s+/g,' '))).toContain(id);
+      expect(await resume('Different name')).not.toContain(id);
+      expect(await resume(null)).not.toContain(id);
+      const anonymous=await (await call(base+'/uploads','GET',undefined,cookie)).json();
+      expect(anonymous.uploads.map((u:any)=>u.id)).not.toContain(id);
+    }
     expect((await call(path,'PATCH',photo,cookie,{'Upload-Offset':'0','Upload-Checksum':new Bun.CryptoHasher('sha256').update(photo).digest('hex')})).status).toBe(200);
     await beforeComplete?.();
     for(let attempt=0;attempt<2;attempt++)expect((await call(path+'/complete','POST',{},cookie)).status).toBe(200);
@@ -49,7 +68,15 @@ export async function exerciseGuestGallery(album:string,call:Request,preparePrev
   expect((await call(base+'/uploads','POST',{id:crypto.randomUUID(),name:'family.png',size:photo.length,mime:'image/png',collectionId:crypto.randomUUID()},privateGuest)).status).toBe(409);
   // A pre-upgrade browser never displayed the notice. Its contribution stays private.
   const oldPage=await upload(privateGuest,undefined,undefined,true);
-  const earlier=await upload(privateGuest);
+  const earlier=await upload(privateGuest,undefined,undefined,false,'  Mia   Chen  ');
+  const ownerEntries=async()=>(await (await call('/albums/'+album+'?sort=name')).json()).entries;
+  const entries=await ownerEntries(),named=entries.find((item:any)=>item.id===earlier);
+  expect(named.uploader).toMatchObject({key:'guest',kind:'guest',name:'Mia Chen',initials:'MC',username:null});
+  expect(named.guest_display_name).toBeUndefined();
+  expect(entries.find((item:any)=>item.id===oldPage).uploader.name).toBe('Guest uploader');
+  expect((await (await call('/albums/'+album+'/uploaders')).json()).uploaders.map((u:any)=>u.name)).toEqual(['Guest uploader']);
+  for(const invalid of [true,{},'x'.repeat(61),'Mia\nChen','a\u202eb'])
+    expect((await reserve(privateGuest,crypto.randomUUID(),undefined,false,invalid)).status).toBe(400);
   const page=await (await call(files+'?limit=1')).json();
   expect(page.total).toBe(2);
   const more=await (await call(files+'?limit=1&cursor='+encodeURIComponent(page.nextCursor))).json();
@@ -112,7 +139,10 @@ export async function exerciseGuestGallery(album:string,call:Request,preparePrev
   expect(await (await read(previews)).json()).toEqual({items:[{id:earlier,video:false}],next:null});
   expect((await read(previews+'/'+earlier+'/download')).status).toBe(404);
   expect((await read(base+'/uploads/'+earlier)).status).toBe(404);
-  const later=await upload(privateGuest,restored.gallery.id);
+  const later=await upload(privateGuest,restored.gallery.id,undefined,false,'Zoë 山');
+  const updated=await ownerEntries();
+  expect(updated.find((item:any)=>item.id===earlier).uploader.name).toBe('Mia Chen');
+  expect(updated.find((item:any)=>item.id===later).uploader.name).toBe('Zoë 山');
   expect((await call(manager,'POST',settings(restored,true,true,1))).status).toBe(409);
   const enabled=await save(settings(restored,true,true,2));
   const originals=base+'/gallery/'+enabled.gallery.id;
@@ -204,7 +234,7 @@ export async function exerciseGuestGallery(album:string,call:Request,preparePrev
   expect((await reserve(guest,crypto.randomUUID(),link.gallery.id)).status).toBe(409);
   expect((await view(path+'/'+id+'/download',reader)).status).toBe(404);
   expect(await (await view(path,reader)).json()).toEqual({items:[],next:null});
-  const final=await upload(guest,fresh.gallery.id),download=path+'/'+final+'/download';
+  const final=await upload(guest,fresh.gallery.id,undefined,false,'Mia Chen'),download=path+'/'+final+'/download';
   const original=await view(download,reader);
   expect(original.status).toBe(200);
   expect(original.headers.get('content-disposition')).toContain('attachment');

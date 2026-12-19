@@ -1,5 +1,6 @@
 // The browser uses the hosted collection protocol. Self-hosted implements only its upload link.
 import {createHash,randomBytes} from 'node:crypto';
+import {guestDisplayName} from '../src/lib/guest-name';
 import {gallerySettings,collectionInfo,checkGalleryConsent,galleryCountSql,galleryUpdate,settingsChanged} from './guest-gallery';
 import {eventMediaName} from '../src/lib/event-album';
 import {mimeForName,mimeEssence} from '../media-container/media-types';
@@ -82,9 +83,13 @@ export async function guestVisitor(req,res,match,{links,uploads,body,json,cookie
   const album=links.active(id,key);
   if(!action&&method==='GET')return json(res,200,collectionInfo(album));
   if(action!=='uploads')throw unavailable();
-  if(!uploadId&&method==='GET')return json(res,200,{uploads:uploads.guestList(id,guest),collectionId:album.collection_id,...(album.gallery_id?{galleryId:album.gallery_id}:{})});
+  // Match attribution without returning names. Older browsers only upload anonymously.
+  const pending=(link,displayName)=>json(res,200,{uploads:uploads.guestList(id,guest,displayName),
+    collectionId:link.collection_id,...(link.gallery_id?{galleryId:link.gallery_id}:{})});
+  if(!uploadId&&method==='GET')return pending(album,null);
   if(!uploadId&&method==='POST'){
     const input=await body(req),current=links.active(id,key);
+    if(input.action==='resume')return pending(current,guestDisplayName(input.guestName));
     const collectionId=checkGalleryConsent(current,input);
     const name=validateName(input.name);
     const supplied=typeof input.mime==='string'?mimeEssence(input.mime):'';
@@ -93,7 +98,7 @@ export async function guestVisitor(req,res,match,{links,uploads,body,json,cookie
     if(!mime||!name.isWellFormed()||!eventMediaName(name)||!generic&&!/^(image|video)\//.test(supplied))throw fail(400,'Choose a camera photo or video.');
     if(input.overwrite||input.alsoSaveToMyStorage)throw fail(400,'Guests can only add new files.');
     const data={id:input.id,name,size:input.size,mime,albumId:id,contributor:current.owner,parent:current.upload_parent_id,connectorId:current.upload_connector_id};
-    const session=await uploads.create(current.owner,current.owner,data,null,{key:guest,closes:current.closes,collectionId});
+    const session=await uploads.create(current.owner,current.owner,data,null,{key:guest,closes:current.closes,collectionId,displayName:guestDisplayName(input.guestName)});
     return json(res,201,session);
   }
   if(!uploadId||!(complete?method==='POST':['GET','PATCH','DELETE'].includes(method)))throw fail(405,'Method not allowed.');
