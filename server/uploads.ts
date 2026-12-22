@@ -126,9 +126,10 @@ export function createUploads(db,data,{storage,media,maxFile,quota,reserved=()=>
         COUNT(*) FILTER (WHERE guest_key=? AND expires>?) browser
         FROM upload_sessions WHERE owner=? AND status!='complete'`).get(input.albumId??null,guest?.key??null,Date.now(),owner);
       if(slots.total>=100||guest&&(slots.guests>=72||slots.album>=48||slots.browser>=4))throw fail(429,'Finish or cancel existing uploads first.');
-      const used=db.prepare('SELECT COALESCE(SUM(CASE WHEN connector_id IS NULL THEN size ELSE 0 END),0)+COALESCE(SUM(edit_size),0) AS n FROM entries WHERE owner=?').get(owner).n;
-      const durableReserved=db.prepare("SELECT COALESCE(SUM(size),0) AS n FROM upload_sessions WHERE owner=? AND connector_id IS NULL AND status!='complete' AND expires>?").get(owner,Date.now()).n;
-      if(!connectorId&&used+durableReserved+reserved(owner)+size>limit(quota))throw fail(413,'Storage quota exceeded.');
+      // Every space draws on one managed allowance, so these totals cover the whole server.
+      const used=db.prepare('SELECT COALESCE(SUM(CASE WHEN connector_id IS NULL THEN size ELSE 0 END),0)+COALESCE(SUM(edit_size),0) AS n FROM entries').get().n;
+      const durableReserved=db.prepare("SELECT COALESCE(SUM(size),0) AS n FROM upload_sessions WHERE connector_id IS NULL AND status!='complete' AND expires>?").get(Date.now()).n;
+      if(!connectorId&&used+durableReserved+reserved()+size>limit(quota))throw fail(413,'Storage quota exceeded.');
       if(guest){
         // Include finished originals on connectors even after their resumable sessions are cleaned.
         const committed=db.prepare('SELECT COALESCE(SUM(e.size),0) n FROM album_guest_files f JOIN entries e ON e.id=f.entry_id WHERE f.album_id=?').get(input.albumId).n;

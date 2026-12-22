@@ -43,16 +43,20 @@ for(const version of [0,1,2,3])test('upgrades released SQLite schema '+version+'
   assert.ok(db.prepare("SELECT page_key FROM entries WHERE id='new'").get().page_key>before);
   db.close();
 });
+// These fixtures skip migrateStorage and migrateUsers, so they must carry the columns those add: SQLite re-checks every
+// trigger when v51 renames album_guest_files.gallery_id, and older Bun skipped that failure silently.
+const assertV51=(db:Database)=>assert.ok(db.prepare("SELECT 1 FROM pragma_table_info('album_guest_files') WHERE name='collection_id'").get(),'v51 renames album_guest_files.gallery_id');
 test('schema 4 upload records gain recovery state without losing offsets or provider IDs',()=>{
   const db=new Database(':memory:');
-  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL);
-    INSERT INTO users VALUES('owner','owner@example.test');
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,disabled INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO users(id,email) VALUES('owner','owner@example.test');
     CREATE TABLE upload_sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,parent TEXT,connector_id TEXT,name TEXT NOT NULL,size INTEGER NOT NULL,mime TEXT NOT NULL,offset INTEGER NOT NULL DEFAULT 0,multipart_id TEXT,object_key TEXT,version_id TEXT,created INTEGER NOT NULL,expires INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending');
     INSERT INTO upload_sessions VALUES('upload','owner',NULL,'connector','old.bin',100,'application/octet-stream',50,'provider-upload','prefix/upload',NULL,1,9999999999999,'pending');
     CREATE TABLE shares(id TEXT PRIMARY KEY,expires INTEGER NOT NULL);
     INSERT INTO shares VALUES('already-expired',0);
     PRAGMA user_version=4;`);
   migrateCore(db);migrateCore(db);
+  assertV51(db);
   const row=db.prepare('SELECT * FROM upload_sessions').get();
   assert.equal(row.offset,50);assert.equal(row.multipart_id,'provider-upload');assert.equal(row.cleanup_attempts,0);assert.equal(row.cleanup_error,null);assert.equal(row.replaces_id,null);
   assert.match(db.prepare('SELECT username FROM users').get().username,/^user_[a-z0-9]+$/);
@@ -61,8 +65,9 @@ test('schema 4 upload records gain recovery state without losing offsets or prov
   db.exec('PRAGMA user_version=999');assert.throws(()=>migrateCore(db),/newer/);db.close();
 });
 test('schema 5 users gain stable profile identities',()=>{
-  const db=new Database(':memory:');db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL);INSERT INTO users VALUES('12345678-1234-1234-1234-123456789012','family@example.test');PRAGMA user_version=5;`);
+  const db=new Database(':memory:');db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,disabled INTEGER NOT NULL DEFAULT 0);INSERT INTO users(id,email) VALUES('12345678-1234-1234-1234-123456789012','family@example.test');PRAGMA user_version=5;`);
   migrateCore(db);migrateCore(db);
+  assertV51(db);
   assert.deepEqual(db.prepare('SELECT display_name,username FROM users').get(),{display_name:'family',username:'user_123456781234'});
   assert.deepEqual(db.prepare('SELECT avatar_mime,avatar_version FROM users').get(),{avatar_mime:null,avatar_version:0});
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type='table' AND name='recipient_shares'").get().count,1);
@@ -85,13 +90,14 @@ test('schema 25 gains hashed device enrollment and session tables',()=>{
 test('schema 26 gains device push registrations bound to device sessions',()=>{
   const db=new Database(':memory:');
   db.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL);
-    INSERT INTO users VALUES('owner','owner@example.test');
+    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,disabled INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO users(id,email) VALUES('owner','owner@example.test');
     CREATE TABLE device_enrollments(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT NOT NULL UNIQUE,label TEXT,platform TEXT NOT NULL CHECK(platform='android'),app_version TEXT NOT NULL,expires INTEGER NOT NULL,used_at INTEGER,created INTEGER NOT NULL);
     CREATE TABLE device_sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,secret_hash TEXT NOT NULL UNIQUE,label TEXT,platform TEXT NOT NULL CHECK(platform='android'),app_version TEXT,created INTEGER NOT NULL,last_used INTEGER,revoked_at INTEGER);
-    CREATE TABLE notifications(id INTEGER PRIMARY KEY,recipient TEXT,created INTEGER);
+    CREATE TABLE notifications(id INTEGER PRIMARY KEY,recipient TEXT,kind TEXT,created INTEGER);
     PRAGMA user_version=26;`);
   migrateCore(db);migrateCore(db);
+  assertV51(db);
   assert.equal(db.prepare('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('device_push_registrations','device_push_jobs')").get().n,2);
   assert.equal(db.prepare("SELECT sql FROM sqlite_master WHERE name='device_push_registrations'").get().sql.includes('token_hash'),true);
@@ -100,16 +106,18 @@ test('schema 26 gains device push registrations bound to device sessions',()=>{
 });
 test('schema 28 gains focal positions without changing existing photo records',()=>{
   const db=new Database(':memory:');
-  db.exec("CREATE TABLE entries(id TEXT PRIMARY KEY,name TEXT);INSERT INTO entries VALUES('photo','portrait.jpg');PRAGMA user_version=28;");
+  db.exec("CREATE TABLE entries(id TEXT PRIMARY KEY,name TEXT,size INTEGER NOT NULL DEFAULT 0,connector_id TEXT,object_key TEXT,version_id TEXT);INSERT INTO entries(id,name) VALUES('photo','portrait.jpg');PRAGMA user_version=28;");
   migrateCore(db);migrateCore(db);
+  assertV51(db);
   assert.equal(db.prepare('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
   assert.deepEqual(db.prepare('SELECT id,name,focal_x,focal_y,focal_auto_x,focal_auto_y,focal_manual,thumbnail_uncropped FROM entries').get(),{id:'photo',name:'portrait.jpg',focal_x:null,focal_y:null,focal_auto_x:null,focal_auto_y:null,focal_manual:0,thumbnail_uncropped:0});
   db.close();
 });
 test('schema 29 preserves albums and adds a nullable upload folder',()=>{
   const db=new Database(':memory:');
-  db.exec("PRAGMA foreign_keys=ON;CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT,kind TEXT);INSERT INTO entries VALUES('folder','owner','folder');CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT,upload_connector_id TEXT);INSERT INTO albums VALUES('album','owner','remote');PRAGMA user_version=29;");
+  db.exec("PRAGMA foreign_keys=ON;CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,size INTEGER NOT NULL DEFAULT 0,connector_id TEXT,object_key TEXT,version_id TEXT);INSERT INTO entries(id,owner,kind) VALUES('folder','owner','folder');CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT,upload_connector_id TEXT);INSERT INTO albums VALUES('album','owner','remote');PRAGMA user_version=29;");
   migrateCore(db);migrateCore(db);
+  assertV51(db);
   assert.equal(db.prepare('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
   assert.deepEqual(db.prepare("SELECT upload_connector_id,upload_parent_id FROM albums WHERE id='album'").get(),{upload_connector_id:'remote',upload_parent_id:null});
   db.prepare("UPDATE albums SET upload_parent_id='folder' WHERE id='album'").run();
@@ -132,14 +140,15 @@ test('schema 30 keeps existing household album exports enabled',()=>{
 });
 test('schema 32 backfills only proven uploaders and preserves sessions and shares idempotently',()=>{
   const db=new Database(':memory:');
-  db.exec(`CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT NOT NULL,size INTEGER NOT NULL,connector_id TEXT,object_key TEXT,contributed_by TEXT);
-    INSERT INTO entries VALUES('own-old','owner',3,NULL,NULL,NULL),('contribution','owner',3,NULL,NULL,'member'),('session-own','owner',3,NULL,NULL,NULL),('session-member','owner',3,'remote','object',NULL),('copied','owner',3,NULL,NULL,NULL),('incomplete','owner',3,NULL,NULL,NULL),('mismatch','owner',3,NULL,NULL,NULL);
+  db.exec(`CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT NOT NULL,size INTEGER NOT NULL,connector_id TEXT,object_key TEXT,contributed_by TEXT,version_id TEXT);
+    INSERT INTO entries(id,owner,size,connector_id,object_key,contributed_by) VALUES('own-old','owner',3,NULL,NULL,NULL),('contribution','owner',3,NULL,NULL,'member'),('session-own','owner',3,NULL,NULL,NULL),('session-member','owner',3,'remote','object',NULL),('copied','owner',3,NULL,NULL,NULL),('incomplete','owner',3,NULL,NULL,NULL),('mismatch','owner',3,NULL,NULL,NULL);
     CREATE TABLE upload_sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,size INTEGER NOT NULL,offset INTEGER NOT NULL,connector_id TEXT,object_key TEXT,contributor TEXT,status TEXT,multipart_id TEXT);
     INSERT INTO upload_sessions VALUES('session-own','owner',3,3,NULL,NULL,NULL,'complete',NULL),('session-member','owner',3,3,'remote','object','member','complete','provider-id'),('incomplete','owner',3,2,NULL,NULL,NULL,'pending','retained'),('mismatch','owner',4,4,NULL,NULL,NULL,'complete',NULL);
     CREATE TABLE shares(id TEXT PRIMARY KEY,token_hash TEXT,expires INTEGER);INSERT INTO shares VALUES('share','unchanged-hash',9999999999999);
     PRAGMA user_version=32;`);
   const sessions=db.prepare('SELECT * FROM upload_sessions ORDER BY id').all();
   migrateCore(db);
+  assertV51(db);
   assert.deepEqual(db.prepare('SELECT id,uploader_kind,uploader_user_id FROM entries ORDER BY id').all(),[
     {id:'contribution',uploader_kind:'account',uploader_user_id:'member'},
     ...['copied','incomplete','mismatch','own-old'].map(id=>({id,uploader_kind:'unknown',uploader_user_id:null})),
@@ -287,13 +296,14 @@ for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+' album film members up
 test('SQLite 48 gains guest links without adopting older sessions or publishing partial originals',()=>{
   const db=new Database(':memory:');
   db.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE albums(id TEXT PRIMARY KEY); INSERT INTO albums VALUES('album');
+    CREATE TABLE albums(id TEXT PRIMARY KEY,archived INTEGER NOT NULL DEFAULT 0,hidden INTEGER NOT NULL DEFAULT 0,upload_parent_id TEXT,upload_connector_id TEXT); INSERT INTO albums(id) VALUES('album');
     CREATE TABLE entries(id TEXT PRIMARY KEY); INSERT INTO entries VALUES('old-file');
     CREATE TABLE upload_sessions(id TEXT PRIMARY KEY,album_id TEXT REFERENCES albums(id) ON DELETE CASCADE,
       offset INTEGER,multipart_id TEXT,status TEXT,expires INTEGER);
     INSERT INTO upload_sessions VALUES('partial','album',123,'provider-id','pending',12345678);
     PRAGMA user_version=48;`);
   migrateCore(db);migrateCore(db);
+  assertV51(db);
   assert.deepEqual(db.query('SELECT * FROM upload_sessions').get(),{id:'partial',album_id:'album',offset:123,multipart_id:'provider-id',status:'pending',expires:12345678,guest_key:null,guest_name:null,guest_collection_id:null,guest_display_name:null});
   assert.deepEqual(db.query('SELECT id FROM entries').all(),[{id:'old-file'}]);
   assert.equal(db.query('SELECT COUNT(*) n FROM album_upload_links').get().n,0);

@@ -64,8 +64,13 @@ An existing release finding does not block unrelated PRs.
    change only. Ignored source media, external services and copied source
    snippets require manual review.
 4. **Images** — Review changes to image bases, package install instructions and
-   service image references. The private memory service check only tracks
-   image references. It cannot see packages inside external images or a tag
+   service image references. Only the published self-hosted image (the root
+   `Dockerfile`) must use the Bun version that `licenses/bun` covers. The hosted
+   media container and the memory service are never distributed, so they may
+   run any released `oven/bun` version, one per Dockerfile. The media
+   container's Debian base and packages are still checked. The private memory
+   service check only tracks image references. It cannot see packages inside
+   external images or a tag
    that changes in place. Both product images inspect the actual Debian
    packages at build time. Missing copyright files, missing FFmpeg or Poppler,
    and unexpected FFmpeg licensing flags stop the build. Inspect

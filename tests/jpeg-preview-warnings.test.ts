@@ -21,3 +21,17 @@ test('truncated JPEG entropy data is not accepted as a completed hosted preview'
  const result=await processJob(job,(async(_url:any,init:any)=>{if(init?.method==='PUT')writes++;return new Response(bytes.subarray(0,Math.floor(bytes.length/2)));}) as any);
  expect(result.status).toBe(422);expect(writes).toBe(0);
 });
+
+test('the library preview still falls back to Bun.Image for a format sharp cannot read', async () => {
+  // A 64×48 24-bit BMP: sharp has no BMP decoder, so the library preview must fall back to Bun.Image.
+  const width = 64, height = 48, row = Math.ceil(width * 3 / 4) * 4, bmp = Buffer.alloc(54 + row * height);
+  bmp.write('BM', 0); bmp.writeUInt32LE(bmp.length, 2); bmp.writeUInt32LE(54, 10); bmp.writeUInt32LE(40, 14); bmp.writeInt32LE(width, 18); bmp.writeInt32LE(height, 22);
+  bmp.writeUInt16LE(1, 26); bmp.writeUInt16LE(24, 28); bmp.writeUInt32LE(row * height, 34);
+  await expect(sharp(bmp).metadata()).rejects.toThrow();
+  const stored: Blob[] = [], progress: any[] = [];
+  const result = await processJob({ ...job, mime: 'image/bmp', outputs: [job.outputs[0]] }, (async (_url: any, init: any) => { if (init?.method === 'PUT') { stored.push(init.body); return new Response(null, { status: 204 }); } return new Response(bmp); }) as any, async (_variant, details) => { progress.push(details); });
+  expect(result.status).toBe(200);
+  expect(stored).toHaveLength(1);
+  expect((await sharp(await stored[0].arrayBuffer()).metadata()).width).toBe(64);
+  expect(progress[0].timings.libraryFallback).toBe(1);
+});

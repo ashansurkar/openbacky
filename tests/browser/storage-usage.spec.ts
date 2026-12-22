@@ -18,7 +18,7 @@ async function fixture(page:Page,{member=false,hosted=true,managed=100*1024**2,c
  await page.route('**/api/**',route=>{
   const path=new URL(route.request().url()).pathname;let json:any={};
   if(path==='/api/auth/status')json={authProvider:hosted?'magic':'native',setupRequired:false,user:{id:'fixture-owner',email:'fixture@example.test',role:member?'MEMBER':'ADMIN',onboardingComplete:true}};
-  else if(path==='/api/storage')json={plan:hosted?plan:undefined,used:managed+connected,quota:10*1024**3,maxUpload:512*1024**2,files:10,...(legacy?{}:{managedUsed:managed,connectedUsed:connected,householdManagedUsed:hosted?householdManagedUsed:undefined})};
+  else if(path==='/api/storage')json={plan:hosted?plan:undefined,used:managed+connected,quota:10*1024**3,maxUpload:512*1024**2,files:10,...(legacy?{}:{managedUsed:managed,connectedUsed:connected,householdManagedUsed})};
   else if(path==='/api/connectors')json={connectors:[...connections,...additionalConnections],nextCursor:null};
   else if(path==='/api/notifications')json={notifications:[],unread:0};
   else if(path==='/api/uploads')json={uploads:[]};else if(path==='/api/batches')json={batches:[]};
@@ -74,9 +74,11 @@ test('storage handles an empty allowance, BYO-only files and an unavailable brea
  await expect(page.locator('.storage-capacity')).toHaveText('0 B of 10 GB used in this space');await expect(page.locator('.storage-connected-usage')).toHaveCount(0);
  await page.unroute('**/api/**');await fixture(page,{managed:0});await page.reload();
  await expect(page.locator('.storage-capacity')).toHaveText('0 B of 10 GB used in this space');await expect(page.locator('.storage-connected-usage')).toContainText('2.9 GiB used');
- await page.unroute('**/api/**');await fixture(page,{hosted:false});await page.reload();
+ // Self-hosted spaces share one allowance too, so what is left is the household's remainder.
+ await page.unroute('**/api/**');await fixture(page,{hosted:false,householdManagedUsed:2*1024**3+100*1024**2});await page.reload();
  await expect(page.locator('.storage-overview').getByRole('heading',{name:'Local disk',exact:true})).toBeVisible();
  await expect(page.locator('.storage-capacity')).toHaveText('100 MB of 10 GB used in this space');
+ await expect(page.locator('.storage-available')).toHaveText('Your household uses 2.1 GB of 10 GB · 7.9 GB available');
  // Connector management totals include another member's bytes and cannot supply a personal breakdown.
  await page.unroute('**/api/**');await fixture(page,{hosted:false,legacy:true});await page.reload();
  await expect(page.locator('.storage-overview')).toContainText('Separate usage figures are unavailable.');
@@ -174,4 +176,19 @@ test('native BYO shows the provider estimate without subscription pricing or bil
  await expect(estimate.locator('dd')).toHaveText(['$6.95 / month']);
  await estimate.getByText('How this is estimated').click();
  await expect(estimate.getByRole('link')).toHaveCount(0);
+});
+test('an administrator in a member’s space sees that member, not You, beside the shared allowance',async({page,app})=>{
+ test.skip(phase==='before');
+ await page.setViewportSize({width:1280,height:844});const headers={'X-Openbacky':'1'};
+ expect((await page.request.post(app+'/api/auth/setup',{headers,data:{email:'owner@example.test',password:'storage-usage-owner-password',setupToken:'storage-usage-fixture-long-enough-key'}})).ok()).toBe(true);
+ expect((await page.request.put(app+'/api/upload?name=owner.txt',{headers:{...headers,'X-Upload-Id':crypto.randomUUID(),'Content-Type':'text/plain'},data:'0123456789'})).ok()).toBe(true);
+ expect((await page.request.post(app+'/api/users',{headers,data:{email:'member@example.test',role:'MEMBER'}})).ok()).toBe(true);
+ await page.goto(app+'/storage');
+ await expect(page.locator('.storage-legend li')).toHaveText(['You10 B','Rest of your household0 B']);
+ await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('link',{name:'Household',exact:true}).click();
+ await page.locator('.member-row').filter({hasText:'member@example.test'}).getByRole('button',{name:'Open space',exact:true}).click();
+ await expect(page.getByText('Administrator access · member@example.test')).toBeVisible();
+ await page.locator('.storage-card').click();
+ await expect(page.locator('.storage-legend li')).toHaveText(['member@example.test0 B','Rest of the household10 B']);
+ await expect(page.locator('.storage-available')).toContainText('Your household uses 10 B of');
 });

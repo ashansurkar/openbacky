@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp, {type Sharp} from 'sharp';
 import {mkdtemp,rm,stat,writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -22,7 +22,7 @@ export function filmCanvas(photos:Size[]):Size{
 // uncompressed (libvips' own format), so reading it for both layers costs no decode and the frame's
 // JPEG is the only lossy step before the video encode.
 async function compose(photo:string,canvas:Size,output:string){
-  const pixels=(image:sharp.Sharp)=>image.raw().toBuffer({resolveWithObject:true});
+  const pixels=(image:Sharp)=>image.raw().toBuffer({resolveWithObject:true});
   const [back,front]=await Promise.all([
     pixels(sharp(photo).resize(Math.ceil(canvas.width/16),Math.ceil(canvas.height/16),{fit:'cover'}).blur(2.5).modulate({brightness:0.6,saturation:1.15})),
     pixels(sharp(photo).resize(canvas.width,canvas.height,{fit:'inside'})),

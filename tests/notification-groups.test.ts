@@ -20,7 +20,7 @@ async function fixture(hosted:boolean,upgrade=true){
  if(hosted){for(const name of readdirSync('cloudflare/migrations').filter(name=>/^\d{4}_.*\.sql$/.test(name)&&(upgrade||name<'0045_notification_groups.sql')).sort())sql.exec(readFileSync('cloudflare/migrations/'+name,'utf8'));}
  else{
   sql.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT,disabled INTEGER DEFAULT 0);
-   CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT,name TEXT,kind TEXT,size INTEGER,mime TEXT,created INTEGER,modified INTEGER,object_key TEXT,page_key INTEGER DEFAULT 0);
+   CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT,name TEXT,kind TEXT,size INTEGER,mime TEXT,created INTEGER,modified INTEGER,connector_id TEXT,object_key TEXT,version_id TEXT,page_key INTEGER DEFAULT 0);
    CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT,title TEXT,created INTEGER,archived INTEGER DEFAULT 0,page_key INTEGER DEFAULT 0);
    CREATE TABLE album_items(album_id TEXT,entry_id TEXT,contributor TEXT,created INTEGER,position INTEGER,PRIMARY KEY(album_id,entry_id));
    CREATE TABLE album_grants(album_id TEXT,user_id TEXT,permission TEXT,PRIMARY KEY(album_id,user_id));
@@ -31,7 +31,8 @@ async function fixture(hosted:boolean,upgrade=true){
    CREATE TABLE upload_sessions(id TEXT PRIMARY KEY,status TEXT);
    PRAGMA user_version=33;`);
   sql.exec(notificationSchema);sql.exec(notificationSourceTriggers);sql.exec(pushSchema('token'));sql.exec(sqliteDevicePushSchema);
-  if(upgrade){migrateCore(sql);migrateCore(sql);}expect(sql.query('PRAGMA user_version').get()).toEqual({user_version:upgrade?SCHEMA_VERSION:33});
+  // entries carries the columns migrateStorage adds: v51's RENAME COLUMN re-checks the content-fingerprint trigger that reads them.
+  if(upgrade){migrateCore(sql);migrateCore(sql);expect(sql.query("SELECT 1 AS renamed FROM pragma_table_info('album_guest_files') WHERE name='collection_id'").get()).toEqual({renamed:1});}expect(sql.query('PRAGMA user_version').get()).toEqual({user_version:upgrade?SCHEMA_VERSION:33});
  }
  let pageKey=1;for(const [id,name] of [['owner','Alex'],['recipient','Sam'],['other','Other']]){
   if(hosted){sql.query('INSERT OR IGNORE INTO households(id,name,created) VALUES(?,?,?)').run('home','Home',Date.now());sql.query('INSERT INTO users(id,email,password,role,created,display_name,household_id,page_key) VALUES(?,?,?,?,?,?,?,?)').run(id,id+'@example.test','unused','MEMBER',Date.now(),name,'home',pageKey++);}

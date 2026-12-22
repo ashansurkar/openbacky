@@ -93,6 +93,25 @@ test('saving in place serves the edit, keeps the original and its date, and reve
   expect(existsSync(join(data,'edits',id))).toBe(false);
 });
 
+test('space another member holds for a copy is not available to an edit',async()=>{
+  const bytes=await photo(200,140),id=randomUUID();
+  const upload=await request('/upload?name=Held.jpg',{method:'PUT',raw:true,body:bytes,headers:{'X-Upload-Id':id,'Content-Type':'image/jpeg'}});
+  expect(upload.status).toBe(201);
+  const recipe={version:1,turns:0,crop:{x:0,y:0,width:1,height:1},look:{name:'Film',amount:80}};
+  const limits=(await request('/entitlements')).value.entitlements,db=new Database(join(data,'openbacky.sqlite')),member=randomUUID(),batch=randomUUID();
+  try{
+    // The allowance is shared: one member's pending copy reservation leaves too little for the edit.
+    const used=(db.query('SELECT COALESCE(SUM(size),0)+COALESCE(SUM(edit_size),0) n FROM entries WHERE connector_id IS NULL').get() as {n:number}).n;
+    expect((await request('/entitlements',{method:'PATCH',body:{...limits,maxStorageBytes:used+1024*1024}})).status).toBe(200);
+    db.query("INSERT INTO users(id,email,password,role,created) VALUES(?,'held-copy@example.test','unused','MEMBER',1)").run(member);
+    db.query("INSERT INTO batch_operations(id,owner,kind,status,total,created,updated,reserved_bytes) VALUES(?,?,'copy','pending',1,1,1,?)").run(batch,member,1024*1024-10);
+    const denied=await request('/entries/'+id+'/edit',{method:'PUT',body:{requestId:randomUUID(),modified:upload.value.entry.modified,recipe}});
+    expect(denied.status).toBe(413);expect(edits(id)).toEqual([]);
+    db.query('DELETE FROM batch_operations WHERE id=?').run(batch);
+    expect((await request('/entries/'+id+'/edit',{method:'PUT',body:{requestId:randomUUID(),modified:upload.value.entry.modified,recipe}})).status).toBe(200);
+  }finally{await request('/entitlements',{method:'PATCH',body:limits});db.close();}
+});
+
 test('edits count towards storage, and only the owner can edit',async()=>{
   const bytes=await photo(200,140),id=randomUUID();
   const upload=await request('/upload?name=Quota.jpg',{method:'PUT',raw:true,body:bytes,headers:{'X-Upload-Id':id,'Content-Type':'image/jpeg'}});

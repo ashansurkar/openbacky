@@ -11,7 +11,7 @@ const test=base.extend<{app:string}>({app:async({},use)=>{
  }finally{if(child&&child.exitCode===null&&child.signalCode===null)await new Promise<void>(resolve=>{child!.once('exit',()=>resolve());child!.kill('SIGTERM');});rmSync(dir,{recursive:true,force:true});}
 }});
 test.use({serviceWorkers:'block'});
-async function fixture(page:Page,{member=false,available=true,hosted=true,subscription=false,liveMyStorage=false}={}){
+async function fixture(page:Page,{member=false,available=true,hosted=true,subscription=false,liveMyStorage=false,usage=undefined as any}={}){
  const chosen:string[]=[];
  // The fixture server is self-hosted; hosted assets do not carry its self-only script CSP.
  if(hosted)await page.route('**/*',async route=>{if(route.request().resourceType()!=='document')return route.fallback();const response=await route.fetch(),headers={...response.headers()};delete headers['content-security-policy'];await route.fulfill({response,headers});});
@@ -19,9 +19,9 @@ async function fixture(page:Page,{member=false,available=true,hosted=true,subscr
  await page.route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname;let json:any={};
   if(path==='/api/auth/status')json={authProvider:hosted?'magic':'native',setupRequired:false,user:{id:'fictional-admin',email:'fictional@example.test',displayName:'Fictional user',username:'fictional',role:member?'MEMBER':'ADMIN',onboardingComplete:true}};
-  else if(path==='/api/billing')json={plan:subscription?'plus':'free',status:subscription?'active':'free',periodEnd:subscription?Date.now()+86400000:null,canPurchase:!member,canManage:subscription&&!member,available,environment:liveMyStorage?'live':'sandbox',checkoutPlans:liveMyStorage?['byo']:undefined,clientToken:member?null:liveMyStorage?'live_fixture':'test_fixture'};
+  else if(path==='/api/billing')json={plan:subscription?'plus':'free',status:subscription?'active':'free',periodEnd:subscription?Date.now()+86400000:null,canPurchase:!member,canManage:subscription&&!member,available,environment:liveMyStorage?'live':'sandbox',checkoutPlans:liveMyStorage?['byo']:undefined,clientToken:member?null:liveMyStorage?'live_fixture':'test_fixture',...(usage&&!member?{usage}:{})};
   else if(path==='/api/billing/checkout'){chosen.push(route.request().postDataJSON().plan);json={transactionId:'txn_'+'a'.repeat(26)};}
-  else if(path==='/api/connectors')json={connectors:[]};else if(path==='/api/storage')json={used:0,quota:10*1024**3,maxUpload:512*1024**2,files:0};else if(path==='/api/entries')json={entries:[],breadcrumbs:[],nextCursor:null};else if(path==='/api/uploads')json={uploads:[]};else if(path==='/api/batches')json={batches:[]};else if(path==='/api/notifications')json={notifications:[],unread:0};else if(path==='/api/device-sessions')json={deviceSessions:[],nativePush:{available:false}};
+  else if(path==='/api/connectors')json={connectors:[]};else if(path==='/api/storage')json=usage?{used:10*1024**3,managedUsed:10*1024**3,connectedUsed:0,householdManagedUsed:usage.totalBytes,quota:100*1024**3,maxUpload:512*1024**2,files:3}:{used:0,quota:10*1024**3,maxUpload:512*1024**2,files:0};else if(path==='/api/entries')json={entries:[],breadcrumbs:[],nextCursor:null};else if(path==='/api/uploads')json={uploads:[]};else if(path==='/api/batches')json={batches:[]};else if(path==='/api/notifications')json={notifications:[],unread:0};else if(path==='/api/device-sessions')json={deviceSessions:[],nativePush:{available:false}};
   await route.fulfill({json});
  });return chosen;
 }
@@ -65,4 +65,24 @@ test('live My storage checkout offers the configured plan only',async({page,app}
   const dir='factory/evidence/paddle-switch-1104a';
   mkdirSync(dir,{recursive:true});
   await page.locator('.billing .plans').screenshot({path:dir+'/live-plans-'+info.project.name+'.png'});
+});
+test('household administrators see each member’s storage and the billed total',async({page,app},info)=>{
+ await page.setViewportSize({width:info.project.name==='mobile-webkit'?390:1440,height:1000});
+ const usage={totalBytes:20*1024**3,otherBytes:0,members:[
+  {id:'fictional-admin',name:'Fictional user',email:'fictional@example.test',bytes:10*1024**3,disabled:false,you:true},
+  {id:'fictional-member',name:'Fictional member with a rather long display name',email:'fictional-member-with-a-long-address@example.test',bytes:10*1024**3,disabled:false,you:false}]};
+ await fixture(page,{usage});await page.goto(app+'/billing');
+ await expect(page.locator('.billing-intro .plan-usage').first()).toHaveText('20 GB of 100 GB used');
+ const list=page.getByRole('list',{name:'Storage by member'});
+ await expect(list.getByRole('listitem')).toHaveText([/^Fictional userYoufictional@example\.test10 GB$/,/^Fictional member with a rather long display namefictional-member-with-a-long-address@example\.test10 GB$/]);
+ await expect(page.locator('.member-total')).toHaveText('Household total20 GB of 100 GB');
+ // The total lines up with the member figures, not with a paragraph's reading width.
+ const memberEdge=await list.locator('li strong').first().boundingBox(),totalEdge=await page.locator('.member-total strong').boundingBox();
+ expect(Math.abs(memberEdge!.x+memberEdge!.width-(totalEdge!.x+totalEdge!.width))).toBeLessThan(2);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ mkdirSync('factory/evidence/household-storage-1222a',{recursive:true});await page.locator('.billing-intro').screenshot({path:'factory/evidence/household-storage-1222a/billing-'+info.project.name+'.png'});
+ // Members keep the household total but not the per-person breakdown.
+ await page.unroute('**/api/**');await fixture(page,{usage,member:true});await page.reload();
+ await expect(page.locator('.billing-intro .plan-usage').first()).toHaveText('20 GB of 100 GB used');
+ await expect(page.locator('.member-usage')).toHaveCount(0);
 });

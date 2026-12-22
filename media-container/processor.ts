@@ -53,7 +53,7 @@ async function decoder(command: string[],timeoutMs=45_000) {
   try { child = Bun.spawn(command, { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', env: { PATH: process.platform === 'darwin' ? process.env.PATH : '/usr/local/bin:/usr/bin:/bin', LANG: 'C' } }); }
   catch { throw new MediaProcessFailure('decoder-start'); }
   // Consume stderr to avoid blocking FFmpeg, but retain only a small tail for fixed-code classification.
-  const diagnostic=(async()=>{const decoder=new TextDecoder();let tail='';for await(const chunk of child.stderr)tail=(tail+decoder.decode(chunk,{stream:true})).slice(-4096);return(tail+decoder.decode()).slice(-4096);})();
+  const diagnostic=(async()=>{const decoder=new TextDecoder();let tail='';for await(const chunk of child.stderr as ReadableStream<Uint8Array>)tail=(tail+decoder.decode(chunk,{stream:true})).slice(-4096);return(tail+decoder.decode()).slice(-4096);})();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
   try {
@@ -101,13 +101,21 @@ export async function raster(source: string, mime: string, seekSeconds=0,traceId
     return new Uint8Array(await result.arrayBuffer());
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
+// Whether sharp reads this file as cut short: it decodes once told to ignore damage, but fails when truncation counts.
+// Formats and codecs sharp lacks (BMP, HEVC-coded HEIC) fail both ways, so they keep their Bun.Image fallback.
+const sharpDecodes=(input:RasterInput,failOn:'none'|'truncated')=>sharp(input,{limitInputPixels:IMAGE_PIXEL_LIMIT,failOn,page:0,pages:1}).resize(8).png().timeout({seconds:30}).toBuffer().then(()=>true,()=>false);
+const sharpSeesTruncation=async(input:RasterInput)=>!await sharpDecodes(input,'truncated')&&await sharpDecodes(input,'none');
 async function libraryPreview(input:RasterInput,timings:Record<string,number>){
   const started=performance.now();let phase=started;
   try{
     const bytes=await sharp(input,{limitInputPixels:IMAGE_PIXEL_LIMIT,failOn:'error',page:0,pages:1}).rotate().resize({width:420,height:768,fit:'inside',withoutEnlargement:true}).webp({quality:82,effort:4,smartSubsample:true}).toBuffer();
     timings.libraryDirectMs=Math.round(performance.now()-phase);timings.libraryFallback=0;timings.libraryEncodeMs=Math.round(performance.now()-started);return new Blob([bytes],{type:'image/webp'});
-  }catch{
-    timings.libraryDirectMs=Math.round(performance.now()-phase);timings.libraryFallback=1;
+  }catch(error){
+    timings.libraryDirectMs=Math.round(performance.now()-phase);
+    // Bun.Image rescues formats sharp cannot decode and files sharp's strict mode rejects for recoverable damage, such as
+    // a bad PNG checksum. A file sharp reads as truncated must fail, as it does self-hosted: newer Bun.Image decodes part of it.
+    if(await sharpSeesTruncation(input))throw error;
+    timings.libraryFallback=1;
     phase=performance.now();const normalized=await new Bun.Image(input,{maxPixels:IMAGE_PIXEL_LIMIT,autoOrient:true}).png().bytes();timings.libraryNormalizeMs=Math.round(performance.now()-phase);
     phase=performance.now();const bytes=await sharp(normalized,{limitInputPixels:IMAGE_PIXEL_LIMIT,failOn:'error'}).resize({width:420,height:768,fit:'inside',withoutEnlargement:true}).webp({quality:82,effort:4,smartSubsample:true}).toBuffer();timings.libraryFallbackTransformMs=Math.round(performance.now()-phase);timings.libraryEncodeMs=Math.round(performance.now()-started);return new Blob([bytes],{type:'image/webp'});
   }

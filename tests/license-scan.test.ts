@@ -1,7 +1,7 @@
 import {expect,test} from 'bun:test';
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {evaluate} from '../scripts/license-scan';
 import {inputs,androidInventory,checkAssets,checkImages} from '../scripts/license-inputs';
 import {npmGraph,npmInventory} from '../scripts/license-npm';
@@ -44,6 +44,30 @@ test('all lockfiles and Android runtime dependencies have a policy result',async
  checkAssets(files.assets);
  expect(()=>checkAssets(files.assets.filter(file=>file!=='static/stickers/LICENSE.txt'))).toThrow('Missing notice');
  expect(()=>checkAssets(files.assets.filter(file=>file!=='media-container/happy-loop.ogg'))).toThrow('Review rights');
+});
+
+test('only the published self-hosted image is pinned to the Bun notices',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'license-images-'));
+ try{
+  const put=(file:string,text:string)=>{mkdirSync(dirname(join(dir,file)),{recursive:true});writeFileSync(join(dir,file),text);};
+  const selfHosted=readFileSync('Dockerfile','utf8'),media=readFileSync('media-container/Dockerfile','utf8');
+  const withBun=(text:string,version:string)=>text.replaceAll(/oven\/bun:[\d.]+-(debian|alpine)/g,`oven/bun:${version}-$1`);
+  const files=['Dockerfile','media-container/Dockerfile','memory-service/Dockerfile'];
+  put('licenses/bun/inventory.json',readFileSync('licenses/bun/inventory.json','utf8'));
+  put('Dockerfile',selfHosted);put('media-container/Dockerfile',withBun(media,'9.9.9'));put('memory-service/Dockerfile','FROM oven/bun:9.9.9-alpine\n');
+  checkImages(files,dir);
+  put('Dockerfile',withBun(selfHosted,'9.9.9'));
+  expect(()=>checkImages(files,dir)).toThrow('Regenerate the Bun notices');
+  // Moving only the stage whose binary is copied into the image is caught too.
+  put('Dockerfile',selfHosted.replace(/^FROM oven\/bun:[\d.]+-debian AS runtime-deps$/m,'FROM oven/bun:9.9.9-debian AS runtime-deps'));
+  expect(()=>checkImages(files,dir)).toThrow('Regenerate the Bun notices');
+  put('Dockerfile',selfHosted);put('media-container/Dockerfile',media.replace(/oven\/bun:[\d.]+-debian/,'oven/bun:latest-debian'));
+  expect(()=>checkImages(files,dir)).toThrow('Review container base licenses for media-container/Dockerfile');
+  put('media-container/Dockerfile',withBun(media,'9.9.9')+'\nFROM oven/bun:9.9.8-debian AS extra\n');
+  expect(()=>checkImages(files,dir)).toThrow('Review container base licenses for media-container/Dockerfile');
+  put('media-container/Dockerfile',withBun(media,'9.9.9'));put('memory-service/Dockerfile','FROM oven/bun:latest-alpine\n');
+  expect(()=>checkImages(files,dir)).toThrow('Review container base licenses for memory-service/Dockerfile');
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
 test('Bun graph includes nested resolutions and rejects stale, unsupported or missing metadata',async()=>{

@@ -494,6 +494,8 @@ test('hosted entry serves sign-in and new accounts from one screen',async({page,
   await expect(page.getByRole('heading',{name:'Welcome to openBacky'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Continue with email'})).toBeVisible();
   await expect(page.getByText('New here? The same code creates your space.')).toBeVisible();
+  await expect(page.getByRole('link',{name:'Terms of Service'})).toHaveAttribute('href','https://openbacky.com/terms/?from=app');
+  await expect(page.getByRole('link',{name:'Privacy Policy'})).toHaveAttribute('href','https://openbacky.com/privacy/?from=app');
   await expect(page.getByRole('button',{name:'Create an account'})).toHaveCount(0);
   await expect(page.locator('.auth-card .auth-icon, .auth-foot, .security-note')).toHaveCount(0);
   await page.screenshot({path:testInfo.outputPath('login-desktop.png')});
@@ -3111,6 +3113,7 @@ test('all share pages link to the website and open the local web app',async({pag
   await page.getByRole('link',{name:'Open app',exact:true}).click();
   await expect(page).toHaveURL(app.url+'/login');
   await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
+  await expect(page.locator('.auth-legal')).toHaveCount(0);
  }
 });
 

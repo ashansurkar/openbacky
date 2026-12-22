@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.2 — 2026-12-22
+
+- **One storage allowance for the household.** `STORAGE_QUOTA_BYTES` now limits everyone's files on the
+  server's disk together. Before, each person could store up to the full amount, so two people could keep
+  twice the allowance. **Storage** now shows how much the household uses and how much is left.
+- Upgrade note: if everyone's files together already use more than `STORAGE_QUOTA_BYTES`, saving more to
+  Local disk (uploads, copies, edited photos, moves from a storage connection) stops until you raise the
+  setting or free up space. Existing files stay available, and files kept on storage connections don't
+  count.
+- No database change: the schema stays at 55, so you can go back to 0.4.1 by setting
+  `OPENBACKY_VERSION=0.4.1`.
+
 ## 0.4.1 — 2026-12-20
 
 - **Back up the `openbacky_data` volume before upgrading.** On first start the database moves from

@@ -13,6 +13,9 @@ main.auth-entry .auth-brand img{width:44px;height:auto!important;margin:0 10px 0
 main.auth-entry .auth-brand span{color:inherit}
 main.auth-entry .auth-help{margin:16px 0 0;color:var(--muted);font-size:.875rem;line-height:1.5;text-align:center}
 main.auth-entry .auth-help a{color:var(--accent);font-weight:600}
+main.auth-entry .auth-legal{margin:20px 0 0;color:var(--muted);font-size:.8125rem;line-height:1.5;text-align:center;text-wrap:pretty}
+main.auth-entry .auth-legal a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+main.auth-entry .auth-legal a:hover{color:var(--ink)}
 
 /* The form column. */
 main.auth-entry .auth-card{width:100%;max-width:none;margin:0;padding:0!important;border:0!important;border-radius:0;background:transparent!important;box-shadow:none;clip-path:none}

@@ -26,6 +26,7 @@
     "build": "vite build",
     "start": "bun server/index.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && svelte-check --tsconfig ./editor/tsconfig.json && tsc --noEmit -p tsconfig.server.json",
+    "check:hosted": "tsc --noEmit -p tsconfig.media.json && bun scripts/typecheck-worker.ts",
     "test": "bun test tests/*.test.ts",
     "test:browser": "bun run build && bun run preview:build && playwright test",
     "memory": "bun scripts/memory.ts",

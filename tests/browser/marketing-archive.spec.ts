@@ -336,4 +336,8 @@ test('policy contents collapse on phones and the in-app privacy page has no site
   await page.goto(marketing+'/privacy/?from=app#delete-data');
   await expect(page.locator('#delete-data')).toBeInViewport();
   for(const selector of ['.nav-toggle','#main-nav','.bar-actions','.foot-main'])await expect(page.locator(selector)).toBeHidden();
+  await page.goto(marketing+'/terms/?from=app');
+  await expect(page.getByRole('heading',{name:'Terms of Service',level:1})).toBeVisible();
+  for(const selector of ['.nav-toggle','#main-nav','.bar-actions','.foot-main'])await expect(page.locator(selector)).toBeHidden();
+  await expect(page.getByRole('link',{name:'Pricing'})).toHaveCount(0);
 });

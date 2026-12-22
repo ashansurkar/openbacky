@@ -3,7 +3,7 @@ title: Configuration
 description: Every setting openBacky reads, with its default, and how to change storage limits, uploads, previews and optional features.
 slug: configuration
 order: 3
-updated: 14 December 2026
+updated: 22 December 2026
 ---
 
 openBacky is configured with environment variables. Put them in the `.env` file next to `compose.yaml`
@@ -29,7 +29,7 @@ Sizes are in **bytes**.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `STORAGE_QUOTA_BYTES` | `107374182400` (100 GiB) | Total size of files each space can keep on the server's disk. This is an allowance, not a measure of free disk space. |
+| `STORAGE_QUOTA_BYTES` | `107374182400` (100 GiB) | Total size of files that everyone's spaces can keep on the server's disk together. Each person's files, edited photos, Trash and unfinished uploads draw on this one allowance; files on storage connections don't. This is an allowance, not a measure of free disk space. |
 | `MAX_UPLOAD_BYTES` | `10737418240` (10 GiB) | Largest single file. |
 | `MIN_FREE_BYTES` | `16777216` (16 MiB) | openBacky refuses to start if the data volume has less free space than this. |
 
@@ -93,7 +93,7 @@ at your public address.
 
 ## Common changes
 
-**Give each space 1 TiB instead of 100 GiB:**
+**Give the household 1 TiB instead of 100 GiB:**
 
 ```sh
 STORAGE_QUOTA_BYTES=1099511627776

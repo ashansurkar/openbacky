@@ -76,24 +76,32 @@ export function checkAssets(files:string[],refresh=false){
  return current;
 }
 
-export function checkImages(files:string[]){
- const bun=JSON.parse(read('licenses/bun/inventory.json')).bun_version;
- if(!bun||JSON.parse(read('package.json')).packageManager!=='bun@'+bun)throw Error('Check Bun notice version');
+// The Bun notices in licenses/bun cover the Bun inside the self-hosted image, the only image we publish, so only the
+// root Dockerfile is pinned to them. The hosted media container and the memory service are never distributed and may run
+// another released Bun. The media container's Debian base, packages and in-image licence scan are still checked; the
+// memory service is tracked by image reference only.
+export function checkImages(files:string[],root='.'){
+ const at=(file:string)=>read(join(root,file));
+ const bun=JSON.parse(at('licenses/bun/inventory.json')).bun_version;
+ if(!bun)throw Error('Check Bun notice version');
  for(const file of ['Dockerfile','media-container/Dockerfile'])if(!files.includes(file))throw Error('Missing '+file);
  for(const file of files){
-  const docker=read(file).replace(/\\\n\s*/g,' ');
+  const docker=at(file).replace(/\\\n\s*/g,' ');
   const bases=Array.from(docker.matchAll(/^FROM\s+(?:--platform=\S+\s+)?(\S+)/gim),m=>m[1]);
-  if(file==='memory-service/Dockerfile'&&bases.join()==='oven/bun:'+bun+'-alpine')continue;
-  const allowed=['oven/bun:'+bun+'-debian','debian:trixie-slim'];
-  if(!['Dockerfile','media-container/Dockerfile'].includes(file)||!allowed.every(base=>bases.includes(base))||bases.some(base=>!allowed.includes(base)))
+  if(file==='memory-service/Dockerfile'&&bases.length===1&&/^oven\/bun:\d+\.\d+\.\d+-alpine$/.test(bases[0]))continue;
+  const buns=[...new Set(bases.filter(base=>base.startsWith('oven/bun:')))];
+  if(file==='Dockerfile'&&buns.some(base=>base!=='oven/bun:'+bun+'-debian'))
+   throw Error(`The self-hosted image uses ${buns.join(', ')}, but licenses/bun covers Bun ${bun}. Regenerate the Bun notices and source companion first.`);
+  if(!['Dockerfile','media-container/Dockerfile'].includes(file)||buns.length!==1||!/^oven\/bun:\d+\.\d+\.\d+-debian$/.test(buns[0])
+   ||!bases.includes('debian:trixie-slim')||!bases.every(base=>base===buns[0]||base==='debian:trixie-slim'))
    throw Error('Review container base licenses for '+file);
   const installs=docker.match(/apt-get install [^&;\n|]+/g)??[];
   if(installs.length!==1||installs[0].trim()!=='apt-get install -y --no-install-recommends ca-certificates libstdc++6 ffmpeg poppler-utils libimage-exiftool-perl libraw-bin'
    ||!/^RUN bun licenses\/scan-debian\.ts$/m.test(docker))throw Error('Review Debian package and notice changes for '+file);
  }
- if(existsSync('memory-service/compose.yaml')){
-  const {services}=Bun.YAML.parse(read('memory-service/compose.yaml')) as {services:Record<string,{image?:string}>};
+ if(existsSync(join(root,'memory-service/compose.yaml'))){
+  const {services}=Bun.YAML.parse(at('memory-service/compose.yaml')) as {services:Record<string,{image?:string}>};
   const images=Object.values(services).flatMap(service=>service.image?[service.image]:[]).sort();
-  if(images.join('\n')!==read('memory-service/license-images.txt').trim())throw Error('Review changed memory service images');
+  if(images.join('\n')!==at('memory-service/license-images.txt').trim())throw Error('Review changed memory service images');
  }
 }

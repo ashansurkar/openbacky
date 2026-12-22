@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "strict": false, "noEmit": true,
+    "skipLibCheck": true, "lib": ["ESNext"], "types": ["bun"], "esModuleInterop": true, "allowImportingTsExtensions": true
+  },
+  "include": ["media-container/**/*.ts"]
+}

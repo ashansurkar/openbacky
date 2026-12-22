@@ -11,7 +11,9 @@
   let state:any=null,storage:any=null,busy=false,error='',notice='',cancelView:'closed'|'stop'|'quote'='closed',quote:any=null,acknowledge=false,policiesAccepted=false;
   $: current=hostedPlans.find(plan=>plan.id===(state?.plan||'free'));
   $: freeAllowance=allowanceLabel(hostedPlans[0].storageGB*1024**3+(storage?.giftBytes??0));
-  $: used=storage?.householdManagedUsed??storage?.managedUsed;
+  // Administrators get each member's part with the total, read together so they always add up.
+  $: usage=state?.usage as {totalBytes:number;otherBytes:number;members:{id:string;name:string;email:string;bytes:number;disabled:boolean;you:boolean}[]}|undefined;
+  $: used=usage?.totalBytes??storage?.householdManagedUsed??storage?.managedUsed;
   let sdk:Promise<any>|null=null,refreshTimer:ReturnType<typeof setTimeout>|undefined,disposed=false;
   async function refresh(){try{[state,storage]=await Promise.all([api('/billing'),api('/storage')]);if(state?.cancellation?.state==='quoted')quote=state.cancellation;}catch(reason){error=(reason as Error).message;}}
   const money=(minor:number,currency='USD')=>new Intl.NumberFormat(undefined,{style:'currency',currency}).format(minor/100);
@@ -38,6 +40,18 @@
     <div class="billing-intro">
       <div class="current-plan"><span class="plan-chip you-icon" aria-hidden="true"><CreditCard size={20}/></span><div><h2>Your household plan</h2>{#if state?.periodEnd}<small>Paid period ends {new Date(state.periodEnd).toLocaleDateString()}</small>{:else}<small>{freeAllowance} included. No card needed.</small>{/if}</div><strong>{hostedPlans.find(plan=>plan.id===state?.plan)?.name||'Free'}</strong></div>
       {#if used!==undefined&&storage?.quota}<p class="plan-usage"><strong>{bytes(used)}</strong> of {bytes(storage.quota)} used</p><div class="meter" role="meter" aria-label="Household managed storage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,used/storage.quota*100)} aria-valuetext={bytes(used)+' of '+bytes(storage.quota)+' used'}><i style:--fill={Math.min(100,used/storage.quota*100)/100}></i></div>{/if}
+      {#if usage&&used!==undefined&&storage?.quota}
+        <div class="member-usage">
+          <h3 id="member-usage-title">Storage by member</h3>
+          <p>Your plan covers everyone’s openBacky storage together, including Trash and unfinished uploads. Your own storage (BYO) is not counted.</p>
+          <!-- role=list keeps the list and its name in Safari, which drops both for unstyled lists. -->
+          <ul role="list" aria-labelledby="member-usage-title">
+            {#each usage.members as member (member.id)}<li><span class="who"><span class="name">{member.name}</span>{#if member.you}<span class="tag">You</span>{/if}{#if member.disabled}<span class="tag">Not active</span>{/if}{#if member.name!==member.email}<small>{member.email}</small>{/if}</span><strong>{bytes(member.bytes)}</strong></li>{/each}
+            {#if usage.otherBytes>0}<li><span class="who"><span class="name">Other household storage</span></span><strong>{bytes(usage.otherBytes)}</strong></li>{/if}
+          </ul>
+          <div class="member-total"><span>Household total</span><strong>{bytes(used)} of {bytes(storage.quota)}</strong></div>
+        </div>
+      {/if}
       {#if storage?.giftBytes}<p class="plan-usage">Includes a storage gift of {allowanceLabel(storage.giftBytes)}.</p>{/if}
       <p class="plan-includes"><span>Room for <strong>{current?.members||1}</strong> {current?.members===1||!current?'member':'members'}</span><span><strong>Full-quality</strong> originals</span><span><strong>Private</strong> sharing</span></p>
     </div>
@@ -98,6 +112,11 @@
   .billing{max-width:980px;padding:0 0 40px;color:var(--ink)}
   .billing-intro{padding:20px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);margin-bottom:16px}.current-plan{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:14px;align-items:center}.billing-intro h2{font-size:1.125rem;font-weight:650;margin:0}.current-plan small{display:block;margin-top:2px;font-size:.8125rem;color:var(--muted)}.current-plan>strong{padding:4px 12px;background:var(--tint);color:var(--accent);border-radius:var(--radius-pill);font-size:.875rem;font-weight:650}
   .plan-usage{font-size:1rem;color:var(--muted);margin:18px 0 10px;font-variant-numeric:tabular-nums}.plan-usage strong{font-size:1.5rem;font-weight:650;color:var(--ink)}.billing-intro .meter{height:6px}
+  .member-usage{margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line)}.member-usage h3{font-size:1rem;font-weight:650;margin:0}.member-usage>p{font-size:.8125rem;line-height:1.5;color:var(--muted);margin:4px 0 10px}
+  .member-usage ul{list-style:none;margin:0;padding:0;display:grid}.member-usage li{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.875rem}
+  .member-usage .who{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}.member-usage .name{overflow-wrap:anywhere}.member-usage small{flex-basis:100%;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}.member-usage .tag{font-size:.75rem;font-weight:650;color:var(--muted)}
+  .member-usage strong{flex:none;font-weight:650;font-variant-numeric:tabular-nums}
+  .member-total{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:9px 0 0;font-size:.875rem;font-weight:650;color:var(--ink)}
   .plan-includes{display:flex;flex-wrap:wrap;gap:6px 20px;margin:14px 0 0;font-size:.875rem;color:var(--muted)}.plan-includes strong{color:var(--ink);font-weight:650}
   .sandbox,.permission{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--radius-field);margin:14px 0;font-size:.875rem;line-height:1.5}.sandbox{background:var(--gold-wash)}.permission{background:var(--tint);color:var(--ink)}.sandbox :global(svg),.permission :global(svg){flex:none;color:var(--accent)}.sandbox div{display:grid;gap:3px}.sandbox span{color:var(--ink)}
   .notice{margin:14px 0}.error{margin:14px 0}.error button{margin-left:auto;min-height:44px;font-weight:650;text-decoration:underline}

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2024", "module": "ESNext", "moduleResolution": "bundler", "strict": false, "noEmit": true,
+    "skipLibCheck": true, "lib": ["ES2024", "DOM", "DOM.Iterable"], "types": [], "allowImportingTsExtensions": true
+  },
+  "files": ["worker-configuration.d.ts", "cloudflare/env.d.ts"],
+  "include": ["cloudflare/**/*.ts"]
+}

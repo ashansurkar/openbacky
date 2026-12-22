@@ -14,7 +14,6 @@ export function mediaServerOptions(run:typeof processJob=processJob,readSource:t
 let tail=Promise.resolve(),queueDepth=0;
 const enqueue=async<T>(task:()=>Promise<T>)=>{let release!:()=>void;const previous=tail;tail=new Promise<void>(resolve=>release=resolve);queueDepth++;await previous;try{return await task();}finally{queueDepth--;release();}};
 return {
-  port: 8080,
   maxRequestBodySize: 131_072,
   routes: {
     '/health': () => Response.json({ ok: true, queueDepth, decoders: ['bun-image', 'ffmpeg', 'pdftoppm'] }),
@@ -75,6 +74,27 @@ return {
       return new Response(stream,{headers:{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'}});
     } }
   },
-  fetch: () => new Response('Not found', { status: 404 })
+  fetch: () => new Response('Not found', { status: 404 }),
+  // Whether a job is running or queued; serveMedia waits for this before exiting on SIGTERM.
+  busy: () => queueDepth > 0
 };}
-if(import.meta.main)Bun.serve(mediaServerOptions());
+// The container entrypoint. Cloudflare sends SIGTERM on image rollouts and host maintenance (idle sleep uses SIGKILL).
+// Bun is PID 1 there and ignored SIGTERM without a handler, so even an idle instance waited for the platform's SIGKILL.
+// On SIGTERM keep serving, as the old image did until SIGKILL, until no job is running or queued; then a graceful stop
+// lets in-flight requests and response bodies finish before the exit. A rollout allows 15 minutes after SIGTERM, so give
+// up just before that. A second signal exits at once.
+export function serveMedia(port=8080,{busy=()=>false,...options}:ReturnType<typeof mediaServerOptions>=mediaServerOptions()){
+  // development:false keeps uncaught errors to a plain 500. Without NODE_ENV, Bun 1.4 would serve its HTML error page,
+  // which includes the error message.
+  const server=Bun.serve({...options,port,development:false});
+  let stopping=false;
+  const shutdown=()=>{
+    if(stopping)process.exit(1);
+    stopping=true;console.info(JSON.stringify({event:'media_container_stopping',busy:busy()}));
+    setTimeout(()=>{console.error(JSON.stringify({event:'media_container_stop_timeout'}));process.exit(1);},840_000).unref();
+    const idle=setInterval(()=>{if(busy())return;clearInterval(idle);server.stop().then(()=>process.exit(0),()=>process.exit(1));},250);
+  };
+  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
+  return server;
+}
+if(import.meta.main)serveMedia();

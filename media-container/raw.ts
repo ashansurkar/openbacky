@@ -1,6 +1,6 @@
 import { open, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import sharp from 'sharp';
+import sharp, {type ResizeOptions} from 'sharp';
 import {IMAGE_PIXEL_LIMIT,LEGACY_VIEWER} from './preview-contract';
 import {MAX_PHOTO_EDGE,MAX_PHOTO_PIXELS} from './photo-edit/recipe';
 
@@ -83,7 +83,7 @@ async function embedded(source:string,environment:string,enough=RAW_PREVIEW_MIN_
  * that has none. The JPEG is re-encoded only for that or to resize it (when `resize` returns a box for its size);
  * otherwise the camera's bytes are kept as they are. Returns the JPEG's metadata and the orientation it now carries.
  */
-async function writeEmbedded(bytes:Buffer,file:string,rawOrientation:number|null,resize:(width:number,height:number)=>sharp.ResizeOptions|null){
+async function writeEmbedded(bytes:Buffer,file:string,rawOrientation:number|null,resize:(width:number,height:number)=>ResizeOptions|null){
   const jpeg=sharp(bytes,{limitInputPixels:RAW_DECODE_PIXEL_LIMIT,failOn:'error'}),metadata=await jpeg.metadata();
   const orientation=metadata.orientation||rawOrientation,box=resize(metadata.width,metadata.height);
   if(box)jpeg.resize(box);
