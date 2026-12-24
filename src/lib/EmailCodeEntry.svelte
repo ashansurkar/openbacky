@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import {ArrowUpRight} from '@lucide/svelte';
-  import WhaleLoader from './WhaleLoader.svelte';
+  import BusyRing from './BusyRing.svelte';
   export let email:string;
   export let busy=false;
   export let error='';
@@ -41,7 +41,7 @@
   </span></label>
   <p id="email-code-help" class="field-help">Paste the code from your email. Keep this screen open. The code expires in 10 minutes.</p>
   {#if error}<div id="email-code-error" class="error" role="alert">{error}</div>{/if}
-  <button class="primary wide" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={20}/>{/if}{busy?'Verifying…':'Continue'}<ArrowUpRight size={18} aria-hidden="true"/></button>
+  <button class="primary wide" disabled={busy} aria-busy={busy||undefined}>{#if busy}<BusyRing/>{/if}{busy?'Verifying…':'Continue'}<ArrowUpRight size={18} aria-hidden="true"/></button>
 </form>
 {#if waiting}<p class="code-nudge" role="note"><strong>Nothing yet?</strong> Check spam and promotions, and that the address is right.</p>{/if}
 <button class="secondary wide" disabled={busy||seconds>0} onclick={()=>void onResend()}>{seconds>0?`Send a new code in ${seconds}s`:'Send a new code'}</button>

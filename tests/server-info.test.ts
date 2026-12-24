@@ -10,6 +10,8 @@ import {HOSTED_RUNTIME,hostedModule} from './runtimes';
 mock.module('cloudflare:workers',()=>({DurableObject:class{},WorkerEntrypoint:class{}}));
 const worker=HOSTED_RUNTIME?(await hostedModule('../cloudflare/worker.ts')).default:null;
 const version=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
+// Hosted runs main, so it reports the self-hosted release that main names.
+const release=JSON.parse(readFileSync(new URL('../self-hosted-release.json',import.meta.url),'utf8')).version;
 const shape=(info:ServerInfo)=>{
  expect(Object.keys(info).sort()).toEqual(['edition','features','nativeContract','origin','product','revision','version']);
  expect(Object.keys(info.features).sort()).toEqual(['deviceBackup','emailSignIn','googleSignIn','homeRoutes','nativePush','passkeys']);
@@ -59,7 +61,8 @@ test.skipIf(!HOSTED_RUNTIME)('the hosted Worker describes itself with its config
  const plain=await call({PUBLIC_ORIGIN:'https://app.example.test/'});
  expect(plain.status).toBe(200);expect(plain.headers.get('cache-control')).toBe('no-store');
  const info=await plain.json() as ServerInfo;shape(info);
- expect(info).toMatchObject({edition:'hosted',version,origin:'https://app.example.test',features:{deviceBackup:true,nativePush:false,passkeys:false,googleSignIn:false,homeRoutes:false}});
+ // Only the deploy build knows the commit, so the unbundled Worker reports none.
+ expect(info).toMatchObject({edition:'hosted',version:release,revision:null,origin:'https://app.example.test',features:{deviceBackup:true,nativePush:false,passkeys:false,googleSignIn:false,homeRoutes:false}});
  const configured=await (await call({PUBLIC_ORIGIN:'https://app.example.test',BETTER_AUTH_SECRET:'s'.repeat(40),AUTH_PROVIDER:'magic',GOOGLE_WEB_CLIENT_ID:'123456-abcdef.apps.googleusercontent.com'})).json() as ServerInfo;
  expect(configured.features.passkeys).toBe(true);expect(configured.features.googleSignIn).toBe(true);
 });

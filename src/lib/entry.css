@@ -41,7 +41,7 @@ main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in
 main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*).secondary{min-height:48px;border:1px solid var(--control);background:var(--surface)!important;color:var(--accent)!important}
 main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*).secondary:hover:not(:disabled){background:var(--tint)!important}
 main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*):is(.primary,.secondary):active:not(:disabled){transform:scale(.98)}
-main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*):is(.primary,.secondary):disabled{opacity:.55;cursor:not-allowed}
+main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*):is(.primary,.secondary):disabled{opacity:.55;cursor:not-allowed}main.auth-entry :is(.auth-card>*,.auth-card>form>*,.auth-pane>*,.passkey-sign-in>*):is(.primary,.secondary)[aria-busy=true]:disabled{opacity:.82;cursor:progress}
 main.auth-entry :is(.primary,.secondary,.link-button):focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 main.auth-entry .wide{width:100%}
 main.auth-entry .auth-card>:is(.primary,.secondary).wide,main.auth-entry .auth-pane>.secondary.wide{margin-top:12px}

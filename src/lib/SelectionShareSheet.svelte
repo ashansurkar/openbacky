@@ -5,7 +5,7 @@
   // here: it keeps today's file sharing. Files stay where they are.
   import {Images,ImagePlus,EyeOff,Link2} from '@lucide/svelte';
   import Sheet from './shell/Sheet.svelte';
-  import WhaleLoader from './WhaleLoader.svelte';
+  import BusyRing from './BusyRing.svelte';
   import {api,type Entry} from './api';
   import {selectionShare,shareTitle,type ShareOptionId} from './selection-share';
 
@@ -49,7 +49,7 @@
     </div>
     {#if choice!=='add-album'}<label>{choice==='new-album'?'Album name':'Collection name'}<input bind:value={title} required maxlength={200}/></label>{/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-    <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={()=>open=false}>Cancel</button><button class="primary" disabled={busy||(choice!=='add-album'&&!title.trim())}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{/if}{action}</button></div>
+    <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={()=>open=false}>Cancel</button><button class="primary" disabled={busy||(choice!=='add-album'&&!title.trim())} aria-busy={busy||undefined}>{#if busy}<BusyRing/>{/if}{action}</button></div>
   </form>
 </Sheet>
 

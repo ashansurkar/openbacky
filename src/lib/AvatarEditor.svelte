@@ -3,7 +3,7 @@
   import {ImagePlus,Trash2,X} from '@lucide/svelte';
   import AppDialog from './AppDialog.svelte';
   import {api,hasAvatar,type User} from './api';
-  import WhaleLoader from './WhaleLoader.svelte';
+  import BusyRing from './BusyRing.svelte';
 
   export let user:User;
   export let onChanged:(user:User)=>void;
@@ -40,7 +40,7 @@
   <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={chooseFile}/>
   <div class="photo-options"><button type="button" class="secondary" disabled={busy} onclick={()=>fileInput?.click()}><ImagePlus size={17}/>Choose photo</button>{#if hasAvatar(user)}<button type="button" class="remove-photo" disabled={busy} onclick={remove}><Trash2 size={16}/>Remove photo</button>{/if}</div>
   {#if error}<p class="editor-error" role="alert">{error}</p>{/if}
-  <div class="editor-footer"><button type="button" class="secondary" disabled={busy} onclick={onClose}>Cancel</button><button type="button" class="primary" disabled={!source||busy} onclick={save}>{#if busy}<WhaleLoader fullscreen={false} size={17}/>{/if}Save photo</button></div>
+  <div class="editor-footer"><button type="button" class="secondary" disabled={busy} onclick={onClose}>Cancel</button><button type="button" class="primary" disabled={!source||busy} onclick={save} aria-busy={busy||undefined}>{#if busy}<BusyRing/>{/if}Save photo</button></div>
 </AppDialog>
 
 <style>

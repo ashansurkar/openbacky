@@ -64,9 +64,13 @@ On Photos home, **Highlights** sits above the date groups as a sideways row of t
 
 Videos are H.264 MP4s. A chapter whose photos are mostly portrait is vertical (720 × 1280) so it fills a phone held upright; otherwise it is landscape (1280 × 720). Each whole photo sits over a soft, dimmed copy of itself instead of flat bars. Squares do not count, and a tie stays landscape. Transitions fit within the selected pace. Music loops locally and fades out at the end. Inputs are JPEG, PNG or WebP, limited to 64 MiB and 48 megapixels each. Albums support 20 videos. Hosted households share 12 album-video render starts per UTC hour. Extra videos stay queued for the next hour. A busy encoder defers a job without consuming a start or a render attempt. Rendered files use a separate bounded video cache (256 MiB per owner, not counted towards storage plans) on the self-hosted data volume or in hosted managed storage. When it is full, a new render drops the owner's least recently played videos first, never one played or made in the last ten minutes; a dropped video is made again when someone tries to play it, or with **Make again**. Removing an album or video releases its files through background cleanup. Highlight videos rendered before stories are released the same way. The existing in-viewer slideshow remains available for instant playback.
 
-## TV slideshow through screen mirroring
+## Slideshow
 
-Open a photo or video preview in the Library, an album, or a shared collection and select **Start slideshow**. Then use your phone or computer's screen-mirroring controls to show that screen on a TV; rotate a phone to landscape for a widescreen display. The viewer asks for browser fullscreen when available and keeps pause, previous, next, and stop controls visible. Photos advance eight seconds after their preview appears; videos advance when playback ends. The slideshow follows the collection's current sort and filters, skips PDFs, and loads later pages as needed. It stops at the last photo or video. A preview that cannot be generated is shown briefly before advancing.
+Open a photo or video in the Library, an album, or a shared collection and choose **More → Slideshow**. The viewer asks for fullscreen when available and keeps pause, previous, next, and stop controls visible.
+
+Each photo stays on screen for **3 seconds** by default, starting when its preview appears. Change this under **You → Slideshow → Photo duration** on your device. Videos play to the end before the next item appears. The slideshow follows the collection's current sort and filters, skips PDFs, and loads later pages as needed. It stops at the last photo or video. A preview that cannot be generated is shown briefly before advancing.
+
+To watch on a TV, use your phone or computer's screen-mirroring controls. Rotate a phone to landscape for a widescreen display.
 
 This first version mirrors the device screen; it does not discover or connect to TVs itself. Video codecs must be playable on the controlling device. PDFs and other file types do not have a slideshow preview.
 

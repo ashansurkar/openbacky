@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import sharp from 'sharp';
-import {DEFAULT_SYNC_SETTINGS,EMPTY_COUNTS} from '../../src/lib/native-sync-contract';
+import {ANDROID_NATIVE_CONTRACT_VERSION,DEFAULT_SYNC_SETTINGS,EMPTY_COUNTS} from '../../src/lib/native-sync-contract';
 const evidence=process.env.BACKUP_EVIDENCE_DIR||'factory/evidence/device-backup-ux-0925a';
 const test=base.extend<{app:string}>({app:async({},use)=>{
   const dir=mkdtempSync(join(tmpdir(),'openbacky-backup-ui-'));let child:ChildProcess|undefined;
@@ -16,7 +16,7 @@ const test=base.extend<{app:string}>({app:async({},use)=>{
 }});
 test.use({serviceWorkers:'block'});
 async function nativeFixture(page:Page,options:{otherAccount?:boolean;limited?:boolean;failEnrollment?:boolean;deviceSessionId?:string;configured?:boolean;noAccess?:boolean;cellular?:boolean;oldCounts?:boolean;background?:boolean;library?:boolean;queuedBytes?:number}={}){
-  await page.addInitScript(({defaults,counts,options})=>{
+  await page.addInitScript(({defaults,counts,pluginVersion,options})=>{
     const w=window as any;
     const state={enrolled:!!options.configured,origin:null,deviceSessionId:options.deviceSessionId??null,settings:options.configured?{...defaults,enabled:true,destination:{connectorId:null,parentId:'fixture-phone'},sourceFolders:['external_primary:DCIM/Camera'],constraints:['unmetered','charging']}:defaults,permission:{images:options.noAccess?'none':options.limited?'selected':'full',videos:options.noAccess?'none':options.limited?'selected':'full',notifications:'granted',limitedAccess:!!options.limited},counts:options.configured?{...counts,queued:4,active:1,complete:248}:counts,lastRunAt:options.configured?Date.now():null,lastErrorCode:null,stopped:false};
     Object.assign(state,{queuedBytes:options.queuedBytes,...(options.configured?{uploadProgress:{batchId:"fixture-batch",counts:state.counts,totalFiles:253,confirmedBytes:260,totalBytes:1000,groups:[]}}:{})});
@@ -24,7 +24,7 @@ async function nativeFixture(page:Page,options:{otherAccount?:boolean;limited?:b
     const methods=['checkDeviceBackups','getCapabilities','getStatus','getSettings','updateSettings','listMediaFolders','chooseDocumentFolder','previewFolderUpload','uploadFolder','listDeviceMedia','verifyDeviceCopy','uploadDeviceMedia','requestMediaAccess','openMediaAccessSettings','completeEnrollment','pickUploads','enqueueExisting','scanNow','pause','resume','retryJobs','cancelJobs','listJobs','signOut','enableCollaborationPush','disableCollaborationPush'];
     w.Capacitor={PluginHeaders:[{name:'NativeSync',methods:[...methods.map(name=>({name,rtype:'promise'})),{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}]},{name:'App',methods:[{name:'getLaunchUrl',rtype:'promise'},{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}]},{name:'SystemBars',methods:[{name:'setStyle',rtype:'promise'}]}],nativeCallback:(plugin:string,method:string,args:any,callback:()=>void)=>{if(plugin==='App'&&method==='addListener'&&args.eventName==='backButton')w.backupFixture.pressBack=callback;return Promise.resolve('fixture-listener');},nativePromise:async(plugin:string,method:string,args:any)=>{
       if(plugin!=='NativeSync')return {};calls.push({method,args});
-      if(method==='getCapabilities')return {nativeSync:true,platform:'android',pickedUpload:true,folderBackup:true,instantFolderBackup:true,documentBackup:true,folderUploadCounts:!options.oldCounts,backgroundMatching:!!options.background,deviceLibrary:!!options.library,nativePush:{available:false}};
+      if(method==='getCapabilities')return {nativeSync:true,pluginVersion,platform:'android',pickedUpload:true,folderBackup:true,instantFolderBackup:true,documentBackup:true,folderUploadCounts:!options.oldCounts,backgroundMatching:!!options.background,deviceLibrary:!!options.library,nativePush:{available:false}};
       if(method==='listDeviceMedia')return {items:[],total:0,nextCursor:null,limitedAccess:false,origin:location.origin,deviceSessionId:state.deviceSessionId};
       if(method==='getStatus')return structuredClone(state);
       if(method==='getSettings')return structuredClone(state.settings);
@@ -41,7 +41,7 @@ async function nativeFixture(page:Page,options:{otherAccount?:boolean;limited?:b
       if(method==='cancelJobs'){const before=state.jobs??[];state.jobs=before.filter((job:any)=>job.state==='COMPLETE'||job.state==='CANCELLED'||!args.allUnfinished&&!args.ids?.includes(job.id));if(args.allUnfinished)Object.assign(state.counts,{queued:0,active:0,waiting:0,blocked:0,failed:0});return {status:'accepted',accepted:args.allUnfinished?before.length-state.jobs.length:1};}
       if(method==='listJobs'){const jobs=state.jobs??(options.configured&&state.counts.active?[{id:'fixture-upload',name:'IMG_20261020_091500.jpg',state:'UPLOADING_PARTS',mime:'image/jpeg',size:1000,confirmedOffset:260}]:[]),states=args?.states;return {jobs:Array.isArray(states)?jobs.filter((job:any)=>states.includes(job.state)):jobs,nextCursor:state.jobsCursor??null};}return {status:'accepted',accepted:0};
     }};
-  },{defaults:DEFAULT_SYNC_SETTINGS,counts:EMPTY_COUNTS,options});
+  },{defaults:DEFAULT_SYNC_SETTINGS,counts:EMPTY_COUNTS,pluginVersion:ANDROID_NATIVE_CONTRACT_VERSION,options});
   // The fixture phone belongs to the signed-in account unless a test connects it elsewhere; connecting here claims it.
   let claimed=!options.otherAccount;page.on('request',request=>{if(request.url().endsWith('/api/device-sessions/prepare'))claimed=true;});
   await page.route('**/api/device-sessions',async route=>{
@@ -178,6 +178,23 @@ test('queue clearing confirms and preserves completed backups and automatic sett
   expect(await page.evaluate(()=>(window as any).backupFixture.state.settings.enabled)).toBe(true);
 });
 
+test('backup switches keep checkbox ticks off their tracks in both themes',async({page,app})=>{
+  await page.setViewportSize({width:390,height:844});
+  await nativeFixture(page,{configured:true});await open(page,app);
+  for(const colorScheme of ['dark','light'] as const){
+    await page.emulateMedia({colorScheme});
+    await expect(page.locator('html')).toHaveAttribute('data-theme',colorScheme==='dark'?'ink':'coral');
+    const photos=page.getByRole('checkbox',{name:'Back up photos'});
+    await expect(photos).toBeChecked();
+    await expect(photos).not.toHaveCSS('background-image','none');
+    for(const name of ['Automatic backup','Wi-Fi only']){
+      const toggle=page.getByRole('switch',{name,exact:true});
+      await expect(toggle).toBeChecked();
+      await expect(toggle).toHaveCSS('background-image','none');
+    }
+  }
+});
+
 test('file type controls handle document folder cancellation and keep automatic enablement separate',async({page,app})=>{
   await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});await open(page,app);
   const photos=page.getByRole('checkbox',{name:'Back up photos',exact:true}),videos=page.getByRole('checkbox',{name:'Back up videos',exact:true}),documents=page.getByRole('checkbox',{name:'Back up documents',exact:true});
@@ -204,7 +221,9 @@ test('guided setup preselects defaults and enrolls once',async({page,app})=>{
   await expect(page.getByLabel('All local folders')).toBeChecked();await page.getByLabel('Pictures/Screenshots',{exact:true}).uncheck();
   await expect(page.getByText('1 selected folder · 128 existing items available')).toBeVisible();await capture(page,'after-mobile-folders');
   await expect(page.getByRole('switch',{name:/Back up existing and new items/})).not.toBeChecked();await page.getByRole('button',{name:'Next',exact:true}).click();await capture(page,'after-mobile-location');await page.getByRole('button',{name:'Next',exact:true}).click();await expect(page.getByLabel('Phone folder',{exact:true})).toHaveValue("Alex's phone");
-  await expect(page.getByRole('radio',{name:'Keep phone folders'})).toBeChecked();await page.getByText('More options',{exact:true}).click();await page.getByRole('switch',{name:'Create matching albums'}).check();await capture(page,'after-mobile-destination');
+  await expect(page.getByRole('radio',{name:'Keep phone folders'})).toBeChecked();await page.getByText('More options',{exact:true}).click();
+  const matching=page.getByRole('switch',{name:'Create matching albums'});
+  await matching.check();await expect(matching).toHaveCSS('background-image','none');await capture(page,'after-mobile-destination');
   await page.getByRole('button',{name:'Next',exact:true}).click();await expect(page.getByRole('dialog').getByText('New items only',{exact:true})).toBeVisible();await expect(page.getByRole('dialog').getByRole('switch',{name:'Wi-Fi only'})).toBeChecked();await capture(page,'after-mobile-review');
   await page.getByRole('button',{name:'Enable backup',exact:true}).click();await expect(page.getByText('Automatic backup is on.',{exact:true})).toBeVisible();
   await page.getByText('More backup options',{exact:true}).click();await expect(page.getByText('Power saving can pause backup even on Wi-Fi;')).toBeVisible();

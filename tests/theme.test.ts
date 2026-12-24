@@ -95,7 +95,7 @@ describe('colour themes',()=>{
     // The checkbox tick is a white data URI on the accent face, so every light theme keeps white on-accent;
     // the dark theme's bright accent takes near-black text and its own tick drawn in that colour.
     if(!isDark(id))expect(theme['--on-accent']).toBe('#ffffff');
-    else for(const state of ['checked','indeterminate'])expect(css).toMatch(new RegExp(`:root\\[data-theme=${id}\\] input\\[type=checkbox\\]:${state}\\{background-image:url\\("[^"]*stroke='%23${theme['--on-accent'].slice(1)}'`));
+    else for(const state of ['checked','indeterminate'])expect(css).toMatch(new RegExp(`:where\\(:root\\[data-theme=${id}\\]\\) input\\[type=checkbox\\]:${state}\\{background-image:url\\("[^"]*stroke='%23${theme['--on-accent'].slice(1)}'`));
   });
   test('the picker, the pre-paint script and the stylesheet agree on each theme',()=>{
     const html=readFileSync(join(root,'src/app.html'),'utf8'),script=/<script>([^<]+)<\/script>/.exec(html)![1];

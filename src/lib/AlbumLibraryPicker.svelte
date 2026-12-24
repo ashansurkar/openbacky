@@ -8,17 +8,18 @@
   import {api,allPages,type Connector,type Entry} from './api';
   import Thumbnail from './Thumbnail.svelte';
   import ContentSkeleton from './ContentSkeleton.svelte';
+  import BusyRing from './BusyRing.svelte';
   import MobileTimeline from './MobileTimeline.svelte';
   import SelectMenu from './SelectMenu.svelte';
   import {groupEntries} from './media-presentation';
   import {seekMediaDate} from './media-date-navigation';
   import {registerBackLayer} from './native-back-navigation';
-  import {pickerAddLabel,pickerItemState} from './album-add';
+  import {addingLabel,pickerAddLabel,pickerItemState} from './album-add';
   import {dragSelection} from './section-selection';
   import {createEdgeScroll,dragSelectIntent,markDragSelecting,tileAt,type Point} from './drag-select';
 
   type Candidate=Entry&{in_album?:boolean};
-  let {albumId,albumTitle,shareId='',busy=false,onAdd,onClose}:{albumId:string;albumTitle:string;shareId?:string;busy?:boolean;onAdd:(items:Candidate[])=>Promise<void>;onClose:()=>void}=$props();
+  let {albumId,albumTitle,shareId='',busy=false,progress=null,onAdd,onClose}:{albumId:string;albumTitle:string;shareId?:string;busy?:boolean;/** Photos added so far while busy. */progress?:{done:number;total:number}|null;onAdd:(items:Candidate[])=>Promise<void>;onClose:()=>void}=$props();
 
   let entries=$state<Candidate[]>([]),cursor=$state<string|null>(null),loading=$state(true),error=$state(''),query=$state(''),favourite=$state(false),recent=$state(true),storage=$state('all'),locations=$state<Connector[]>([]),selected=$state(new Set<string>()),request=$state(0),timer:ReturnType<typeof setTimeout>|undefined,sentinel=$state<HTMLElement|null>(null),root=$state<HTMLElement|null>(null);
   const sort=$derived(recent?'uploaded':'created');
@@ -116,7 +117,7 @@
   {/if}
   <div class="album-picker-bar" role="region" aria-label="Selected photos">
     <strong aria-live="polite">{chosen.length?chosen.length+' selected':'Nothing selected'}</strong>
-    <button type="button" class="primary" disabled={busy||!chosen.length} onclick={add}>{busy?'Adding…':pickerAddLabel(chosen.length,albumTitle)}</button>
+    <button type="button" class="primary" disabled={busy||!chosen.length} aria-busy={busy||undefined} onclick={add}>{#if busy}<BusyRing/>{/if}{busy?addingLabel(progress):pickerAddLabel(chosen.length,albumTitle)}</button>
   </div>
 </section>
 

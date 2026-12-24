@@ -1,7 +1,7 @@
 <script lang="ts">
   import {api,hasAvatar,type User} from './api';
   import {Camera,Trash2} from '@lucide/svelte';
-  import WhaleLoader from './WhaleLoader.svelte';
+  import BusyRing from './BusyRing.svelte';
   export let user:User;
   export let onChanged:(user:User)=>void;
   export let onboarding=false;
@@ -16,6 +16,6 @@
   <label>Display name<input bind:value={displayName} maxlength="80" autocomplete="name" required/></label>
   <label>Username<input bind:value={username} minlength="3" maxlength="30" pattern={usernamePattern} autocomplete="username" required/><small>3–30 lowercase letters, numbers, dots, dashes or underscores.</small></label>
   {#if error}<div class="error" role="alert">{error}</div>{/if}
-  <button class="primary" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{/if}{onboarding?'Continue to library':'Save profile'}</button>
+  <button class="primary" disabled={busy} aria-busy={busy||undefined}>{#if busy}<BusyRing/>{/if}{onboarding?'Continue to library':'Save profile'}</button>
 </form>
 <style>.profile-form,.onboarding-form{max-width:560px;padding:24px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);display:grid;gap:18px}.onboarding-form{padding:0;border:0;background:transparent}.identity-heading{display:flex;align-items:flex-start;gap:16px}.identity-heading>div{min-width:0}.identity-heading h2{margin:0;font-size:1.125rem;font-weight:650}.identity-heading p{font-size:.875rem;margin-top:6px;color:var(--muted);line-height:1.5}.profile-photo{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:0 0 auto;background:var(--tint);color:var(--accent);font-size:1.5rem;font-weight:650}.profile-photo img{width:100%;height:100%;object-fit:cover}.photo-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.photo-button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 16px;border:1.5px solid var(--control);border-radius:var(--radius-pill);color:var(--ink);font-size:.875rem;font-weight:600;cursor:pointer;background:var(--surface)}.photo-button:hover{background:var(--tint)}.photo-button:focus-within,.photo-button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.photo-button input{display:none}.profile-form>label,.onboarding-form>label{display:grid;gap:7px;font-weight:600}.profile-form>label input,.onboarding-form>label input{border-radius:var(--radius-field)}.profile-form>label small,.onboarding-form>label small{display:block;color:var(--muted);font-size:.8125rem;font-weight:400}.profile-form>button,.onboarding-form>button{justify-self:start}.onboarding-form>button{width:100%}</style>

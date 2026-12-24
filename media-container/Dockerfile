@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.0-debian AS dependencies
+FROM oven/bun:1.5.0-debian AS dependencies
 WORKDIR /app
 COPY media-container/package.json media-container/bun.lock ./
 RUN bun install --frozen-lockfile --production

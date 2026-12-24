@@ -298,6 +298,10 @@ test('album members play the shared story; the owner can stop sharing it and lea
    await page.getByRole('button',{name:'Album videos',exact:true}).click();
    const sharing=page.getByRole('switch',{name:/Share with album members/});
    await expect(sharing).toBeChecked();
+   await expect(sharing).toHaveCSS('background-image','none');
+   await page.emulateMedia({colorScheme:'dark'});
+   await expect(page.locator('html')).toHaveAttribute('data-theme','ink');
+   await expect(sharing).toHaveCSS('background-image','none');
    await page.getByText('Photos in this highlight',{exact:true}).click();
    await page.screenshot({path:info.outputPath('owner-sheet.png')});
    await sharing.uncheck();await expect(sharing).not.toBeChecked();

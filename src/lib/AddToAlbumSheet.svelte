@@ -10,10 +10,10 @@
   import {Plus,Search,Check,ImagePlus,Share2,FolderOpen} from '@lucide/svelte';
   import Sheet from './shell/Sheet.svelte';
   import ShareCheck from './ShareCheck.svelte';
-  import WhaleLoader from './WhaleLoader.svelte';
+  import BusyRing from './BusyRing.svelte';
   import SegmentedControl from './SegmentedControl.svelte';
   import {api,allPages,type Entry} from './api';
-  import {addButtonLabel,addSummary,addToAlbums,addableAlbums,albumAddPlan,albumSheetTitle,failedItems,skippedNote,transferButtonLabel,transferNote,transferSheetTitle,transferSummary,type AlbumChoice,type AlbumAddResult,type AlbumTransfer,type TransferMode} from './album-add';
+  import {addButtonLabel,addingLabel,addSummary,addToAlbums,addableAlbums,albumAddPlan,albumSheetTitle,failedItems,skippedNote,transferButtonLabel,transferNote,transferSheetTitle,transferSummary,type AlbumChoice,type AlbumAddResult,type AlbumTransfer,type TransferMode} from './album-add';
 
   let {open=$bindable(false),items,userId,origin=null,transfer,onDone=()=>{},onOpenAlbum=()=>{},onShareAlbum,onShareJustThese}:{
     open?:boolean;items:Entry[];userId:string;origin?:HTMLElement|null;transfer?:AlbumTransfer;
@@ -22,7 +22,7 @@
 
   let albums=$state<AlbumChoice[]>([]),loading=$state(false),loadError=$state(''),query=$state(''),chosen=$state<string[]>([]),creating=$state(false),newTitle=$state(''),busy=$state(false),error=$state(''),results=$state<AlbumAddResult[]|null>(null),created=$state<AlbumChoice|null>(null),nameInput=$state<HTMLInputElement|null>(null),shown=$state<Entry[]>([]),wasOpen=false;
   // The items (and what may move) are kept from when the sheet opened: the page clears its selection after adding.
-  let mode=$state<TransferMode>('copy'),movable=$state<string[]>([]),others=$state(0),moved=$state<{removed:number;failed:number}|null>(null);
+  let progress=$state({done:0,total:0}),mode=$state<TransferMode>('copy'),movable=$state<string[]>([]),others=$state(0),moved=$state<{removed:number;failed:number}|null>(null);
   const plan=$derived(albumAddPlan(shown));
   const moving=$derived(!!transfer&&mode==='move');
   const sending=$derived(moving?plan.media.filter(item=>movable.includes(item.id)):plan.media);
@@ -39,11 +39,12 @@
   function toggle(id:string){if(moving){chosen=[id];creating=false;return;}chosen=chosen.includes(id)?chosen.filter(value=>value!==id):[...chosen,id];}
   function chooseMode(value:TransferMode){mode=value;if(value==='move'&&chosen.length+(creating?1:0)>1){chosen=chosen.slice(0,1);creating=false;}}
   async function submit(event:SubmitEvent){
-    event.preventDefault();if(!ready)return;busy=true;error='';
+    event.preventDefault();if(!ready)return;busy=true;error='';progress={done:0,total:0};
     try{
       let targets=[...picked];
       if(creating&&newTitle.trim()){const made=(await api('/albums','POST',{title:newTitle.trim()})).album as AlbumChoice;created=made;targets=[made,...targets];}
-      const done=await addToAlbums(targets,sending,(path,entryId)=>api(path,'POST',{entryId}));
+      progress={done:0,total:targets.length*sending.length};
+      const done=await addToAlbums(targets,sending,async(path,entryId)=>{try{return await api(path,'POST',{entryId});}finally{progress={...progress,done:progress.done+1};}});
       if(!done.some(result=>result.added)){error=transfer?transferSummary(done,mode,transfer.from.title):addSummary(done);return;}
       // Only photos now in the other album leave this one.
       if(transfer&&moving){const failed=new Set(failedItems(done)),outcome=await transfer.onMoved(sending.filter(item=>!failed.has(item.id)).map(item=>item.id));moved={removed:outcome.removed.length,failed:outcome.failed};}
@@ -84,7 +85,7 @@
       </div>{/if}
       {#if error}<div class="error" role="alert">{error}</div>{/if}
       <p class="field-help">{transfer?(moving?'No files are deleted: only the albums change.':'No files are duplicated. Each album points at the photos where they already are.'):'Nothing is copied. Each album points at the photos where they already are.'}</p>
-      <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={()=>open=false}>Cancel</button><button class="primary" disabled={!ready}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{/if}{transfer?transferButtonLabel(picked,creating&&!!newTitle.trim(),mode):addButtonLabel(picked,creating&&!!newTitle.trim())}</button></div>
+      <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={()=>open=false}>Cancel</button><button class="primary" disabled={!ready} aria-busy={busy||undefined}>{#if busy}<BusyRing/>{/if}{busy?addingLabel(progress,transfer?(moving?'Moving':'Copying'):'Adding','Finishing…'):transfer?transferButtonLabel(picked,creating&&!!newTitle.trim(),mode):addButtonLabel(picked,creating&&!!newTitle.trim())}</button></div>
     </form>
   {/if}
 </Sheet>

@@ -825,6 +825,39 @@ test('private preview storage clears on sign out',async({page,app})=>{
   expect((await page.request.get(app.url+'/api/entries')).status()).toBe(401);
 });
 
+test('a busy button spins a ring beside its label until the request settles',async({page,app})=>{
+  await page.route('**/api/auth/setup',async route=>{await new Promise(resolve=>setTimeout(resolve,1200));return route.continue();});
+  await page.goto(app.url);await page.getByLabel('Setup key').fill('browser-setup-long-enough-key');
+  await page.getByLabel('Email',{exact:true}).fill('browser@example.com');await page.getByLabel('Password',{exact:true}).fill('browser-test-password');
+  const create=page.locator('button.primary.wide');await create.click();
+  await expect(create).toHaveAttribute('aria-busy','true',{timeout:300});await expect(create.locator('.busy-ring')).toBeVisible();await expect(create.locator('.whale-loader')).toHaveCount(0);
+  await page.screenshot({path:'factory/evidence/busy-feedback-1223a/after/create-space-busy.png'});
+  await expect(page.locator('.library-page-header').getByRole('heading',{name:'Photos',exact:true})).toBeVisible();
+});
+
+test('sign out shows Backy while it works and runs once',async({page,app})=>{
+  await setup(page,app);let logouts=0;
+  await page.route('**/api/auth/logout',async route=>{logouts++;await new Promise(resolve=>setTimeout(resolve,1500));return route.continue();});
+  if(!await page.getByRole('button',{name:'Sign out',exact:true}).isVisible())await page.getByRole('button',{name:'You',exact:true}).click();
+  const signOut=page.getByRole('button',{name:'Sign out',exact:true}).first();await signOut.click();
+  await expect(page.getByRole('status',{name:'Signing out'})).toBeVisible({timeout:600});
+  await signOut.evaluate(button=>(button as HTMLButtonElement).click());
+  await expect.poll(()=>page.locator('.signing-out').evaluate(node=>getComputedStyle(node).opacity)).toBe('1');
+  await page.screenshot({path:'factory/evidence/busy-feedback-1223a/after/signing-out.png'});
+  await expect(page.getByRole('status',{name:'Signing out'})).toHaveCount(0,{timeout:10_000});await expect(page).toHaveURL(/\/login$/);expect(logouts).toBe(1);
+});
+
+test('a page restored from the back/forward cache mid sign-out loads afresh',async({page,app})=>{
+  await setup(page,app);
+  await page.route('**/api/auth/logout',()=>{/* Held: the page leaves before it answers. */});
+  if(!await page.getByRole('button',{name:'Sign out',exact:true}).isVisible())await page.getByRole('button',{name:'You',exact:true}).click();
+  await page.getByRole('button',{name:'Sign out',exact:true}).first().click();
+  await expect(page.getByRole('status',{name:'Signing out'})).toBeVisible();
+  await page.evaluate(()=>{(window as unknown as {stale?:boolean}).stale=true;setTimeout(()=>dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));});
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as {stale?:boolean}).stale??false).catch(()=>true)).toBe(false);
+  await expect(page.getByRole('status',{name:'Signing out'})).toHaveCount(0);
+});
+
 test('hosted welcome requests a private email sign-in code', async ({ page, app }, testInfo) => {
   await page.route('**/api/auth/status', route => route.fulfill({ json: { authProvider: 'magic', setupRequired: false, user: null } }));
   await page.route('**/api/auth/code', route => route.fulfill({ status: 202, json: { ok: true,challenge:'C'.repeat(43),expiresIn:600,resendAfter:60 } }));
@@ -1338,8 +1371,17 @@ test('Library and Album sort by size and filter file formats before loading more
  await expect(page.locator('.album-type-chip')).toHaveCount(0);
 });
 
-test('TV slideshow advances photos and keeps playback controls available',async({page,app},testInfo)=>{
+test('Slideshow remembers photo duration and keeps playback controls available',async({page,app},testInfo)=>{
  await setup(page,app);
+ await page.goto(app.url+'/you');
+ const duration=page.getByRole('combobox',{name:'Photo duration'});
+ await expect(duration).toHaveValue('3');
+ await duration.scrollIntoViewIfNeeded();
+ await page.screenshot({path:testInfo.outputPath('slideshow-settings.png'),scale:'css'});
+ await duration.selectOption('5');
+ await page.reload();
+ await expect(duration).toHaveValue('5');
+ await page.clock.install();
  const image=await sharp({create:{width:640,height:360,channels:3,background:'#507762'}}).png().toBuffer();
  const uploadedEntries:any[]=[];
  for(const name of ['first-slide.png','second-slide.png']){
@@ -1357,17 +1399,22 @@ test('TV slideshow advances photos and keeps playback controls available',async(
  await page.getByRole('button',{name:'More actions',exact:true}).click();await page.getByRole('button',{name:'Start slideshow'}).click();
  await expect(page.locator('.media-viewer')).toHaveClass(/presenting/);
  await expect(page.getByRole('group',{name:'Slideshow controls'})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'More',exact:true})).toBeHidden();
  await page.screenshot({path:testInfo.outputPath('after-slideshow.png')});
  await page.getByRole('button',{name:'Pause slideshow'}).click();
- await page.waitForTimeout(8300);
+ await page.clock.fastForward(5500);
  await expect(page.locator('#media-title')).toHaveText('second-slide.png');
  await page.getByRole('button',{name:'Next slide'}).click();
  await expect(page.locator('#media-title')).toHaveText('first-slide.png');
  await expect(page.getByRole('button',{name:'Resume slideshow'})).toBeVisible();
  await page.getByRole('button',{name:'Previous slide'}).click();
  await expect(page.locator('#media-title')).toHaveText('second-slide.png');
+ await expect(page.locator('.media-stage .thumbnail img.ready')).toBeVisible();
  await page.getByRole('button',{name:'Resume slideshow'}).click();
- await expect(page.locator('#media-title')).toHaveText('first-slide.png',{timeout:12000});
+ await page.clock.fastForward(4000);
+ await expect(page.locator('#media-title')).toHaveText('second-slide.png');
+ await page.clock.fastForward(1100);
+ await expect(page.locator('#media-title')).toHaveText('first-slide.png',{timeout:2000});
  await page.keyboard.press('ArrowLeft');
  await expect(page.locator('#media-title')).toHaveText('second-slide.png');
  await page.getByRole('button',{name:'Stop slideshow'}).click();
@@ -1384,24 +1431,31 @@ test('PDF preview does not offer slideshow',async({page,app})=>{
  await page.getByRole('button',{name:'More actions',exact:true}).click();await expect(page.getByRole('dialog',{name:'More'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Start slideshow'})).toHaveCount(0);
 });
-test('TV slideshow advances after a video finishes',async({page,app},testInfo)=>{
- test.skip(testInfo.project.name!=='chromium');
+test('Slideshow advances from a photo through a video to the last photo automatically',async({page,app},testInfo)=>{
+ test.skip(!['chromium','mobile-webkit'].includes(testInfo.project.name));
  await setup(page,app);
  const photo=await sharp({create:{width:640,height:360,channels:3,background:'#507762'}}).png().toBuffer();
  expect((await page.request.put(app.url+'/api/upload?name=after-video.png',{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/png'},data:photo})).status()).toBe(201);
  const directory=mkdtempSync(join(tmpdir(),'openbacky-slideshow-video-'));
  try{
-  const file=join(directory,'short.mp4');execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=blue:s=640x360:d=3','-c:v','libx264','-pix_fmt','yuv420p','-y',file]);
+  const file=join(directory,'short.mp4');execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=blue:s=640x360:d=4','-c:v','libx264','-pix_fmt','yuv420p','-y',file]);
   expect((await page.request.put(app.url+'/api/upload?name=short.mp4',{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'video/mp4'},data:readFileSync(file)})).status()).toBe(201);
  }finally{rmSync(directory,{recursive:true,force:true});}
+ expect((await page.request.put(app.url+'/api/upload?name=before-video.png',{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/png'},data:photo})).status()).toBe(201);
  await page.goto(app.url+'/library?mode=media');
- await page.getByRole('button',{name:'Preview short.mp4',exact:true}).click();
+ await page.getByRole('button',{name:'Preview before-video.png',exact:true}).click();
+ await expect(page.locator('.media-stage .thumbnail img.ready')).toBeVisible();
  await page.getByRole('button',{name:'More actions',exact:true}).click();
  await page.getByRole('button',{name:'Start slideshow'}).click();
- const player=page.locator('.custom-video');await expect(player).toBeVisible();
- await player.locator('video').evaluate(node=>{const media=node as HTMLVideoElement;media.muted=true;return media.play();});
+ await expect(page.locator('#media-title')).toHaveText('short.mp4',{timeout:5500});
+ // Read the position before the viewer handles the event and unloads the video.
+ const played=await page.locator('.custom-video video').evaluate(node=>new Promise<number>(resolve=>{
+  node.addEventListener('ended',()=>resolve((node as HTMLVideoElement).currentTime),{capture:true,once:true});
+ }));
+ expect(played).toBeGreaterThan(3);
  await expect(page.locator('#media-title')).toHaveText('after-video.png',{timeout:20000});
  await expect(page.locator('.media-viewer')).toHaveClass(/presenting/);
+ await expect(page.getByRole('button',{name:'Resume slideshow'})).toBeVisible();
 });
 test('Albums list offers sorting and date grouping',async({page,app})=>{
  await setup(page,app);

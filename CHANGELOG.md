@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 — 2026-12-24
+
+- **Choose how long photos stay on screen.** In the viewer, choose **More → Slideshow** to play
+  photos and videos in order. Each photo now stays on screen for 3 seconds by default. Under
+  **You → Slideshow → Photo duration**, choose from 1 to 60 seconds, including the previous
+  8 seconds. The setting is saved on this device. Videos play to the end.
+- Adding photos to an album now shows how many have been added. Signing out and other actions
+  show progress while you wait.
+- The database stays at schema 55. To return to 0.4.2, set `OPENBACKY_VERSION=0.4.2` and redeploy.
+
 ## 0.4.2 — 2026-12-22
 
 - **One storage allowance for the household.** `STORAGE_QUOTA_BYTES` now limits everyone's files on the

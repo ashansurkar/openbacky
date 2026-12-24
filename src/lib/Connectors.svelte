@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Cloud, HardDrive, Plus, ArrowUpRight, ArrowLeft, Check, ShieldCheck, KeyRound, X, RefreshCw, FolderOpen, Unplug, ChevronRight } from '@lucide/svelte';
   import {tick} from 'svelte';
-  import WhaleLoader from './WhaleLoader.svelte';
+  import BusyRing from './BusyRing.svelte';
   import { api, bytes, date, type Connector } from './api';
   import {connectorProviders as providers,connectorProviderName} from './connector-providers';
   import SelectMenu from './SelectMenu.svelte';
@@ -68,7 +68,7 @@
       {/if}
       {#if connection.pending}<p class="connection-error">{connection.pending} object{connection.pending===1?'':'s'} awaiting removal from the provider. <button onclick={cleanup} disabled={!!actionBusy}>Retry cleanup</button></p>{/if}
       <div class="connection-detail"><span title={connection.prefix}>{connection.prefix}</span><small>Last checked {date(connection.checked)}</small></div>
-      <div class="connection-actions"><button onclick={()=>check(connection)} disabled={!!actionBusy}>{#if actionBusy===connection.id}<WhaleLoader fullscreen={false} size={18}/>{:else}<RefreshCw size={15}/>{/if}Test connection</button><button onclick={()=>open(connection.provider,connection)} disabled={!!actionBusy}><KeyRound size={15}/>Update credentials</button><button class="you-danger-action" onclick={()=>disconnect=connection} disabled={!!actionBusy}><Unplug size={15}/>Disconnect</button></div></article>
+      <div class="connection-actions"><button onclick={()=>check(connection)} disabled={!!actionBusy} aria-busy={actionBusy===connection.id||undefined}>{#if actionBusy===connection.id}<BusyRing/>{:else}<RefreshCw size={15}/>{/if}Test connection</button><button onclick={()=>open(connection.provider,connection)} disabled={!!actionBusy}><KeyRound size={15}/>Update credentials</button><button class="you-danger-action" onclick={()=>disconnect=connection} disabled={!!actionBusy}><Unplug size={15}/>Disconnect</button></div></article>
     {/each}
   </section>
   <div class="connector-section-title add-title"><div><h2>Add storage</h2><p>Bring your own storage. Keep one familiar workspace.</p></div></div>
@@ -89,7 +89,7 @@
       {#if provider==='s3'}<label>Endpoint URL<input type="url" bind:value={endpoint} required readonly={!!updated} placeholder="https://s3.example.com" spellcheck="false"/></label>{/if}
       <p class="field-help">This checks your credentials and available buckets. Nothing is saved until the next step succeeds.</p>
       {#if error}<div class="error" role="alert">{error}</div>{/if}
-      <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={close}>Cancel</button><button class="primary" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{/if}Check credentials<ChevronRight size={16}/></button></div>
+      <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={close}>Cancel</button><button class="primary" disabled={busy} aria-busy={busy||undefined}>{#if busy}<BusyRing/>{/if}Check credentials<ChevronRight size={16}/></button></div>
     </form>{:else}<form onsubmit={save} class="connector-form">
       <div class="credential-help"><ShieldCheck size={19}/><p>{notice}</p></div>
       {#if updated}<label>Existing private bucket<input value={updated.bucket} readonly/></label><p class="field-help">This replaces only the credentials. Your files and folder prefix stay in place.</p>
@@ -100,7 +100,7 @@
       {/if}
       <div class="probe-note"><p>Connecting writes, reads, and deletes a tiny test file in this prefix to verify access. A connection is saved only after all checks pass.</p></div>
       {#if error}<div class="error" role="alert">{error}</div>{/if}
-      <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={()=>{step=1;error='';verificationToken='';void focusStep();}}><ArrowLeft size={16}/>Back</button><button class="primary" disabled={busy}>{#if busy}<WhaleLoader fullscreen={false} size={18}/>{:else}<Check size={17}/>{/if}{updated?'Verify & update':'Connect storage'}</button></div>
+      <div class="modal-actions"><button type="button" class="secondary" disabled={busy} onclick={()=>{step=1;error='';verificationToken='';void focusStep();}}><ArrowLeft size={16}/>Back</button><button class="primary" disabled={busy} aria-busy={busy||undefined}>{#if busy}<BusyRing/>{:else}<Check size={17}/>{/if}{updated?'Verify & update':'Connect storage'}</button></div>
     </form>{/if}
   </div></div>
 {/if}

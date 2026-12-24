@@ -1,13 +1,14 @@
 <script lang="ts">
   // The You page: everything that is not a bottom-bar tab. Each row opens today's page;
   // gating comes from shell-destinations, the same rules as the wide-screen sidebar.
-  import {ChevronRight,UserRound,Smartphone,Bell,HardDrive,Copy,Trash2,House,CreditCard,Activity,ShieldCheck,Settings2,LogOut,MonitorSmartphone,MessageSquare,Lightbulb,ArrowUpRight} from '@lucide/svelte';
+  import {ChevronDown,ChevronRight,UserRound,Smartphone,Bell,HardDrive,Copy,Trash2,House,CreditCard,Activity,ShieldCheck,Settings2,LogOut,MonitorSmartphone,MessageSquare,Lightbulb,ArrowUpRight} from '@lucide/svelte';
   import {Capacitor} from '@capacitor/core';
   import {App} from '@capacitor/app';
   import {onMount} from 'svelte';
   import type {Snippet} from 'svelte';
   import {youDestinations,type DestinationContext,type DestinationId} from '$lib/shell-destinations';
   import ThemePicker from './ThemePicker.svelte';
+  import {choosePhotoDuration,photoDurations,slideshowSeconds} from '$lib/slideshow';
   import {feedbackHref,ideasBoardUrl} from '$lib/feedback';
   import {serverChoiceStatus} from '$lib/server-choice';
 
@@ -66,6 +67,27 @@
     </section>
   {/if}
   <ThemePicker/>
+  <section class="you-group slideshow" aria-labelledby="you-group-slideshow">
+    <h2 id="you-group-slideshow">Slideshow</h2>
+    <label for="photo-duration">Photo duration</label>
+    <div class="duration-field">
+      <select id="photo-duration" name="photo-duration" autocomplete="off" aria-describedby="slideshow-help" value={$slideshowSeconds} onchange={event=>choosePhotoDuration(Number(event.currentTarget.value))}>
+        {#each photoDurations as seconds}
+          <option value={seconds}>{seconds} {seconds===1?'second':'seconds'}</option>
+        {/each}
+      </select>
+      <ChevronDown size={18} aria-hidden="true"/>
+    </div>
+    <p id="slideshow-help">In the viewer, choose More → Slideshow. Videos play in full.</p>
+  </section>
   <button type="button" class="secondary you-sign-out" onclick={onSignOut}><LogOut size={18} aria-hidden="true"/>Sign out</button>
   {#if hosted||serverVersion||appVersion}<p class="you-about"><strong>openBacky</strong>{#if serverVersion}<span>{serverVersion}</span>{/if}{#if appVersion}<span>Android app {appVersion}</span>{/if}{#if homeNetwork}<span>Connected over your home network</span>{/if}</p>{/if}
 </div>
+
+<style>
+  .slideshow label{display:block;margin:0 0 8px;color:var(--muted);font-size:var(--type-small);font-weight:600}
+  .duration-field{display:grid;align-items:center;width:min(100%,20.5rem)}
+  .duration-field select{grid-area:1/1;appearance:none;min-height:48px;width:100%;padding:10px 40px 10px 12px;cursor:pointer}
+  .duration-field :global(svg){grid-area:1/1;justify-self:end;margin-inline-end:12px;pointer-events:none}
+  .slideshow p{margin:8px 0 0;color:var(--muted);font-size:var(--type-small);text-wrap:pretty}
+</style>

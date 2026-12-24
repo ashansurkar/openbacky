@@ -23,6 +23,12 @@ export function addButtonLabel(chosen:AlbumChoice[],creating:boolean){
   if(total===1&&chosen[0])return 'Add to '+chosen[0].title;
   return total?`Add to ${total} albums`:'Choose an album';
 }
+/** While photos go in one by one: "Adding 3 of 12…", then "Updating the album…" once they are all in. */
+export function addingLabel(progress:{done:number;total:number}|null|undefined,verb='Adding',finishing='Updating the album…'){
+  if(!progress?.total)return verb+'…';
+  if(progress.done>=progress.total)return finishing;
+  return progress.total>1?`${verb} ${progress.done+1} of ${progress.total}…`:verb+'…';
+}
 /** The picker's bottom bar: "Add 12 to Sunday at Gran's". */
 export const pickerAddLabel=(count:number,album:string)=>count?`Add ${count} to ${album}`:'Choose photos';
 

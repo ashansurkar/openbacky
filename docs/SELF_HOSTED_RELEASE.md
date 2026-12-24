@@ -89,6 +89,10 @@ is attached; and pushes GitHub `main` and the tag atomically. Its steps are skip
 failed run can be repeated (a leftover draft is finished), and it refuses a version that Docker Hub already has from another commit.
 A version with a hyphen, such as `0.3.1-rc.1`, is published as a GitHub pre-release and is not announced.
 
+Hosted openBacky reports the same version, from the same file, in `/api/server-info` and on the You
+page. Its `revision` is the commit each hosted deploy was built from, so it can run newer code than
+the published image while showing the same version.
+
 One-time setup in the Gitea repository settings:
 
 - Secret `DOCKERHUB_TOKEN`: a Docker Hub access token with read and write access to

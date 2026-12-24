@@ -23,6 +23,7 @@
   import type {Entry} from './api';
   import type VidstackVideo from './VidstackVideo.svelte';
   import {formatCaptureTime,relativeTime} from './media-presentation';
+  import {slideshowSeconds} from './slideshow';
   import {schedulePreviewPrefetch} from './preview-prefetch';
   import {ElementSpring,VelocityTracker,nearestDetent,presence,present,prefersReducedMotion} from './animation';
   import {viewerTile,openFromTile,closeToTile,slideOut} from './viewer-motion';
@@ -136,7 +137,13 @@
   function slideshowNext(){return nextSlide;}
   function slideshowPrevious(){return previousSlide;}
   async function advancePresentation(manual=false){if(!presenting||presentationPaused&&!manual||!slideshowNext())return;const previous=entry;try{await slideshowNext()?.();await tick();}catch{/* Keep the current slide when the next page cannot be loaded. */}if(presenting&&entry===previous)presentationPaused=true;}
-  function schedulePresentation(){clearTimeout(presentationTimer);if(!presenting||presentationPaused)return;if(kind==='video'||!previewReadyStatus)return;if(slideshowNext())presentationTimer=setTimeout(()=>void advancePresentation(),previewReadyStatus==='failed'?4000:8000);else presentationPaused=true;}
+  function schedulePresentation(){
+    clearTimeout(presentationTimer);
+    if(!presenting||presentationPaused||kind==='video'||!previewReadyStatus)return;
+    if(!slideshowNext()){presentationPaused=true;return;}
+    const delay=previewReadyStatus==='failed'?4000:$slideshowSeconds*1000;
+    presentationTimer=setTimeout(()=>void advancePresentation(),delay);
+  }
   function thumbnailSettled(status:'ready'|'failed',path:string){if(path!==endpoint('/thumbnail')||previewReadyStatus)return;releaseOpening?.();releaseOpening=undefined;previewReadyStatus=status;schedulePresentation();}
   async function startPresentation(){presenting=true;sheet='';immersive=false;presentationPaused=false;adjusting=false;closeDownloads();resetZoom();schedulePresentation();video?.resumePlayback();playNative();try{await viewerNode.requestFullscreen?.();}catch{/* The full-window viewer still works when browser fullscreen is unavailable. */}}
   function stopPresentation(){resumePlaying=false;presenting=false;presentationPaused=false;clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});}

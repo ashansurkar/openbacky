@@ -20,7 +20,8 @@
   }=$props();
 
   let shown=$state(false),dialogOpen=$state(false),sheet=$state<HTMLElement|null>(null),body=$state<HTMLElement|null>(null),handle=$state<HTMLElement|null>(null),backdrop=$state<HTMLElement|null>(null);
-  let motion:ElementSpring|undefined,content:ElementSpring|undefined,shade:ElementSpring|undefined,run=0,detent=$state<Detent>('full');
+  // fade is the sheet's opacity under reduced motion: its own spring, so no keyframe carries the transform.
+  let motion:ElementSpring|undefined,content:ElementSpring|undefined,shade:ElementSpring|undefined,fade:ElementSpring|undefined,run=0,detent=$state<Detent>('full');
   let releaseBack:(()=>void)|undefined,lowerOrigin:(()=>void)|undefined,leaveTimer:ReturnType<typeof setTimeout>|undefined,returnTo:HTMLElement|null=null;
 
   $effect(()=>{if(open)void enter();else if(shown)void leave();});
@@ -42,12 +43,14 @@
     if(!shown){returnTo=opener;shown=true;dialogOpen=true;await tick();}
     else{if(!dialogOpen&&opener)returnTo=opener;dialogOpen=true;}
     if(current!==run||!sheet||!body||!backdrop)return;
-    motion??=new ElementSpring(sheet,{},'space');content??=new ElementSpring(body,{},'fade');shade??=new ElementSpring(backdrop,{},'fade');
+    motion??=new ElementSpring(sheet,{},'space');content??=new ElementSpring(body,{},'fade');shade??=new ElementSpring(backdrop,{},'fade');fade??=new ElementSpring(sheet,{},'fade');
     lowerOrigin?.();lowerOrigin=undefined;
-    const clip=prefersReducedMotion()?null:clipToOrigin(),rest=detent==='medium'?mediumOffset():0;
-    if(!motion.animating){
+    const reduced=prefersReducedMotion(),clip=reduced?null:clipToOrigin(),rest=detent==='medium'?mediumOffset():0;
+    // Reduced motion fades the whole sheet in place; fading only its contents left an empty panel on screen.
+    if(reduced){motion.jump({y:rest});content.jump({opacity:1});if(!fade.animating){fade.jump({opacity:0});shade.jump({opacity:0});}void fade.to({opacity:1});}
+    else if(!motion.animating){
       if(clip){motion.jump({...clip,y:0});content.jump({opacity:0});}
-      else{motion.jump({y:prefersReducedMotion()?rest:sheet.offsetHeight});content.jump({opacity:prefersReducedMotion()?0:1});}
+      else{motion.jump({y:sheet.offsetHeight});content.jump({opacity:1});}
       shade.jump({opacity:0});
     }
     void shade.to({opacity:1});void content.to({opacity:1});
@@ -58,15 +61,15 @@
   async function leave(){
     const current=++run;
     dialogOpen=false;releaseBack?.();releaseBack=undefined;
-    const hide=()=>{if(current!==run)return;clearTimeout(leaveTimer);lowerOrigin?.();lowerOrigin=undefined;motion=content=shade=undefined;shown=false;};
-    if(!sheet||!motion||!content||!shade){hide();return;}
+    const hide=()=>{if(current!==run)return;clearTimeout(leaveTimer);lowerOrigin?.();lowerOrigin=undefined;motion=content=shade=fade=undefined;shown=false;};
+    if(!sheet||!motion||!content||!shade||!fade){hide();return;}
     // A closing sheet never lingers visible but inert, even when frames stop (the app in the background).
     leaveTimer=setTimeout(hide,900);
     const clip=prefersReducedMotion()?null:clipToOrigin();
     // The sheet shrinks under its origin, so the button stays on top until it is gone, wherever it lives.
     if(clip){lowerOrigin?.();lowerOrigin=keepOriginOnTop(origin);}
     void shade.to({opacity:0});
-    const done=clip?Promise.all([content.to({opacity:0},{spring:'fade-fast'}),motion.to({...clip,y:0})]).then(([,settled])=>settled):prefersReducedMotion()?content.to({opacity:0},{spring:'fade-fast'}):motion.to({y:sheet.offsetHeight});
+    const done=clip?Promise.all([content.to({opacity:0},{spring:'fade-fast'}),motion.to({...clip,y:0})]).then(([,settled])=>settled):prefersReducedMotion()?fade.to({opacity:0},{spring:'fade-fast'}):motion.to({y:sheet.offsetHeight});
     await done;
     hide();
   }

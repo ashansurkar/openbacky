@@ -202,3 +202,40 @@ test('album card titles use natural height and metadata follows from the start',
   await page.screenshot({path:evidence+'/after-'+width+'-'+info.project.name+'.png'});
  }
 });
+
+test('Albums Library picker counts photos as they go in and stays open until the album reloads',async({page,app})=>{
+ await setup(page,app);await detail(page);let posts=0;
+ await page.route('**/api/albums/'+id+'/candidates?*',route=>route.fulfill({json:{entries:[photo('c1'),photo('c2'),photo('c3')],nextCursor:null}}));
+ await page.route('**/api/albums/'+id+'/items',async route=>{posts++;await new Promise(resolve=>setTimeout(resolve,600));return route.fulfill({json:{ok:true}});});
+ await page.goto(app.url+'/albums/'+id);await page.getByRole('button',{name:'Add media',exact:true}).click();await page.getByRole('button',{name:/From your library/}).click();const dialog=page.getByRole('region',{name:/^Add photos to /});
+ for(const name of ['c1.jpg','c2.jpg','c3.jpg'])await dialog.getByRole('button',{name,exact:true}).click();
+ await dialog.getByRole('button',{name:'Add 3 to Summer memories'}).click();
+ const adding=dialog.locator('.album-picker-bar button.primary');
+ await expect(adding).toHaveAttribute('aria-busy','true',{timeout:300});await expect(adding).toHaveText(/Adding [12] of 3…/);
+ await expect(adding.locator('.busy-ring')).toBeVisible();expect(await adding.evaluate(button=>getComputedStyle(button,'::before').backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+ await page.screenshot({path:'factory/evidence/busy-feedback-1223a/after/album-picker-adding.png'});
+ await expect(adding).toHaveText('Adding 3 of 3…');
+ await expect(dialog).toHaveCount(0);await expect(page.getByText('3 photos added. Nothing was copied.')).toBeVisible();expect(posts).toBe(3);
+});
+test('with reduced motion the Add media sheet fades away whole, never an empty panel over the picker',async({page,app})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});await setup(page,app);await detail(page);
+ await page.route('**/api/albums/'+id+'/candidates?*',route=>route.fulfill({json:{entries:[photo('c1')],nextCursor:null}}));
+ await page.goto(app.url+'/albums/'+id);await page.getByRole('button',{name:'Add media',exact:true}).click();
+ await expect.poll(()=>page.locator('.shell-sheet.album-add-sheet').evaluate(node=>getComputedStyle(node).opacity)).toBe('1');
+ // Every frame until the sheet is gone: its panel must not stay opaque once its contents have faded.
+ const frames=page.evaluate(()=>new Promise<number[][]>(resolve=>{const seen:number[][]=[],start=performance.now();const step=()=>{const sheet=document.querySelector('.shell-sheet.album-add-sheet');if(!sheet||performance.now()-start>2000){resolve(seen);return;}seen.push([+getComputedStyle(sheet).opacity,+getComputedStyle(sheet.querySelector('.shell-sheet-content')!).opacity,performance.now()-start]);requestAnimationFrame(step);};requestAnimationFrame(step);}));
+ await page.getByRole('button',{name:/From your library/}).click();
+ const seen=await frames;expect(seen.filter(([sheet,content])=>sheet>.9&&content<.5)).toEqual([]);
+ await expect(page.locator('.shell-sheet.album-add-sheet')).toHaveCount(0,{timeout:900});await expect(page.getByRole('region',{name:/^Add photos to /})).toBeVisible();
+});
+
+test('adding photos to an album you just lost shows the access error, not a success',async({page,app})=>{
+ await setup(page,app);await detail(page);let lost=false;
+ await page.route('**/api/albums/'+id+'/candidates?*',route=>route.fulfill({json:{entries:[photo('c1')],nextCursor:null}}));
+ await page.route('**/api/albums/'+id+'/items',route=>{lost=true;return route.fulfill({json:{ok:true}});});
+ await page.route('**/api/albums/'+id+'?*',route=>lost?route.fulfill({status:404,json:{error:'Album not found.'}}):route.fallback());
+ await page.goto(app.url+'/albums/'+id);await page.getByRole('button',{name:'Add media',exact:true}).click();await page.getByRole('button',{name:/From your library/}).click();const dialog=page.getByRole('region',{name:/^Add photos to /});
+ await dialog.getByRole('button',{name:'c1.jpg',exact:true}).click();await dialog.getByRole('button',{name:'Add 1 to Summer memories'}).click();
+ await expect(page.getByText('Album not found.').first()).toBeVisible();await expect(dialog).toHaveCount(0);
+ await expect(page.getByText('1 photo added. Nothing was copied.')).toHaveCount(0);
+});

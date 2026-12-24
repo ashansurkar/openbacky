@@ -134,3 +134,5 @@ input[type=checkbox]{accent-color:var(--accent)}
 .storage-card small{display:block}
 
 .app-page-title .page-back{flex:0 0 44px;width:44px;min-width:44px;height:44px;padding:0}.group-date-jump{width:44px;min-width:44px;height:44px;min-height:44px}.album-group-heading .group-date-jump{padding:0}
+/* A button doing work in the background shows a BusyRing and, where it can, text that says what is happening ("Adding 3 of 12…"); it stays readable while disabled. */
+:is(.primary,.secondary)[aria-busy=true]{cursor:progress}:is(.primary,.secondary)[aria-busy=true]:disabled{opacity:.82}

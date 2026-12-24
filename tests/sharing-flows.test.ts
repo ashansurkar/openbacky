@@ -1,7 +1,7 @@
 import {receivedEntry} from '../src/lib/received';
 import {describe,expect,test} from 'bun:test';
 import {selectionShare,shareTitle} from '../src/lib/selection-share';
-import {addButtonLabel,addSummary,addToAlbums,addableAlbums,albumAddPlan,albumSheetTitle,failedItems,pickerAddLabel,pickerItemState,skippedNote,transferButtonLabel,transferNote,transferSheetTitle,transferSummary} from '../src/lib/album-add';
+import {addButtonLabel,addingLabel,addSummary,addToAlbums,addableAlbums,albumAddPlan,albumSheetTitle,failedItems,pickerAddLabel,pickerItemState,skippedNote,transferButtonLabel,transferNote,transferSheetTitle,transferSummary} from '../src/lib/album-add';
 import {albumNames,deleteAlbumWording} from '../src/lib/delete-wording';
 import {guestRows,householdGrantRows,inheritedRows,linkRows,recipientRows,rowSummary} from '../src/lib/access-rows';
 
@@ -74,6 +74,15 @@ describe('adding to albums',()=>{
     expect(pickerItemState({in_album:true},true)).toEqual({inAlbum:true,dimmed:true,selectable:false,selected:false,mark:'In album'});
     expect(pickerItemState({in_album:false},true)).toMatchObject({dimmed:false,selectable:true,selected:true,mark:''});
     expect(pickerAddLabel(12,'Sunday at Gran’s')).toBe('Add 12 to Sunday at Gran’s');
+  });
+  test('adding counts each photo, then says the album is updating',()=>{
+    expect(addingLabel(null)).toBe('Adding…');
+    expect(addingLabel({done:0,total:1})).toBe('Adding…');
+    expect(addingLabel({done:0,total:12})).toBe('Adding 1 of 12…');
+    expect(addingLabel({done:11,total:12})).toBe('Adding 12 of 12…');
+    expect(addingLabel({done:12,total:12})).toBe('Updating the album…');
+    expect(addingLabel({done:2,total:6},'Moving','Finishing…')).toBe('Moving 3 of 6…');
+    expect(addingLabel({done:6,total:6},'Copying','Finishing…')).toBe('Finishing…');
   });
 });
 
