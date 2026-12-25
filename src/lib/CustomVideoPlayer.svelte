@@ -21,6 +21,7 @@
   export let spaceId='';
   export let aspect=16/9;
   export let presentation=false;
+  export let slideshowControls:boolean|undefined=undefined;
   export let onEnded:()=>void=()=>{};
   export let fullscreenTarget:HTMLElement|undefined=undefined;
   export let controlsPinned=false;
@@ -38,7 +39,7 @@
   type Feedback={key:number;side:'back'|'center'|'forward';icon:'play'|'pause'|'back'|'forward'|'volume'|'muted';text:string};
   const preferences=loadPlayerPreferences(),sheetId=Math.random().toString(36).slice(2,8);
   let media:NativeVideo,shell:HTMLElement,controls:HTMLDivElement,qualityButton:HTMLButtonElement,hls:HLS|undefined;
-  let controlsVisible=true,controlsHovered=false,progressFrame:number|undefined;
+  let localControls=true,controlsHovered=false,progressFrame:number|undefined;
   let nativeHLS=false,preferredQuality=preferences.quality,qualityOpen=false,loadedKey='',generation=0,disposed=false;
   let posterUrl='',posterAspect=0,started=false,paused=true,buffering=false,ended=false,failed=false;
   let time=0,duration=0,volume=1,muted=false,fullscreen=false,fullscreenAvailable=false,notice='';
@@ -63,6 +64,8 @@
   $: progress=duration>0?Math.min(100,Math.max(0,shownTime/duration*100)):0;
   $: bubble=!duration?null:scrubbing?{at:progress/100,time:scrubTime}:hoverAt!==null?{at:hoverAt,time:hoverAt*duration}:null;
   $: if(paused||qualityOpen||controlsPinned)revealControls();else scheduleHide();
+  // A slideshow has one idle timer across all slides, including newly mounted videos.
+  $: controlsVisible=slideshowControls===undefined?localControls:slideshowControls||qualityOpen||scrubbing||!!notice||(paused&&started&&!ended);
   $: onControlsVisibleChange(controlsVisible);
   $: onSettingsChange(qualityOpen);
   $: trackProgress(paused,buffering,controlsVisible);
@@ -81,7 +84,7 @@
   export function closeQuality(){if(!qualityOpen)return false;qualityOpen=false;void tick().then(()=>qualityButton?.focus());return true;}
   // While playing, the glass bar and the viewer's bars fade 3 seconds after the last interaction.
   // They stay while paused, hovered, scrubbing, focused by keyboard, or while Playback is open.
-  const autoHide=createControlsTimer(()=>!paused&&!qualityOpen&&!controlsPinned&&!controlsHovered&&!scrubbing&&!disposed&&!shell?.querySelector(':focus-visible'),visible=>controlsVisible=visible);
+  const autoHide=createControlsTimer(()=>slideshowControls===undefined&&!paused&&!qualityOpen&&!controlsPinned&&!controlsHovered&&!scrubbing&&!disposed&&!shell?.querySelector(':focus-visible'),visible=>localControls=visible);
   export function revealControls(){autoHide.reveal();}
   function scheduleHide(){autoHide.schedule();}
   function formatTime(value:number){if(!Number.isFinite(value)||value<0)return '0:00';const seconds=Math.floor(value),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;return (hours?hours+':'+String(minutes).padStart(2,'0'):String(minutes))+':'+String(seconds%60).padStart(2,'0');}
@@ -202,7 +205,7 @@
     if((event.target as Element).closest('button')&&[' ','Enter'].includes(event.key))return;
     let handled=true;
     switch(event.key.toLowerCase()){
-      case ' ':case 'k':if(presentation&&event.key===' ')return;toggleWithFeedback();break;
+      case ' ':case 'k':if(slideshowControls!==undefined&&event.key===' ')return;toggleWithFeedback();break;
       case 'm':toggleMute();volumeFeedback();break;
       case 'f':void toggleFullscreen();break;
       case 'arrowleft':skip(-5);break;
@@ -267,18 +270,20 @@
     nativeHLS=!!node.canPlayType('application/vnd.apple.mpegurl');
     node.volume=preferences.volume;node.muted=preferences.muted;volume=node.volume;muted=node.muted;
     const begin=()=>{fullscreen=true;revealControls();},end=()=>{fullscreen=false;revealControls();};
-    let down:{x:number;y:number}|undefined,lastTap:{time:number;x:number;y:number;undo:()=>void}|undefined;
+    let down:{x:number;y:number}|undefined,lastTap:{time:number;x:number;y:number;undo?:()=>void}|undefined;
     const pointerDown=(event:PointerEvent)=>{if(event.isPrimary&&event.button===0)down={x:event.clientX,y:event.clientY};};
     const pointerUp=(event:PointerEvent)=>{
       const origin=down;down=undefined;if(!origin||Math.hypot(event.clientX-origin.x,event.clientY-origin.y)>=10)return;
-      if(event.pointerType!=='touch'){toggleWithFeedback();revealControls();return;}
+      // In a slideshow the viewer handles a single tap or click to reveal both bars.
+      if(event.pointerType!=='touch'){if(slideshowControls===undefined){toggleWithFeedback();revealControls();}return;}
       const box=node.getBoundingClientRect(),zone=tapZone(event.clientX-box.left,box.width),now=performance.now();
       // A second tap on an outer third skips, and takes back what the first tap did.
       if(lastTap&&zone!=='center'&&duration&&now-lastTap.time<320&&Math.hypot(event.clientX-lastTap.x,event.clientY-lastTap.y)<48){
-        lastTap.undo();lastTap={time:now,x:event.clientX,y:event.clientY,undo:()=>{}};skipTapAt=now;skip(zone==='back'?-10:10);return;
+        lastTap.undo?.();lastTap={time:now,x:event.clientX,y:event.clientY};skipTapAt=now;skip(zone==='back'?-10:10);return;
       }
       // A second tap in the centre takes back the first one too; the dblclick then toggles fullscreen.
-      if(lastTap&&zone==='center'&&now-lastTap.time<320&&Math.hypot(event.clientX-lastTap.x,event.clientY-lastTap.y)<48){lastTap.undo();lastTap=undefined;return;}
+      if(lastTap&&zone==='center'&&now-lastTap.time<320&&Math.hypot(event.clientX-lastTap.x,event.clientY-lastTap.y)<48){lastTap.undo?.();lastTap=undefined;return;}
+      if(slideshowControls!==undefined){lastTap={time:now,x:event.clientX,y:event.clientY};return;}
       // A tap plays or pauses, as a click does, and brings the controls back (user decision 2026-11-27).
       const resume=media.paused||media.ended;
       toggleWithFeedback();revealControls();
@@ -367,39 +372,42 @@
   .video-cue>span{display:grid;place-items:center;width:74px;height:74px;padding-left:4px;border-radius:50%;background:var(--player-glass);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   .video-feedback.back{right:auto;width:33.4%}.video-feedback.forward{left:auto;width:33.4%}
   .video-feedback>span{position:relative;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 16px;border-radius:26px;background:var(--player-glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:1rem;font-variant-numeric:tabular-nums;white-space:nowrap}.video-feedback b{font-weight:600}
-  /* The glass bar floats over the bottom of the picture, above the viewer's action bar when that shows
-     (--viewer-bottom-space, set by MediaViewer), and on the safe area in fullscreen. */
-  .video-controls{position:absolute;left:50%;bottom:calc(var(--viewer-bottom-space,0px) + 10px);z-index:2;box-sizing:border-box;width:min(100% - 20px,760px);padding:4px 8px 2px;border-radius:24px;background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:inset 0 0 0 1px var(--glass-line),0 10px 30px rgb(0 0 0/.28);color:#fff;translate:-50% 0}
+  /* Keep full-size hit targets above and below the narrow strip of contrast. */
+  .video-controls{--target:44px;position:absolute;left:50%;bottom:var(--viewer-bottom-space,0px);z-index:2;display:flex;align-items:center;width:min(100% - 16px,760px);color:#fff;translate:-50% 0}
+  .video-controls::before{content:'';position:absolute;inset:0;margin:auto 0;height:36px;border-radius:18px;z-index:-1;background:var(--glass);box-shadow:inset 0 0 0 1px var(--glass-line);pointer-events:none}
   .controls-hidden .video-controls{opacity:0;pointer-events:none}.controls-hidden{cursor:none}
-  .video-timeline{position:relative;height:28px;display:flex;align-items:center}
-  .timeline-track{position:absolute;left:0;right:0;height:4px;border-radius:4px;background:rgb(255 255 255/.24);overflow:hidden}.timeline-buffer,.timeline-played{position:absolute;top:0;bottom:0;border-radius:4px}.timeline-buffer{background:rgb(255 255 255/.42)}.timeline-played{left:0;width:100%;background:#fff;transform-origin:left;will-change:transform}
+  .video-timeline{position:relative;height:var(--target);display:flex;align-items:center}
+  .timeline-track{position:absolute;left:0;right:0;height:3px;border-radius:4px;background:rgb(255 255 255/.24);overflow:hidden}.timeline-buffer,.timeline-played{position:absolute;top:0;bottom:0;border-radius:4px}.timeline-buffer{background:rgb(255 255 255/.42)}.timeline-played{left:0;width:100%;background:#fff;transform-origin:left;will-change:transform}
   /* The apricot handle keeps a dark on-signal edge so it reads on white footage too. */
-  .timeline-rail{position:absolute;left:9px;right:9px;height:0;pointer-events:none;will-change:transform}.timeline-thumb{position:absolute;left:-9px;top:-9px;box-sizing:border-box;width:18px;height:18px;border:2px solid var(--on-signal);border-radius:50%;background:var(--signal);box-shadow:0 1px 6px rgb(0 0 0/.35)}
+  .timeline-rail{position:absolute;left:9px;right:9px;height:0;pointer-events:none;will-change:transform}.timeline-thumb{position:absolute;left:-7px;top:-7px;box-sizing:border-box;width:14px;height:14px;border:2px solid var(--on-signal);border-radius:50%;background:var(--signal);box-shadow:0 1px 6px rgb(0 0 0/.35)}
   .video-timeline:hover .timeline-thumb{transform:scale(1.1)}.scrubbing .timeline-thumb{transform:scale(1.3)}
   .timeline-bubble{position:absolute;bottom:calc(100% + 6px);z-index:2;padding:4px 9px;border-radius:10px;background:var(--ink);color:var(--surface);font-size:.8125rem;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;transform:translateX(-50%);pointer-events:none}
   input[type=range]{appearance:none;-webkit-appearance:none;display:block;min-width:0;min-height:0;margin:0;padding:0;cursor:pointer;accent-color:var(--accent);border:0!important;border-radius:4px;background:transparent!important;height:28px;touch-action:pan-y}
-  input.seek{position:relative;width:100%;z-index:1}input.seek::-webkit-slider-runnable-track{height:5px;background:transparent}input.seek::-moz-range-track{height:5px;background:transparent}input.seek::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:20px;height:20px;border:0;border-radius:50%;background:transparent;margin-top:-7px}input.seek::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:transparent}
-  .video-seek-row{display:flex;align-items:center;gap:10px;min-width:0;padding:0 6px}.video-seek-row .video-timeline{flex:1;min-width:0}
+  input.seek{position:relative;height:var(--target);width:100%;z-index:1}input.seek::-webkit-slider-runnable-track{height:5px;background:transparent}input.seek::-moz-range-track{height:5px;background:transparent}input.seek::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:20px;height:20px;border:0;border-radius:50%;background:transparent;margin-top:-7px}input.seek::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:transparent}
+  .video-seek-row{container:seek / inline-size;order:1;flex:1;display:flex;align-items:center;gap:6px;min-width:0}.video-seek-row .video-timeline{flex:1;min-width:0}
   .video-time{flex:none;min-width:2.6em;color:#fff;font-size:.78rem;font-weight:650;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgb(0 0 0/.4)}.video-time.total{text-align:right;color:rgb(255 255 255/.78)}
-  .video-buttons{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}.video-transport,.video-options{display:flex;align-items:center;gap:2px;min-width:0}
-  .video-buttons button{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}
-  .video-buttons button:hover:not(:disabled){background:var(--glass-hover)}.video-buttons button:disabled{opacity:.4;cursor:default}.video-buttons button:focus-visible,.video-controls input:focus-visible{outline:3px solid #fff;outline-offset:1px}
-  .video-buttons .video-play{width:48px;height:48px;min-height:48px;background:var(--on-shell);color:var(--shell)}.video-buttons .video-play:hover:not(:disabled){background:#fff}.icon-swap{display:grid;place-items:center}
+  .video-buttons{display:contents}.video-transport,.video-options{display:flex;align-items:center}.video-options{order:2}
+  .video-buttons button{position:relative;display:grid;place-items:center;flex:none;width:var(--target);height:var(--target);min-height:var(--target);padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}
+  .video-buttons button:hover:not(:disabled)::before{content:'';position:absolute;inset:calc((var(--target) - 32px)/2);border-radius:16px;background:var(--glass-hover)}
+  .video-buttons button:disabled{opacity:.4;cursor:default}.video-buttons button:focus-visible,.video-controls input:focus-visible{outline:3px solid #fff;outline-offset:-4px}
+  .icon-swap{display:grid;place-items:center}
   .video-volume{display:flex;gap:2px;align-items:center}.video-volume input{width:72px}.video-volume input::-webkit-slider-runnable-track{background:linear-gradient(90deg,#fff var(--fill,100%),rgb(255 255 255/.28) var(--fill,100%))!important}.video-volume input::-webkit-slider-thumb{border-color:transparent!important;background:#fff!important}.video-volume input::-moz-range-track{background:rgb(255 255 255/.28)!important}.video-volume input::-moz-range-progress{background:#fff!important}.video-volume input::-moz-range-thumb{border-color:transparent!important;background:#fff!important}
   .video-volume input::-webkit-slider-runnable-track,.settings-volume input::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--accent) var(--fill,100%),var(--line) var(--fill,100%))}.video-volume input::-webkit-slider-thumb,.settings-volume input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);margin-top:-5px}.video-volume input::-moz-range-track,.settings-volume input::-moz-range-track{height:6px;border-radius:6px;background:var(--line)}.video-volume input::-moz-range-progress,.settings-volume input::-moz-range-progress{height:6px;border-radius:6px;background:var(--accent)}.video-volume input::-moz-range-thumb,.settings-volume input::-moz-range-thumb{width:14px;height:14px;border:2px solid var(--surface);border-radius:50%;background:var(--accent)}
-  .video-buttons .quality-trigger{width:auto;min-width:52px;height:32px;min-height:32px;margin:6px 2px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.16);box-shadow:inset 0 0 0 1px var(--glass-line);font-size:.8125rem;font-weight:700}.video-buttons .quality-trigger::before{content:'';position:absolute;inset:-6px -2px}
-  .video-notice{margin:2px 8px 6px;color:rgb(255 255 255/.86);font-size:.8125rem;line-height:1.4}
+  .video-buttons .quality-trigger{width:auto;min-width:var(--target);padding:0 4px;font-size:.8125rem;font-weight:700}
+  .video-notice{position:absolute;bottom:100%;left:50%;translate:-50% 0;width:max-content;max-width:100%;padding:6px 12px;margin:0;background:var(--glass);border-radius:12px;color:#fff;font-size:.8125rem;line-height:1.4}
   /* The Playback sheet: quality and volume, remembered on this device. */
   .playback-settings{display:grid;gap:6px}.quality-list{display:grid;gap:6px}
   .quality-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:0 16px;border-radius:18px;background:var(--bg);color:var(--ink);font-size:1rem;font-weight:600;text-align:left}
   .quality-list button small{margin-left:auto;color:var(--muted);font-size:.8125rem;font-weight:500}.quality-list button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:700}.quality-list button[aria-pressed=true] small{color:var(--accent)}
   .quality-list button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.quality-single{margin:0 0 6px;color:var(--muted)}
   .settings-volume{display:flex;align-items:center;gap:14px;margin:10px 2px 4px;color:var(--ink)}.settings-volume input{flex:1;width:100%;height:44px}
-  .custom-video:fullscreen,.custom-video.is-fullscreen{background:#000}.custom-video.is-fullscreen .video-controls{bottom:max(14px,var(--safe-bottom,0px))}
-  /* Wide players (landscape phones, tablets, desktop) put everything on one row. */
-  @container(min-width:600px){.video-controls{display:flex;align-items:center;gap:6px;padding:4px 8px}.video-buttons{display:contents}.video-transport{order:0}.video-seek-row{order:1;flex:1}.video-options{order:2}}
+  .custom-video:fullscreen,.custom-video.is-fullscreen{background:#000}.custom-video.is-fullscreen .video-controls{bottom:max(4px,var(--safe-bottom,0px))}
+  @container(min-width:600px){.video-controls{gap:6px}.video-seek-row{gap:10px}}
   @container(max-width:599px){.video-volume>input{display:none}.video-cue>span{width:66px;height:66px}}
-  @media(pointer:coarse){.video-buttons button{width:48px;height:48px;min-height:48px}.video-timeline,input.seek{height:32px}}
+  /* On narrow screens reserve room for seeking. The slider still announces both times. */
+  @container seek (max-width:9em){.video-time.total{display:none}}
+  @container seek (max-width:6.5em){.video-time.current{display:none}}
+  @media(pointer:coarse){.video-controls{--target:48px}}
 
   @media(prefers-reduced-motion:no-preference){
     .video-controls{transition:opacity var(--spring-fade-duration,250ms) var(--spring-fade,ease-out)}

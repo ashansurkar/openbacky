@@ -133,13 +133,16 @@ body:has(.viewer-backdrop){overflow:hidden}
 /* Slideshow for screen mirroring: just the picture and its controls. */
 .presenting .viewer-chrome,.presenting .viewer-nav{display:none!important}
 .presenting .viewer-backdrop-layer{background:#000}
-.presentation-controls{position:absolute;z-index:30;left:50%;bottom:calc(18px + var(--safe-bottom,0px));display:flex;align-items:center;gap:16px;max-width:calc(100vw - 24px);padding:8px 10px 8px 18px;border-radius:24px;background:var(--surface);color:var(--ink);box-shadow:0 8px 30px rgb(0 0 0/.35);translate:-50% 0}
-.presentation-controls p{max-width:165px;margin:0;color:var(--muted);font-size:.75rem;line-height:1.35}
-.presentation-controls>div{display:flex;align-items:center;gap:3px}
-.presentation-controls button{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:14px;color:var(--ink)}
-.presentation-controls button:hover,.presentation-controls button:focus-visible{background:var(--tint)}.presentation-controls button:disabled{opacity:.35}
-.presenting .video-viewer .presentation-controls{top:calc(12px + var(--safe-top,0px));bottom:auto}
-@media(max-width:600px){.presentation-controls{flex-direction:column;gap:5px;padding:8px 12px}.presentation-controls p{max-width:none;text-align:center}}
+.presentation-controls{position:absolute;z-index:30;left:50%;bottom:calc(8px + var(--safe-bottom,0px));display:flex;align-items:center;translate:-50% 0;color:#fff}
+.presentation-controls::before{content:'';position:absolute;inset:0;margin:auto 0;height:36px;border-radius:18px;z-index:-1;background:rgb(8 20 22/.74);box-shadow:inset 0 0 0 1px rgb(255 255 255/.14)}
+.presentation-controls.idle{opacity:0;pointer-events:none}
+.presentation-controls p{position:absolute;bottom:100%;left:50%;translate:-50% 0;width:max-content;max-width:calc(100vw - 24px);padding:4px 10px;margin:0;border-radius:12px;background:rgb(8 20 22/.74);color:#fff;font-size:.8125rem;line-height:1.35;text-align:center;pointer-events:none}
+.presentation-controls button{display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:50%;color:inherit;background:transparent}
+.presentation-controls button:hover:not(:disabled){background:rgb(255 255 255/.14)}.presentation-controls button:focus-visible{outline:2px solid currentColor;outline-offset:-6px}.presentation-controls button:disabled{opacity:.4}
+.video-viewer .presentation-controls{top:calc(8px + var(--safe-top,0px));bottom:auto}
+.video-viewer .presentation-controls p{top:100%;bottom:auto}
+@media(prefers-reduced-motion:no-preference){.presentation-controls{transition:opacity var(--spring-fade-duration) var(--spring-fade)}}
+@media(forced-colors:active){.presentation-controls::before{background:Canvas;border:1px solid CanvasText}}
 
 /* Sheets: Details, More and Playback. The outer element enters through presence; the panel holds the detent. */
 .viewer-sheet-scrim{position:fixed;inset:0;z-index:6;background:color-mix(in srgb,var(--shade) 28%,transparent);opacity:0;pointer-events:none;transition:opacity var(--spring-fade-duration) var(--spring-fade)}

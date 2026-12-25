@@ -30,7 +30,7 @@
   import {clampZoom,createTapRouter,pinchZoom,toggleZoomAt,type Point,type Zoom} from './photo-zoom';
   import {viewerSheet,trapWithin} from './viewer-sheet';
   import {createViewerPreviewSession} from './viewer-preview-session';
-  import {loadPlayerPreferences,trackBottomSpace,phoneVideoWait} from './video-player';
+  import {createControlsTimer,controlsHideDelay,loadPlayerPreferences,trackBottomSpace,phoneVideoWait} from './video-player';
   import {desktopQuery} from './shell-layout';
   // The motion tokens and presence rules; the app shell may load them too, and Vite keeps one copy.
   import './animation/tokens.css';
@@ -104,7 +104,14 @@
   // rest of the viewer stays usable, so arrows, F, I and Delete work while it is open.
   let sidePanel=false;
   $: sideDetails=sidePanel&&sheet==='details';
-  function viewerActivity(event:PointerEvent){if(event.pointerType==='mouse'&&kind==='video')video?.revealControls();}
+  function viewerActivity(event:PointerEvent){
+    if(event.pointerType!=='mouse')return;
+    if(kind==='video')video?.revealControls();
+    if(presenting){
+      hoveredControlsFor=(event.target as Element).closest('.presentation-controls,.video-controls')?kind||'':'';
+      slideshowIdle.reveal();
+    }
+  }
   async function openActionDialog(action:()=>void){if(document.fullscreenElement===viewerNode){try{await document.exitFullscreen();}catch{error='Exit fullscreen to open this dialog.';return;}}action();}
   function fromSheet(action:()=>void){sheet='';void openActionDialog(action);}
   let previewSize:number|null=null,previewSizeLoading=false,previewSizeRequest=0,previewSizeTimer:ReturnType<typeof setTimeout>|undefined;
@@ -132,6 +139,19 @@
   export let onSlideshowPrevious:(()=>void)|null|undefined=undefined;
   export let onSlideshowNext:(()=>void|Promise<void>)|null|undefined=undefined;
   let presenting=false,presentationPaused=false,presentationTimer:ReturnType<typeof setTimeout>|undefined,previewReadyStatus:''|'ready'|'failed'='',viewerNode:HTMLElement;
+  let slideshowVisible=true,hoveredControlsFor='',mirrorHint=false,hintTimer:ReturnType<typeof setTimeout>|undefined;
+  // Slide changes must not restart the controls countdown or the mirroring hint.
+  const slideshowIdle=createControlsTimer(
+    ()=>presenting&&!presentationPaused&&!playbackOpen&&!hoveredControlsFor&&!viewerNode.querySelector('.presentation-controls :focus-visible,.video-controls :focus-visible'),
+    visible=>slideshowVisible=visible
+  );
+  $: if(!presenting||presentationPaused||playbackOpen)slideshowIdle.stop();
+  else slideshowIdle.reveal();
+  // Switching between photo and video moves the controls away from a stationary mouse.
+  $: if(hoveredControlsFor&&hoveredControlsFor!==kind)leaveControls();
+  $: showControls=slideshowVisible||presentationPaused||playbackOpen;
+  function wakeSlideshow(){if(presenting)slideshowIdle.reveal();}
+  function leaveControls(){hoveredControlsFor='';if(presenting)slideshowIdle.schedule();}
   $: nextSlide=onSlideshowNext===undefined?onNext:onSlideshowNext||undefined;
   $: previousSlide=onSlideshowPrevious===undefined?onPrevious:onSlideshowPrevious||undefined;
   function slideshowNext(){return nextSlide;}
@@ -145,8 +165,10 @@
     presentationTimer=setTimeout(()=>void advancePresentation(),delay);
   }
   function thumbnailSettled(status:'ready'|'failed',path:string){if(path!==endpoint('/thumbnail')||previewReadyStatus)return;releaseOpening?.();releaseOpening=undefined;previewReadyStatus=status;schedulePresentation();}
-  async function startPresentation(){presenting=true;sheet='';immersive=false;presentationPaused=false;adjusting=false;closeDownloads();resetZoom();schedulePresentation();video?.resumePlayback();playNative();try{await viewerNode.requestFullscreen?.();}catch{/* The full-window viewer still works when browser fullscreen is unavailable. */}}
-  function stopPresentation(){resumePlaying=false;presenting=false;presentationPaused=false;clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});}
+  async function startPresentation(){
+    mirrorHint=true;hintTimer=setTimeout(()=>mirrorHint=false,controlsHideDelay);
+    hoveredControlsFor='';presenting=true;sheet='';immersive=false;presentationPaused=false;adjusting=false;closeDownloads();resetZoom();schedulePresentation();video?.resumePlayback();playNative();try{await viewerNode.requestFullscreen?.();}catch{/* The full-window viewer still works when browser fullscreen is unavailable. */}}
+  function stopPresentation(){clearTimeout(hintTimer);resumePlaying=false;presenting=false;presentationPaused=false;clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});}
   function togglePresentationPause(){presentationPaused=!presentationPaused;if(presentationPaused){resumePlaying=false;clearTimeout(presentationTimer);video?.pausePlayback();nativeVideo?.pause();}else{schedulePresentation();video?.resumePlayback();playNative();}}
   function presentationEnded(){if(!presenting||presentationPaused)return;if(slideshowNext())void advancePresentation();else{presentationPaused=true;video?.pausePlayback();nativeVideo?.pause();}}
   function endpoint(action:string){return basePath+action+(query?'?'+query:'');}
@@ -575,7 +597,7 @@
     void spring.to({x:0,y:0,scale:1}).then(settled=>{if(settled)spring.clear();});
   }
   $: if(liftNode)placeStage(immersive||!immersive);
-  function focusIn(event:FocusEvent){if(kind==='video')video?.revealControls();if(immersive&&(event.target as Element)?.closest?.('.viewer-chrome'))immersive=false;}
+  function focusIn(event:FocusEvent){wakeSlideshow();if(kind==='video')video?.revealControls();if(immersive&&(event.target as Element)?.closest?.('.viewer-chrome'))immersive=false;}
   function keydown(event:KeyboardEvent){
     // The photo editor and the card designer handle their own keys (Delete, arrows, Tab).
     if(editingPhoto||makingCard)return;
@@ -589,7 +611,7 @@
     // The Mac delete key sends Backspace. Either only asks; nothing moves to Trash without the confirmation.
     else if(!presenting&&(event.key==='Delete'||event.key==='Backspace')&&onDelete&&!confirmDelete){event.preventDefault();void openActionDialog(()=>confirmDelete=true);}
     else if(kind==='image'&&!presenting&&event.key===' '&&event.target===viewerNode){event.preventDefault();immersive=!immersive;}
-    else if(presenting&&event.key===' '){event.preventDefault();togglePresentationPause();}
+    else if(presenting&&event.key===' '&&!(event.target as Element).closest('button')){event.preventDefault();togglePresentationPause();}
     else if(event.key==='ArrowLeft'&&(presenting?slideshowPrevious():onPrevious)){event.preventDefault();if(presenting)slideshowPrevious()?.();else go(-1);}
     else if(event.key==='ArrowRight'&&(presenting?slideshowNext():onNext)){event.preventDefault();if(presenting)void advancePresentation(true);else go(1);}
     else if((event.key==='+'||event.key==='=')&&kind==='image'){event.preventDefault();scale=Math.min(4,scale+.5);}
@@ -632,7 +654,7 @@
     void loadMediaInfo();if(kind==='video'){void loadPlayer();void playback();}else loading=false;
     return()=>{for(const listener of listeners)void listener.then(handle=>handle?.remove()).catch(()=>{});account?.removeEventListener('abort',resetAccountVideo);document.removeEventListener('visibilitychange',videoVisibility);document.removeEventListener('visibilitychange',photoVisibility);stopBottomSpace();desktop.removeEventListener('change',syncSide);disposed=true;removePreviewBack();systemBars?.release();systemBars=undefined;removeEventListener('resize',resize);clearTimeout(mediaTimer);clearTimeout(playbackTimer);};
   });
-  onDestroy(()=>{disposed=true;stopPhoneVideo();releaseOpening?.();taps.cancel();clearTimeout(noteTimer);viewerSession.clear();cancelPrefetch();clearTimeout(presentationTimer);closeDownloads();clearOriginal();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});});
+  onDestroy(()=>{disposed=true;slideshowIdle.stop();clearTimeout(hintTimer);stopPhoneVideo();releaseOpening?.();taps.cancel();clearTimeout(noteTimer);viewerSession.clear();cancelPrefetch();clearTimeout(presentationTimer);closeDownloads();clearOriginal();if(document.fullscreenElement===viewerNode)void document.exitFullscreen().catch(()=>{});});
   $: videoPoster=basePath&&!videoTicket&&!(loading&&isNativeSyncAvailable())?endpoint('/thumbnail'):'';
   $: actionLabel=kind==='video'?'Video actions':kind==='image'?'Photo actions':'File actions';
   $: canSlideshow=kind==='image'||kind==='video';
@@ -647,7 +669,7 @@
   }
 </script>
 <svelte:window onkeydowncapture={earlyEscape} onpointerdown={event=>{const target=event.target as Element;if(downloadsOpen&&!target.closest('.download-control,.more-sheet'))closeDownloads();}}/>
-<div class="modal-backdrop viewer-backdrop" role="presentation"><div bind:this={viewerNode} class="modal media-viewer" class:phone-navigation={phoneNavigation&&kind==='image'} class:phase-opening={viewerPhase==='opening'} class:dismissing class:immersive={chromeHidden} class:presenting class:sheet-open={!!sheet&&!sideDetails} class:details-open={sheet==='details'} class:side-panel={sidePanel} class:details-side={sideDetails} data-chrome={chromeHidden?'hidden':'shown'} data-kind={kind} role="dialog" aria-modal="true" aria-labelledby="media-title" tabindex="-1" use:focusDialog onkeydown={keydown} onpointermove={viewerActivity} onfocusin={focusIn}>
+<div class="modal-backdrop viewer-backdrop" role="presentation"><div bind:this={viewerNode} class="modal media-viewer" class:phone-navigation={phoneNavigation&&kind==='image'} class:phase-opening={viewerPhase==='opening'} class:dismissing class:immersive={chromeHidden} class:presenting class:sheet-open={!!sheet&&!sideDetails} class:details-open={sheet==='details'} class:side-panel={sidePanel} class:details-side={sideDetails} data-chrome={chromeHidden?'hidden':'shown'} data-kind={kind} role="dialog" aria-modal="true" aria-labelledby="media-title" tabindex="-1" use:focusDialog onkeydown={keydown} onpointermove={viewerActivity} onpointerleave={leaveControls} onpointerupcapture={wakeSlideshow} onkeydowncapture={wakeSlideshow} onfocusin={focusIn} onfocusout={()=>{if(presenting)slideshowIdle.schedule();}}>
   {#if editingPhoto&&canEditPhoto}{#key entry.id}{#await import('./LibraryPhotoEditor.svelte') then module}
     <module.default id={entry.id!} filename={entry.name} modified={entry.modified!} owner={editOwner} raw={rawPhoto} edited={!rawPhoto&&!!entry.edited} subject={photoSubject(entry)} onClose={()=>editingPhoto=false} onSaved={item=>{editingPhoto=false;onPhotoSaved(item);}} onEdited={photoEdited}/>
   {:catch}<div role="alert">Could not open the editor. <button onclick={()=>editingPhoto=false}>Close</button></div>{/await}{/key}{/if}
@@ -665,7 +687,7 @@
       {#if kind==='video'}
         {#if loading||(source&&!VideoComponent&&!playerLoadFailed)||(source&&(playerLoadFailed||playbackFailed)&&!nativeSource&&!nativeFailed)}{#key revision}<div class="video-stage opening-video" style={`aspect-ratio:${videoAspect}`} aria-label="Opening video…">{#if videoPoster}<Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/>{/if}</div>{/key}{/if}
         {#if playbackStatus==='failed'}<p class="viewer-status" role="status">Adaptive playback could not be prepared. Playing the original.</p>{/if}
-        {#if source&&!playbackFailed&&!playerLoadFailed&&!nativeSource&&VideoComponent}<div class="video-stage" bind:this={slideNode}>{#key entry.id||entry.name}<VideoComponent bind:this={video} {source} {playbackType} phoneFallback={!!basePath} {qualities} title={entry.name} {resumeAt} {resumePlaying} {spaceId} aspect={videoAspect} posterPath={videoPoster} presentation={presenting&&!presentationPaused} onEnded={presentationEnded} onError={playbackError} fullscreenTarget={viewerNode} controlsPinned={!!sheet||downloadsOpen||confirmDelete} onControlsVisibleChange={visible=>videoControlsVisible=visible} onSettingsChange={open=>playbackOpen=open} original={!!videoTicket||originalChosen} onOriginalChange={videoTicket?undefined:chooseOriginal} originalSize={entry.size}/>{/key}</div>{/if}
+        {#if source&&!playbackFailed&&!playerLoadFailed&&!nativeSource&&VideoComponent}<div class="video-stage" bind:this={slideNode}>{#key entry.id||entry.name}<VideoComponent bind:this={video} {source} {playbackType} phoneFallback={!!basePath} {qualities} title={entry.name} {resumeAt} {resumePlaying} {spaceId} aspect={videoAspect} posterPath={videoPoster} presentation={presenting&&!presentationPaused} slideshowControls={presenting?showControls:undefined} onEnded={presentationEnded} onError={playbackError} fullscreenTarget={viewerNode} controlsPinned={!!sheet||downloadsOpen||confirmDelete} onControlsVisibleChange={visible=>videoControlsVisible=visible} onSettingsChange={open=>playbackOpen=open} original={!!videoTicket||originalChosen} onOriginalChange={videoTicket?undefined:chooseOriginal} originalSize={entry.size}/>{/key}</div>{/if}
         {#if nativeSource&&!nativeFailed}<div class="video-stage native-video"><!-- svelte-ignore a11y_media_has_caption --><video bind:this={nativeVideo} src={nativeSource} controls playsinline preload="metadata" aria-label={entry.name} onloadedmetadata={()=>{if(nativeVideo&&resumeAt>0)nativeVideo.currentTime=resumeAt;if(!document.hidden&&!appPaused&&(presenting?!presentationPaused:resumePlaying))playNative();}} onplay={()=>nativeWantsPlay=true} onpause={()=>{if(!nativeVideo?.error)nativeWantsPlay=false;}} onplaying={()=>nativePlaying=true} onended={()=>{nativeWantsPlay=false;nativePlaying=false;presentationEnded();}} onerror={nativeVideoError}></video>{#if !nativePlaying}{#if videoPoster}<div class="native-poster"><Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/></div>{/if}<button class="native-poster-play" aria-label="Play video" onclick={()=>playNative()}><Play size={24} fill="currentColor"/></button>{/if}</div>{/if}
         {#if nativeFailed}{#if videoPoster}<Thumbnail path={videoPoster} {spaceId} variant="viewer" kind="video"/>{/if}{/if}
         {#if error}<div class="error viewer-status" role="alert">{error}<button onclick={()=>{if(playerLoadFailed)void loadPlayer();void playback(true);}}>Refresh playback</button></div>{/if}
@@ -690,7 +712,15 @@
     </div>
     {#if kind!=='video'||sidePanel}{#if onPrevious}<button class="viewer-nav previous viewer-chrome" aria-label="Previous item" title="Previous (←)" aria-keyshortcuts="ArrowLeft" onclick={(event)=>{event.stopPropagation();go(-1);}}><ChevronLeft size={22}/></button>{/if}{#if onNext}<button class="viewer-nav next viewer-chrome" aria-label="Next item" title="Next (→)" aria-keyshortcuts="ArrowRight" onclick={(event)=>{event.stopPropagation();go(1);}}><ChevronRight size={22}/></button>{/if}{/if}
     {#if kind==='pdf'&&allowDownload}<a class="button viewer-download viewer-chrome" href={resource(endpoint('/download'),spaceId)} data-sveltekit-reload><span>Original</span><Download size={17}/></a>{/if}
-    {#if presenting}<div class="presentation-controls" role="group" aria-label="Slideshow controls"><p>Mirror this screen from your device controls</p><div><button aria-label="Previous slide" disabled={!previousSlide} onclick={()=>slideshowPrevious()?.()}><ChevronLeft size={22}/></button><button aria-label={presentationPaused?'Resume slideshow':'Pause slideshow'} onclick={togglePresentationPause}>{#if presentationPaused}<Play size={22}/>{:else}<Pause size={22}/>{/if}</button><button aria-label="Next slide" disabled={!nextSlide} onclick={()=>void advancePresentation(true)}><ChevronRight size={22}/></button><button aria-label="Stop slideshow" onclick={stopPresentation}><Square size={20}/></button></div></div>{/if}
+    {#if presenting}
+      <div class="presentation-controls" class:idle={!showControls&&!(video&&videoControlsVisible)} role="group" aria-label="Slideshow controls" inert={playbackOpen}>
+        {#if mirrorHint}<p>Mirror this screen from your device controls</p>{/if}
+        <button aria-label="Previous slide" disabled={!previousSlide} onclick={()=>slideshowPrevious()?.()}><ChevronLeft size={22}/></button>
+        <button aria-label={presentationPaused?'Resume slideshow':'Pause slideshow'} onclick={togglePresentationPause}>{#if presentationPaused}<Play size={20}/>{:else}<Pause size={20}/>{/if}</button>
+        <button aria-label="Next slide" disabled={!nextSlide} onclick={()=>void advancePresentation(true)}><ChevronRight size={22}/></button>
+        <button aria-label="Stop slideshow" onclick={stopPresentation}><Square size={18}/></button>
+      </div>
+    {/if}
   </section>
   <div class="viewer-bottom viewer-chrome" inert={(!!sheet&&!sideDetails)||playbackOpen}>
     {#if originalError}<p class="viewer-status error" role="alert">{originalError}</p>{/if}

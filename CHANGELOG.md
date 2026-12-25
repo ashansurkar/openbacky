@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.4 — 2026-12-25
+
+- **See more of your videos.** The playback controls now fit on one slim row, even on phones
+  in portrait. The buttons keep their full tap areas.
+- **Slideshow controls hide after 3 seconds** and stay visible while paused. Tap or click
+  the picture, move the mouse, or use the keyboard to bring them back. Tapping a video
+  during a slideshow keeps it playing.
+- The database stays at schema 55. To return to 0.4.3, set `OPENBACKY_VERSION=0.4.3` and redeploy.
+
 ## 0.4.3 — 2026-12-24
 
 - **Choose how long photos stay on screen.** In the viewer, choose **More → Slideshow** to play

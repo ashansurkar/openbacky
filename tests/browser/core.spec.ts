@@ -1402,7 +1402,9 @@ test('Slideshow remembers photo duration and keeps playback controls available',
  await expect(page.getByRole('dialog',{name:'More',exact:true})).toBeHidden();
  await page.screenshot({path:testInfo.outputPath('after-slideshow.png')});
  await page.getByRole('button',{name:'Pause slideshow'}).click();
+ await page.mouse.move(2,2);
  await page.clock.fastForward(5500);
+ await expect(page.getByRole('group',{name:'Slideshow controls'})).toHaveCSS('opacity','1');
  await expect(page.locator('#media-title')).toHaveText('second-slide.png');
  await page.getByRole('button',{name:'Next slide'}).click();
  await expect(page.locator('#media-title')).toHaveText('first-slide.png');
@@ -1411,8 +1413,15 @@ test('Slideshow remembers photo duration and keeps playback controls available',
  await expect(page.locator('#media-title')).toHaveText('second-slide.png');
  await expect(page.locator('.media-stage .thumbnail img.ready')).toBeVisible();
  await page.getByRole('button',{name:'Resume slideshow'}).click();
+ await page.mouse.move(2,2);
  await page.clock.fastForward(4000);
  await expect(page.locator('#media-title')).toHaveText('second-slide.png');
+ const controls=page.getByRole('group',{name:'Slideshow controls'});
+ await expect(controls).toHaveClass(/idle/);
+ if(testInfo.project.name==='mobile-webkit')await page.locator('.media-stage').tap();
+ else await page.locator('.media-stage').click();
+ await expect(controls).not.toHaveClass(/idle/);
+ await expect(controls.getByText(/Mirror this screen/)).toHaveCount(0);
  await page.clock.fastForward(1100);
  await expect(page.locator('#media-title')).toHaveText('first-slide.png',{timeout:2000});
  await page.keyboard.press('ArrowLeft');
@@ -1448,12 +1457,15 @@ test('Slideshow advances from a photo through a video to the last photo automati
  await page.getByRole('button',{name:'More actions',exact:true}).click();
  await page.getByRole('button',{name:'Start slideshow'}).click();
  await expect(page.locator('#media-title')).toHaveText('short.mp4',{timeout:5500});
+ await expect(page.getByRole('group',{name:'Slideshow controls'})).toHaveClass(/idle/);
+ await expect(page.locator('.video-controls')).toHaveCSS('opacity','0');
  // Read the position before the viewer handles the event and unloads the video.
  const played=await page.locator('.custom-video video').evaluate(node=>new Promise<number>(resolve=>{
   node.addEventListener('ended',()=>resolve((node as HTMLVideoElement).currentTime),{capture:true,once:true});
  }));
  expect(played).toBeGreaterThan(3);
  await expect(page.locator('#media-title')).toHaveText('after-video.png',{timeout:20000});
+ await expect(page.getByRole('group',{name:'Slideshow controls'})).toHaveCSS('opacity','1');
  await expect(page.locator('.media-viewer')).toHaveClass(/presenting/);
  await expect(page.getByRole('button',{name:'Resume slideshow'})).toBeVisible();
 });

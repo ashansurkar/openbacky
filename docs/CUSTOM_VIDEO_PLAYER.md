@@ -1,16 +1,13 @@
 # Custom video player
 
 The shared web/PWA and Capacitor viewer uses `CustomVideoPlayer.svelte` around
-an HTML video element. By user decision on 2026-11-27 (replacing the Phase 4
-light panel under the picture), the controls are a compact **floating glass
-bar** laid over the bottom of the video: dark translucent glass (a blur with a
-dark tint) with white icons and text that read over any frame. It holds a seek
-bar with the loaded range and an apricot handle (dark on-signal edge), elapsed
-and total time, play, volume, the quality button and fullscreen. It has no
-ten-second buttons (user decision 2026-11-27, phone feedback round 2): double
-tap on the outer thirds skips, and J/L and the seek slider's Page Up/Down are
-the keyboard and non-gesture ways to skip. On a phone in portrait it is two rows (time and seek, then the
-buttons); from 600px wide (a phone in landscape, tablets, desktop) it is one row.
+an HTML video element. A single row of white controls floats over the bottom of
+the video, including on phones in portrait. The translucent dark background is
+36px tall. Buttons and the seek slider keep 44px targets, or 48px on touchscreens.
+The bar includes play, elapsed and total time, a seek slider with a buffered
+range and an apricot handle, volume, playback settings and fullscreen. Narrow
+screens hide the volume slider, then the total time and finally elapsed time as
+space runs out. Both times remain available to screen readers on the seek slider.
 The video takes the whole viewer on black; the viewer's top bar and action bar
 float over it, and the glass bar sits just above the action bar
 (`--viewer-bottom-space`, kept by `trackBottomSpace` in `video-player.ts`), or
@@ -38,9 +35,11 @@ longer imports Vidstack.
   and Home/End seek to the boundaries. The seek slider uses the same steps:
   arrows five seconds, Page Up/Down ten. Gallery navigation outside the player
   is unchanged.
-- Touch: a tap plays or pauses, like a mouse click, and brings the controls
-  back (user decision 2026-11-27); it never waits for a second tap. While
-  playing, the controls fade again after three seconds. A double tap on the left
+- A single tap or click on the picture plays or pauses the video and reveals the
+  controls. In a slideshow it only reveals the controls. The viewer uses one
+  three-second idle timer for both bars across slide changes. Space pauses or
+  resumes the slideshow when focus is on the player.
+- A double tap on the left
   or right third skips ten seconds, and a double tap in the centre toggles
   fullscreen; both take back what the first tap did, so playback carries on.
 - A decorative centre cue marks an unstarted or finished video. It is not a

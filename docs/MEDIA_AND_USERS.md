@@ -66,7 +66,7 @@ Videos are H.264 MP4s. A chapter whose photos are mostly portrait is vertical (7
 
 ## Slideshow
 
-Open a photo or video in the Library, an album, or a shared collection and choose **More → Slideshow**. The viewer asks for fullscreen when available and keeps pause, previous, next, and stop controls visible.
+Open a photo or video in the Library, an album, or a shared collection and choose **More → Slideshow**. The viewer asks for fullscreen when available. The controls hide after three seconds of inactivity and stay visible when paused. Tap or click the picture, move the mouse, or use the keyboard to bring them back. A single tap on a video keeps it playing. Use the pause button to pause the slideshow.
 
 Each photo stays on screen for **3 seconds** by default, starting when its preview appears. Change this under **You → Slideshow → Photo duration** on your device. Videos play to the end before the next item appears. The slideshow follows the collection's current sort and filters, skips PDFs, and loads later pages as needed. It stops at the last photo or video. A preview that cannot be generated is shown briefly before advancing.
 

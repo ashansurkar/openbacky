@@ -60,6 +60,8 @@ test('short clips advance smoothly and stay synchronized through seeking and pau
  expect(timing.updates).toBeGreaterThan(18);expect(timing.maxJump).toBeLessThan(.12);expect(timing.maxLag).toBeLessThan(.12);
  await page.keyboard.press('Escape');await expect(shell.getByRole('button',{name:'Playback settings'})).toBeFocused();await shell.getByRole('button',{name:'Pause video',exact:true}).click();
  await expect.poll(()=>video.evaluate(node=>(node as HTMLVideoElement).paused)).toBe(true);
+ // The pause event updates the slider and button after the media's paused flag changes.
+ await expect(shell.getByRole('button',{name:'Play video',exact:true})).toBeVisible();
  const paused=Number(await seek.inputValue());await page.waitForTimeout(250);expect(Number(await seek.inputValue())).toBeCloseTo(paused,2);
  await seek.fill('2.35');await expect.poll(()=>video.evaluate(node=>(node as HTMLVideoElement).currentTime)).toBeCloseTo(2.35,2);await expect(seek).toHaveValue('2.35');
  await seek.press('ArrowLeft');await expect.poll(()=>video.evaluate(node=>(node as HTMLVideoElement).currentTime)).toBeCloseTo(0,2);
@@ -68,8 +70,9 @@ test('short clips advance smoothly and stay synchronized through seeking and pau
 test('player layout keeps the poster and all controls usable at desktop and phone sizes',async({page,app},info)=>{
  await fixture(page,app);await expect(page.locator('.video-poster img')).toBeVisible();
  const directory=evidence+'/'+(before?'before':'after');mkdirSync(directory,{recursive:true});
- for(const [name,width,height] of [['desktop',1280,900],['mobile',390,844],['landscape',844,390]] as const){
-  await page.setViewportSize({width,height});await page.screenshot({path:join(directory,name+'-'+info.project.name+'.png')});
+ for(const [name,width,height] of [['desktop',1280,900],['mobile',390,844],['landscape',844,390],['narrow',320,568]] as const){
+  await page.setViewportSize({width,height});await page.locator('.media-viewer').focus();
+  await page.screenshot({path:join(directory,name+'-'+info.project.name+'.png'),scale:'css'});
   if(before)continue;
   const shell=page.getByRole('region',{name:'Video player: Archive sample.mp4'}),box=(await shell.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width+1);expect(box.y+box.height).toBeLessThanOrEqual(height+1);
@@ -82,8 +85,20 @@ test('player layout keeps the poster and all controls usable at desktop and phon
   // The controls are a dark glass bar floating over the picture (which takes the whole viewer), just above the action bar.
   const video=(await shell.locator('video').boundingBox())!,controls=(await shell.getByRole('group',{name:'Video controls'}).boundingBox())!;
   expect(controls.y).toBeGreaterThanOrEqual(video.y);expect(controls.y+controls.height).toBeLessThanOrEqual(video.y+video.height+1);expect(video.height).toBeGreaterThanOrEqual(height-1);
-  const glass=await shell.getByRole('group',{name:'Video controls'}).evaluate(node=>{const style=getComputedStyle(node),[r,g,b,a=1]=style.backgroundColor.match(/[\d.]+/g)!.map(Number);return{r,g,b,a,color:style.color};});
-  expect(glass.a).toBeLessThan(1);expect(Math.max(glass.r,glass.g,glass.b)).toBeLessThan(60);expect(glass.color).toBe('rgb(255, 255, 255)');
+  const glass=await shell.getByRole('group',{name:'Video controls'}).evaluate(node=>{
+   const style=getComputedStyle(node,'::before'),[r,g,b,a=1]=style.backgroundColor.match(/[\d.]+/g)!.map(Number);
+   return{r,g,b,a,height:parseFloat(style.height),color:getComputedStyle(node).color};
+  });
+  expect(glass.a).toBeGreaterThan(.5);expect(glass.a).toBeLessThan(1);expect(Math.max(glass.r,glass.g,glass.b)).toBeLessThan(60);expect(glass.color).toBe('rgb(255, 255, 255)');
+  expect(glass.height).toBeLessThanOrEqual(36);expect(controls.height).toBeLessThanOrEqual(48);
+  const seek=(await shell.getByRole('slider',{name:'Seek video'}).boundingBox())!;
+  expect(seek.width).toBeGreaterThanOrEqual(60);expect(seek.height).toBeGreaterThanOrEqual(44);
+  for(const button of await shell.getByRole('button').all()){
+   const box=(await button.boundingBox())!;
+   expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
+   expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
+   expect(Math.abs(box.y+box.height/2-seek.y-seek.height/2)).toBeLessThan(1);
+  }
   const actions=(await page.getByRole('group',{name:'Video actions'}).boundingBox())!;expect(actions.y).toBeGreaterThanOrEqual(controls.y+controls.height-1);expect(actions.y+actions.height).toBeLessThanOrEqual(height);
   await page.getByRole('button',{name:'More actions',exact:true}).click();await page.screenshot({path:join(directory,name+'-actions-'+info.project.name+'.png')});
   // The sheet springs up from the bottom edge, so measure once it settles.
@@ -160,6 +175,46 @@ test('Escape inside a fullscreen video stops the slideshow and retains the previ
  await shell.getByRole('slider',{name:'Seek video'}).press('Escape');
  await expect(viewer).not.toHaveClass(/presenting/);await expect.poll(()=>shell.locator('video').evaluate(n=>(n as HTMLVideoElement).paused)).toBe(true);
  await expect.poll(()=>page.evaluate(()=>document.fullscreenElement===null)).toBe(true);await expect(viewer).toBeVisible();
+});
+
+test('slideshow controls fade with the video and the first tap only reveals them',async({page,app},info)=>{
+ await fixture(page,app,{length:24});
+ const video=page.locator('.custom-video video'),bar=page.getByRole('group',{name:'Slideshow controls'});
+ await page.getByRole('button',{name:'More actions',exact:true}).click();
+ await page.getByRole('button',{name:'Start slideshow'}).click();
+ await expect(bar).toHaveCSS('opacity','1');
+ await expect(bar.getByText(/Mirror this screen/)).toBeVisible();
+ await page.mouse.move(2,2);
+ await expect(bar).toHaveCSS('opacity','0',{timeout:6000});
+ await expect(page.locator('.video-controls')).toHaveCSS('opacity','0');
+ if(info.project.name==='mobile-webkit')await video.tap();
+ else await video.click();
+ await expect(bar).toHaveCSS('opacity','1');
+ await expect(page.locator('.video-controls')).toHaveCSS('opacity','1');
+ await expect(bar.getByText(/Mirror this screen/)).toHaveCount(0);
+ await expect(video).toHaveJSProperty('paused',false);
+ await page.getByRole('button',{name:'Pause video',exact:true}).click();
+ await page.mouse.move(2,2);
+ await expect(video).toHaveJSProperty('paused',true);
+ await page.waitForTimeout(3300);
+ await expect(bar).toHaveCSS('opacity','1');
+ await expect(page.locator('.video-controls')).toHaveCSS('opacity','1');
+ await page.getByRole('button',{name:'Play video',exact:true}).click();
+ await expect(video).toHaveJSProperty('paused',false);
+ await bar.getByRole('button',{name:'Pause slideshow'}).click();
+ await page.mouse.move(2,2);
+ await expect(video).toHaveJSProperty('paused',true);
+ await bar.getByRole('button',{name:'Resume slideshow'}).click();
+ await page.mouse.move(2,2);
+ await expect(bar).toHaveCSS('opacity','0',{timeout:6000});
+ await page.mouse.move(20,20);
+ await expect(bar).toHaveCSS('opacity','1');
+ await page.locator('.custom-video').press('Space');
+ await expect(bar.getByRole('button',{name:'Resume slideshow'})).toBeVisible();
+ await page.locator('.custom-video').press('Space');
+ await expect(video).toHaveJSProperty('paused',false);
+ await bar.getByRole('button',{name:'Stop slideshow'}).press('Space');
+ await expect(bar).toHaveCount(0);
 });
 
 test('playback controls hide when idle and return for pointer and keyboard activity',async({page,app})=>{

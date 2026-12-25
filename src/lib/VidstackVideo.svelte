@@ -12,6 +12,7 @@
   export let spaceId='';
   export let aspect=16/9;
   export let presentation=false;
+  export let slideshowControls:boolean|undefined=undefined;
   export let onEnded:()=>void=()=>{};
   export let fullscreenTarget:HTMLElement|undefined=undefined;
   export let controlsPinned=false;
@@ -30,4 +31,4 @@
   export function revealControls(){player?.revealControls();}
 </script>
 
-<CustomVideoPlayer bind:this={player} {source} {playbackType} {qualities} {title} {onError} {resumeAt} {resumePlaying} {posterPath} {spaceId} {aspect} {presentation} {onEnded} {fullscreenTarget} {controlsPinned} {onControlsVisibleChange} {original} {onOriginalChange} {originalSize} {onSettingsChange} {phoneFallback}/>
+<CustomVideoPlayer bind:this={player} {source} {playbackType} {qualities} {title} {onError} {resumeAt} {resumePlaying} {posterPath} {spaceId} {aspect} {presentation} {slideshowControls} {onEnded} {fullscreenTarget} {controlsPinned} {onControlsVisibleChange} {original} {onOriginalChange} {originalSize} {onSettingsChange} {phoneFallback}/>
