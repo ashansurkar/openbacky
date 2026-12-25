@@ -299,7 +299,12 @@
     fullscreenAvailable=!!document.fullscreenEnabled||!!media?.webkitEnterFullscreen;
     const changed=()=>{const wasFullscreen=fullscreen;fullscreen=document.fullscreenElement===(fullscreenTarget||shell);orient(fullscreen);revealControls();if(wasFullscreen&&!fullscreen)shell?.focus({preventScroll:true});};
     const visibility=()=>{updateTime();trackProgress(paused,buffering,controlsVisible);};
-    changed();document.addEventListener('fullscreenchange',changed);document.addEventListener('visibilitychange',visibility);return()=>{stopProgress();autoHide.stop();document.removeEventListener('fullscreenchange',changed);document.removeEventListener('visibilitychange',visibility);};
+    changed();document.addEventListener('fullscreenchange',changed);document.addEventListener('visibilitychange',visibility);
+    return()=>{
+      // A slideshow can remove the player while its Playback sheet still makes the viewer inert.
+      if(qualityOpen)onSettingsChange(false);
+      stopProgress();autoHide.stop();document.removeEventListener('fullscreenchange',changed);document.removeEventListener('visibilitychange',visibility);
+    };
   });
 </script>
 

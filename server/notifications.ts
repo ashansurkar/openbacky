@@ -2,7 +2,9 @@ import type {OrganizationDB} from './organization';
 const fail=(status:number,message:string)=>Object.assign(Error(message),{status});
 const messages:Record<string,string>={'access-request':'asked to see your album','album-access':'changed your album permissions','album-shared':'shared an album with you','share-access':'changed your shared-folder permissions','access-removed':'Access was removed',reaction:'reacted to an album item','album-updated':'Album details changed','private-share':'shared something with you'};
 function contribution(row:any){const count=row.item_count||1,photos=row.photo_count||0,videos=row.video_count||0;return 'added '+(photos===count?count+' photo'+(count===1?'':'s'):videos===count?count+' video'+(count===1?'':'s'):count+' item'+(count===1?'':'s'));}
-export async function notifications(db:OrganizationDB,url:URL,method:string,actor:{id:string;household_id?:string},resolve:(kind:string,id:string)=>Promise<{title:string;path:string}|null>){
+/** `people` is set when an outside share opens the target: only the owner, and contributors it may see, are named. */
+export type NotificationTarget={title:string;path:string;people?:{owner:string;contributors:boolean}};
+export async function notifications(db:OrganizationDB,url:URL,method:string,actor:{id:string;household_id?:string},resolve:(kind:string,id:string)=>Promise<NotificationTarget|null>){
   const cutoff=Date.now()-90*86400000;
   const unread=async()=>Number((await db.get('SELECT COUNT(*) n FROM notifications WHERE recipient=? AND created>=? AND read_at IS NULL',[actor.id,cutoff]))!.n);
   const match=/^\/api\/notifications\/([0-9]+)\/read$/.exec(url.pathname);
@@ -26,7 +28,8 @@ export async function notifications(db:OrganizationDB,url:URL,method:string,acto
   // An album shared with an outside account is stored as a private share; it reads as an album share.
   for(const row of rows.slice(0,limit)){
     const target=row.target_id?await resolve(row.target_kind,row.target_id):null;
-    const person=target&&row.actor?await db.get('SELECT display_name FROM users WHERE id=? AND disabled=0',[row.actor]):null;
+    const named=!target?.people||row.actor===target.people.owner||(row.kind==='contribution'&&target.people.contributors);
+    const person=target&&row.actor&&named?await db.get('SELECT display_name FROM users WHERE id=? AND disabled=0',[row.actor]):null;
     const name=person?.display_name||null,action=row.kind==='contribution'?contribution(row):messages[row.kind]||'Activity update';
     const hasActor=['contribution','reaction','private-share','album-access','album-shared','share-access','access-request'].includes(row.kind);
     const permission=['album-access','album-shared','share-access'].includes(row.kind)?({VIEW:'Access granted: view only.',CONTRIBUTE:'Access granted: view and add files.',MANAGE:'Access granted: view, add and manage files.'} as Record<string,string>)[row.access_permission]:null;

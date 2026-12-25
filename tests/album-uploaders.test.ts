@@ -288,3 +288,35 @@ test('self-hosted upload selections preserve their batch through commit and read
  const latest=(await request('/notifications','GET',undefined,viewer)).value.notifications.find((row:any)=>row.id===rows[0].id);expect(latest).toMatchObject({count:21,revision:21,read:false});
  expect((await request('/uploads','POST',{id:uuid(),name:'invalid-batch.jpg',size:0,mime:'image/jpeg',albumId:id,notificationBatchId:'../invalid'})).status).toBe(400);
 });
+
+test('self-hosted outside album accounts hear about new photos and the album reads as recently updated',async()=>{
+ const id=await album('Shared outside'),notificationBatchId=uuid(),share=await request('/recipient-shares','POST',{albumId:id,recipientId:viewerId,permission:'CONTRIBUTE'});expect(share.status).toBe(201);
+ db.prepare('UPDATE albums SET updated=1 WHERE id=?').run(id);const before=Date.now();
+ for(let i=0;i<2;i++){const upload=await start('outside-'+i+'.jpg',owner,{albumId:id,notificationBatchId});await complete(upload);}
+ const contributions=async()=>(await request('/notifications','GET',undefined,viewer)).value.notifications.filter((row:any)=>row.kind==='contribution'&&row.created>=before);
+ const rows=await contributions();expect(rows).toHaveLength(1);
+ expect(rows[0]).toMatchObject({count:2,target:'album',media:'photos',read:false,title:'Shared outside',path:'/received/'+share.value.id});
+ for(const cookie of [owner,viewer])expect((await request('/albums','GET',undefined,cookie)).value.albums.find((item:any)=>item.id===id).updated).toBeGreaterThanOrEqual(before);
+ // Adding a photo that is already in the Library (Add to album) moves the album up as well.
+ db.prepare('UPDATE albums SET updated=1 WHERE id=?').run(id);const picked=await legacy('outside-library.jpg'),added=Date.now();await add(id,picked);
+ expect((await request('/albums')).value.albums.find((item:any)=>item.id===id).updated).toBeGreaterThanOrEqual(added);
+ expect((await contributions()).map((row:any)=>row.count).sort()).toEqual([1,2]);
+ // Once the share ends, nothing new arrives and the old entry no longer opens the album.
+ db.prepare('UPDATE recipient_shares SET expires_at=1 WHERE id=?').run(share.value.id);
+ const late=await start('outside-late.jpg',owner,{albumId:id,notificationBatchId});await complete(late);
+ expect((await contributions()).find((row:any)=>row.id===rows[0].id)).toMatchObject({count:2,path:null,title:'This content is no longer available to you'});expect(await contributions()).toHaveLength(2);
+});
+
+test('self-hosted outside View recipients see the owner named but not other contributors',async()=>{
+ const id=await album('Named carefully'),share=await request('/recipient-shares','POST',{albumId:id,recipientId:viewerId,permission:'VIEW'});expect(share.status).toBe(201);await grant(id,memberId,'CONTRIBUTE');
+ for(const [person,name] of [[ownerId,'Owner Ola'],[memberId,'Member Mo']])db.prepare('UPDATE users SET display_name=? WHERE id=?').run(name,person);
+ const before=Date.now(),fromMember=await legacy('named-member.jpg','image/jpeg',member);await add(id,fromMember,member);await add(id,await legacy('named-owner.jpg'));
+ const inbox=async()=>(await request('/notifications','GET',undefined,viewer)).value.notifications.filter((row:any)=>row.kind==='contribution'&&row.created>=before).map((row:any)=>[row.actorName,row.message]).sort();
+ expect(await inbox()).toEqual([[null,'Someone added 1 photo'],['Owner Ola','Owner Ola added 1 photo']]);
+ db.prepare("UPDATE recipient_shares SET permission='CONTRIBUTE' WHERE id=?").run(share.value.id);
+ expect(await inbox()).toEqual([['Member Mo','Member Mo added 1 photo'],['Owner Ola','Owner Ola added 1 photo']]);
+ // A hidden collection keeps contributors private even with Contribute, as the received view does.
+ db.prepare('UPDATE albums SET hidden=1 WHERE id=?').run(id);
+ expect(await inbox()).toEqual([[null,'Someone added 1 photo'],['Owner Ola','Owner Ola added 1 photo']]);
+ db.prepare('UPDATE albums SET hidden=0 WHERE id=?').run(id);
+});

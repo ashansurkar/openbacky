@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.6 — 2026-12-25
+
+- **Back up the `openbacky_data` volume before upgrading.** On first start the database moves from
+  schema 55 to 56. Going back to 0.4.5 afterwards needs that backup.
+- **Albums you add to show as recently updated.** Adding photos that are already in your library to an
+  album, or a shared album's member adding theirs, now moves the album into **Recently updated** on the
+  Albums page. Albums you added to before upgrading move there too.
+- **Everyone with access hears about new photos.** People you share an album with through their own
+  account now get the "added N photos" notification, as household members already did. With view-only
+  access they see your name but not the names of other people who added photos.
+
+## 0.4.5 — 2026-12-25
+
+- Slideshow controls work again on the next photo when a video ends with **Playback** settings open.
+- The database stays at schema 55. To return to 0.4.4, set `OPENBACKY_VERSION=0.4.4` and redeploy.
+
 ## 0.4.4 — 2026-12-25
 
 - **See more of your videos.** The playback controls now fit on one slim row, even on phones

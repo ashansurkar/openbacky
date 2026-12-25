@@ -1,5 +1,6 @@
 import {filmPath,highlightPath} from './album-films';
 import {localAlbumFilms} from './local-album-films';
+import {receivedAlbumShareSQL,receivedAlbumTarget} from './album-listing';
 import {albumCopyName,albumCopySource,finishAlbumCopy,listFileOperations,personalCopyFailure} from './album-upload-copies';
 import {fileTypeSQL} from '../src/lib/file-type-filter';
 import {receivedAlbumBrowse,receivedAlbumCandidates,addReceivedAlbumItem,removeReceivedAlbumReference,receivedAlbumSessionGuard} from './received-albums';
@@ -835,7 +836,7 @@ async function handleRequest(req, res) {
       if(path.startsWith('/api/notifications')){
         if(method!=='GET'){const latest=session(req);if(!latest||latest.id!==actor.id)throw error(401,'Sign in to continue.');}
         return json(res,200,await notifications({all:async(sql,args=[])=>db.prepare(sql).all(...args),get:async(sql,args=[])=>db.prepare(sql).get(...args),run:async(sql,args=[])=>db.prepare(sql).run(...args)},url,method,actor,async(kind,id)=>{
-          try{if(kind==='folder'){const entry=getEntry(id,actor.id);return{title:entry.name,path:'/library/'+id};}if(kind==='album'){const album=db.prepare('SELECT * FROM albums WHERE id=?').get(id);if(!album)return null;albums.permission(actor,album,'view');return{title:album.title,path:'/albums/'+id};}
+          try{if(kind==='folder'){const entry=getEntry(id,actor.id);return{title:entry.name,path:'/library/'+id};}if(kind==='album'){const album=db.prepare('SELECT * FROM albums WHERE id=?').get(id);if(!album)return null;try{albums.permission(actor,album,'view');return{title:album.title,path:'/albums/'+id};}catch(error){const share=db.prepare(receivedAlbumShareSQL).get(id,actor.id,now());if(!share)throw error;return receivedAlbumTarget(share);}}
           if(kind==='recipient-share'){const grant=db.prepare('SELECT r.* FROM recipient_shares r JOIN users u ON u.id=r.owner AND u.disabled=0 WHERE r.id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?)').get(id,actor.id,now());if(!grant)return null;const resource=recipientResource(grant,null);return{title:resource.name,path:'/received/'+id};}}catch{return null;}return null;
         }));
       }

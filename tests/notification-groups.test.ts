@@ -7,9 +7,9 @@ import {pushSchema,deliverPush,pushRoute} from '../server/push';
 import {sqliteDevicePushSchema,deliverDevicePush,encryptDevicePushToken} from '../server/device-push';
 import {notifications} from '../server/notifications';
 import {resetFcmAccessCache} from '../server/fcm';
-import {notificationBatch} from '../server/notification-groups';
+import {notificationBatch,albumActivityTrigger,albumActivityBackfill,albumRecipientTrigger} from '../server/notification-groups';
 import {inboxPushText} from '../src/lib/notification-copy';
-import {RUNTIMES} from './runtimes';
+import {RUNTIMES,HOSTED_RUNTIME} from './runtimes';
 
 const rsa=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign']);
 const ec=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
@@ -21,11 +21,11 @@ async function fixture(hosted:boolean,upgrade=true){
  else{
   sql.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT,disabled INTEGER DEFAULT 0);
    CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT,name TEXT,kind TEXT,size INTEGER,mime TEXT,created INTEGER,modified INTEGER,connector_id TEXT,object_key TEXT,version_id TEXT,page_key INTEGER DEFAULT 0);
-   CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT,title TEXT,created INTEGER,archived INTEGER DEFAULT 0,page_key INTEGER DEFAULT 0);
+   CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT,title TEXT,created INTEGER,updated INTEGER,archived INTEGER DEFAULT 0,page_key INTEGER DEFAULT 0);
    CREATE TABLE album_items(album_id TEXT,entry_id TEXT,contributor TEXT,created INTEGER,position INTEGER,PRIMARY KEY(album_id,entry_id));
    CREATE TABLE album_grants(album_id TEXT,user_id TEXT,permission TEXT,PRIMARY KEY(album_id,user_id));
    CREATE TABLE album_reactions(album_id TEXT,target TEXT,user_id TEXT,created INTEGER);
-   CREATE TABLE recipient_shares(id TEXT,recipient TEXT,owner TEXT,entry_id TEXT,album_id TEXT,created INTEGER,permission TEXT DEFAULT 'VIEW',page_key INTEGER DEFAULT 0);
+   CREATE TABLE recipient_shares(id TEXT,recipient TEXT,owner TEXT,entry_id TEXT,album_id TEXT,created INTEGER,permission TEXT DEFAULT 'VIEW',page_key INTEGER DEFAULT 0,expires_at INTEGER);
    CREATE TABLE sessions(token TEXT PRIMARY KEY,user_id TEXT,expires INTEGER);
    CREATE TABLE device_sessions(id TEXT PRIMARY KEY,owner TEXT,revoked_at INTEGER);
    CREATE TABLE upload_sessions(id TEXT PRIMARY KEY,status TEXT);
@@ -180,5 +180,73 @@ for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+': an album shared with
   const kinds:string[]=[];
   await deliverDevicePush(f.db,env,(async(url:any,options:any)=>{if(String(url).includes('oauth2'))return Response.json({access_token:'synthetic-access',expires_in:3600});const message=JSON.parse(options.body).message;kinds.push(message.data.kind);expect(message.android.priority).toBe('high');expect(JSON.stringify(message)).not.toContain('Weekend trip');return Response.json({name:'synthetic-message'});}) as typeof fetch);
   expect(kinds).toEqual(['album-shared']);
+ }finally{f.sql.close();}
+});
+
+for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+': outside accounts with current album access get one batched entry, never their own',async()=>{
+ const f=await fixture(hosted);try{
+  if(hosted)f.sql.query('INSERT INTO households(id,name,created) VALUES(?,?,?)').run('away','Away',Date.now());
+  for(const [id,name,key] of [['friend','Pat',9201],['lapsed','Lee',9202]] as const){
+   if(hosted)f.sql.query('INSERT INTO users(id,email,password,role,created,display_name,household_id,page_key) VALUES(?,?,?,?,?,?,?,?)').run(id,id+'@example.test','unused','MEMBER',Date.now(),name,'away',key);
+   else f.sql.query('INSERT INTO users(id,display_name) VALUES(?,?)').run(id,name);
+  }
+  const share=(id:string,recipient:string,expires:number|null,key:number)=>f.sql.query('INSERT INTO recipient_shares(id,recipient,owner,album_id,created,permission,page_key,expires_at) VALUES(?,?,?,?,?,?,?,?)').run(id,recipient,'owner','album',Date.now(),'CONTRIBUTE',key,expires);
+  // The household member also holds an account share; the share must not add a second entry.
+  share('friend-share','friend',null,9301);share('lapsed-share','lapsed',1,9302);share('both-share','recipient',null,9303);
+  if(hosted)f.sql.query('INSERT INTO device_sessions(id,owner,secret_hash,platform,created) VALUES(?,?,?,?,?)').run('friend-phone','friend','synthetic-hash-2','android',Date.now());
+  else f.sql.query('INSERT INTO device_sessions VALUES(?,?,NULL)').run('friend-phone','friend');
+  f.sql.query('INSERT INTO device_push_registrations(device_session_id,owner,provider,token_hash,token_cipher,created) VALUES(?,?,?,?,?,?)').run('friend-phone','friend','fcm','synthetic-token-hash-2',await encryptDevicePushToken(env,'synthetic-token-2','friend-phone'),Date.now());
+  f.sql.exec('DELETE FROM notifications;DELETE FROM device_push_jobs');
+  const start=Date.now(),batch=crypto.randomUUID();f.add('p1',batch,start);f.add('p2',batch,start+1000);f.add('v1',batch,start+2000,'owner','album','video/mp4');
+  const friend=(await f.list('friend')).notifications;expect(friend).toHaveLength(1);
+  expect(friend[0]).toMatchObject({kind:'contribution',target:'album',count:3,media:'items',revision:3,read:false,message:'Alex added 3 items'});
+  expect(inboxPushText(friend[0])).toBe('3 new items in a shared album.');
+  // The outside account's phone gets one alert for the batch.
+  expect(f.sql.query("SELECT COUNT(*) n FROM device_push_jobs j JOIN notifications n ON n.id=j.notification_id WHERE n.recipient='friend'").get()).toEqual({n:1});
+  expect((await f.list('lapsed')).notifications).toEqual([]);
+  expect(f.sql.query("SELECT COUNT(*) n,MAX(item_count) items FROM notifications WHERE recipient='recipient'").get()).toEqual({n:1,items:3});
+  // An outside contributor is not told about their own additions; the album's own people are.
+  f.add('from-friend',crypto.randomUUID(),start+3000,'friend');
+  expect((await f.list('friend')).notifications).toHaveLength(1);
+  expect((await f.list('owner')).notifications.map(row=>row.message)).toEqual(['Pat added 1 photo']);
+  // A disabled account and an ended share stop receiving entries.
+  f.sql.exec("UPDATE users SET disabled=1 WHERE id='lapsed'");f.sql.exec("UPDATE recipient_shares SET expires_at=1 WHERE id='friend-share'");
+  f.add('after',crypto.randomUUID(),start+4000);
+  expect(f.sql.query("SELECT COUNT(*) n FROM notifications WHERE recipient IN ('friend','lapsed')").get()).toEqual({n:1});
+ }finally{f.sql.close();}
+});
+
+for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+': adding items moves the album updated time forward, never back',async()=>{
+ const f=await fixture(hosted);try{
+  f.sql.exec('UPDATE albums SET created=1000,updated=2000');
+  const start=Date.now(),batch=crypto.randomUUID();f.add('first',batch,start);f.add('second',batch,start+5000);
+  expect(f.sql.query('SELECT updated FROM albums').get()).toEqual({updated:start+5000});
+  f.add('backdated',crypto.randomUUID(),start+1000);
+  f.sql.query('INSERT OR IGNORE INTO album_items(album_id,entry_id,contributor,created,position,notification_batch) VALUES(?,?,?,?,?,?)').run('album','first','owner',start+90000,1,batch);
+  expect(f.sql.query('SELECT updated FROM albums').get()).toEqual({updated:start+5000});
+ }finally{f.sql.close();}
+});
+
+// The public self-hosted source omits cloudflare/; the parity check runs where the hosted runtime exists.
+test.skipIf(!HOSTED_RUNTIME)('the D1 album activity migration matches the self-hosted SQL',()=>{
+ const d1=readFileSync('cloudflare/migrations/0081_album_activity.sql','utf8');
+ for(const part of [albumActivityTrigger,albumActivityBackfill,albumRecipientTrigger])expect(d1).toContain(part);
+ expect(d1.trim().endsWith('UPDATE schema_meta SET version=81;')).toBe(true);
+});
+
+for(const hosted of RUNTIMES)test((hosted?'D1':'SQLite')+': through an outside share, View recipients see who added photos only when it is the owner',async()=>{
+ const f=await fixture(hosted);try{
+  f.sql.exec('DELETE FROM notifications');
+  const start=Date.now();f.add('by-owner',crypto.randomUUID(),start);f.add('by-member',crypto.randomUUID(),start+1,'other');
+  f.sql.query("INSERT INTO notifications(recipient,actor,kind,target_kind,target_id,created,updated) VALUES('recipient','other','reaction','album','album',?,?)").run(start+2,start+2);
+  // 'recipient' holds a household grant here; the resolver stands in for the outside-share fallback.
+  const via=(contributors:boolean)=>notifications(f.db,new URL('https://example.test/api/notifications'),'GET',{id:'recipient'},async()=>({title:'Weekend trip',path:'/received/share',people:{owner:'owner',contributors}}));
+  const view=(await via(false)).notifications,contribute=(await via(true)).notifications,messages=(rows:any[])=>rows.map(row=>row.message).sort();
+  expect(messages(view)).toEqual(['Alex added 1 photo','Someone added 1 photo','Someone reacted to an album item']);
+  expect(view.find((row:any)=>row.message==='Someone added 1 photo')?.actorName).toBeNull();
+  // Contribute shows the people who added photos, but reactions stay as private as the received album keeps them.
+  expect(messages(contribute)).toEqual(['Alex added 1 photo','Other added 1 photo','Someone reacted to an album item']);
+  // Household access is unchanged: everyone is named.
+  expect(messages((await f.list()).notifications)).toEqual(['Alex added 1 photo','Other added 1 photo','Other reacted to an album item']);
  }finally{f.sql.close();}
 });

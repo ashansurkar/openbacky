@@ -2,6 +2,21 @@
 
 Current worktree checkpoint: 2026-09-24. These V1 changes are implemented locally and are **not a released or deployed V1**. Older sections retain their original verification dates.
 
+## New album photos: recently updated and outside-account alerts — 2026-12-25 (local)
+
+Uploads into an album already moved its `updated` time, but Add to album (the album page's library
+picker and the Add to album sheet) and received-album contributions did not, so those albums never
+joined the Albums page's Recently updated strip. One `album_items` insert trigger now moves `updated`
+forward for every path in both runtimes, and the upgrade (SQLite 56, D1 `0081_album_activity`)
+backfills it from each album's newest item. Outside accounts that hold a current album share (View, Contribute or Manage) now
+get the same batched "added N photos" Inbox entry and push as household members. Expired shares,
+disabled accounts and the contributor are skipped, and someone with both a household grant and a share
+gets one entry. The entry opens the album through the recipient's current share and stops opening once
+the share ends. As in the received album, only Contribute or Manage on a visible album names other
+contributors: View shares and hidden collections name the album owner and show everyone else as
+"Someone", and reactions reached through a share name only the owner. Tests: `tests/notification-groups.test.ts`, `tests/migrations.test.ts`,
+`tests/album-uploaders.test.ts`, `tests/hosted-tenancy.test.ts`.
+
 ## Version-free self-hosting guides and a shorter README — 2026-12-14 (local)
 
 The README, the install guide and its agent prompt download

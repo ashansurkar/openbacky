@@ -7,6 +7,7 @@ import {albumUploader} from './uploader';
 import {collectionFilters,takenDateConditions,albumCandidatesInAlbum,albumCandidatesConnector,albumCandidateFilterSQL} from '../src/lib/collection-query';
 import {albumUploaderFilters} from '../src/lib/album-uploaders';
 import {notificationBatch} from './notification-groups';
+import {receivedAlbumIdentities} from './album-listing';
 const fail=(status:number,message:string)=>Object.assign(Error(message),{status});
 const writable=(grant:any)=>['CONTRIBUTE','MANAGE'].includes(grant.permission);
 export const receivedAlbumAvailableSQL=(hosted=false,alias='e')=>hosted?`EXISTS(SELECT 1 FROM users o WHERE o.id=${alias}.owner AND o.household_id=${alias}.household_id AND o.disabled=0) AND (${alias}.connector_id IS NULL OR EXISTS(SELECT 1 FROM connectors c WHERE c.id=${alias}.connector_id AND c.household_id=${alias}.household_id))`:entryAvailableSQL(alias);
@@ -28,7 +29,7 @@ function sourceTable(hosted:boolean){return `(SELECT e.*,i.contributor album_con
 const kind=(row:any)=>String(row.mime||'').startsWith('image/')?'image':String(row.mime||'').startsWith('video/')?'video':row.mime==='application/pdf'?'pdf':null;
 function uploader(row:any,actorId:string){const {avatar_id,...safe}=albumUploader(row,actorId);return{...safe,avatar_version:0};}
 export async function receivedAlbumBrowse(db:OrganizationDB,actor:any,id:string,url:URL,hosted=false,action=''){
- const {grant,album}=await receivedAlbumAccess(db,actor,id),identities=writable(grant)&&!album.hidden,table=sourceTable(hosted),media="kind='file' AND (mime LIKE 'image/%' OR mime LIKE 'video/%')";
+ const {grant,album}=await receivedAlbumAccess(db,actor,id),identities=receivedAlbumIdentities(grant.permission,album.hidden),table=sourceTable(hosted),media="kind='file' AND (mime LIKE 'image/%' OR mime LIKE 'video/%')";
  const people=identities?(await db.all(`SELECT DISTINCT uploader_key,uploader_name,uploader_username,uploader_avatar_version FROM ${table} WHERE ${media}`,[album.id])).map(row=>uploader(row,actor.id)):[];
  const rank=(person:any)=>person.key==='account:'+actor.id?0:person.kind==='account'?1:person.kind==='guest'?2:3;
  people.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name)||String(a.username||'').localeCompare(String(b.username||''))||a.key.localeCompare(b.key));

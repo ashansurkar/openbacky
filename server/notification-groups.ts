@@ -59,3 +59,40 @@ END;
 `;}
 export const browserGroupPush=notificationGroupPush('push_jobs','subscription_id','SELECT NEW.id,id,NEW.updated,NEW.updated+60000 FROM push_subscriptions WHERE owner=NEW.recipient');
 export const nativeGroupPush=notificationGroupPush('device_push_jobs','device_session_id',`SELECT NEW.id,r.device_session_id,NEW.updated,NEW.updated+60000 FROM device_push_registrations r JOIN device_sessions d ON d.id=r.device_session_id AND d.revoked_at IS NULL AND d.owner=NEW.recipient WHERE r.owner=NEW.recipient`);
+// An album's updated time follows its newest item, whichever path adds it (Add to album, upload, backup, guests).
+export const albumActivityTrigger=`
+DROP TRIGGER IF EXISTS album_items_touch_album;
+CREATE TRIGGER album_items_touch_album AFTER INSERT ON album_items BEGIN
+  UPDATE albums SET updated=NEW.created WHERE id=NEW.album_id AND COALESCE(updated,created,0)<NEW.created;
+END;
+`;
+export const albumActivityBackfill=`
+UPDATE albums SET updated=(SELECT MAX(created) FROM album_items WHERE album_id=albums.id)
+  WHERE COALESCE(updated,created,0)<(SELECT MAX(created) FROM album_items WHERE album_id=albums.id);
+`;
+// Outside accounts reach an album through a current recipient share, not album_grants, so notify_album_item skips
+// them. Their rows keep the album target and batch the same way; the Inbox opens them through the share.
+const albumRecipient=(person:string)=>`${person} IN (SELECT r.recipient FROM recipient_shares r JOIN albums a ON a.id=r.album_id AND a.owner=r.owner
+      WHERE r.album_id=NEW.album_id AND (r.expires_at IS NULL OR r.expires_at>NEW.created))
+    AND ${person} NOT IN (SELECT owner FROM albums WHERE id=NEW.album_id) AND ${person} NOT IN (SELECT user_id FROM album_grants WHERE album_id=NEW.album_id)`;
+export const albumRecipientTrigger=`
+DROP TRIGGER IF EXISTS notify_album_item_recipients;
+CREATE TRIGGER notify_album_item_recipients AFTER INSERT ON album_items BEGIN
+  UPDATE notifications SET item_count=item_count+1,
+    photo_count=photo_count+(SELECT CASE WHEN mime LIKE 'image/%' THEN 1 ELSE 0 END FROM entries WHERE id=NEW.entry_id),
+    video_count=video_count+(SELECT CASE WHEN mime LIKE 'video/%' THEN 1 ELSE 0 END FROM entries WHERE id=NEW.entry_id),
+    updated=NEW.created,revision=revision+1,read_at=NULL
+  WHERE id IN (SELECT MAX(n.id) FROM notifications n JOIN users u ON u.id=n.recipient AND u.disabled=0
+    WHERE n.actor=NEW.contributor AND n.kind='contribution' AND n.target_kind='album' AND n.target_id=NEW.album_id AND n.recipient!=NEW.contributor
+    AND n.created>=NEW.created-604800000
+    AND ((NEW.notification_batch IS NOT NULL AND n.batch_key=NEW.notification_batch) OR (NEW.notification_batch IS NULL AND n.batch_key IS NULL AND n.updated>=NEW.created-120000))
+    AND ${albumRecipient('u.id')} GROUP BY n.recipient);
+  INSERT INTO notifications(recipient,actor,kind,target_kind,target_id,created,updated,batch_key,photo_count,video_count)
+  SELECT u.id,NEW.contributor,'contribution','album',NEW.album_id,NEW.created,NEW.created,NEW.notification_batch,
+    CASE WHEN e.mime LIKE 'image/%' THEN 1 ELSE 0 END,CASE WHEN e.mime LIKE 'video/%' THEN 1 ELSE 0 END
+  FROM users u JOIN entries e ON e.id=NEW.entry_id WHERE u.disabled=0 AND u.id!=NEW.contributor
+    AND ${albumRecipient('u.id')}
+    AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.recipient=u.id AND n.actor=NEW.contributor AND n.kind='contribution' AND n.target_kind='album' AND n.target_id=NEW.album_id
+      AND n.created>=NEW.created-604800000 AND ((NEW.notification_batch IS NOT NULL AND n.batch_key=NEW.notification_batch) OR (NEW.notification_batch IS NULL AND n.batch_key IS NULL AND n.updated>=NEW.created-120000)));
+END;
+`;

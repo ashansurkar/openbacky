@@ -1,4 +1,4 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 import {chooseMoveOrCopy,openTileActions} from './tile-actions';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync,readFileSync } from 'node:fs';
@@ -1440,8 +1440,7 @@ test('PDF preview does not offer slideshow',async({page,app})=>{
  await page.getByRole('button',{name:'More actions',exact:true}).click();await expect(page.getByRole('dialog',{name:'More'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Start slideshow'})).toHaveCount(0);
 });
-test('Slideshow advances from a photo through a video to the last photo automatically',async({page,app},testInfo)=>{
- test.skip(!['chromium','mobile-webkit'].includes(testInfo.project.name));
+async function startMixedSlideshow(page:Page,app:{url:string}){
  await setup(page,app);
  const photo=await sharp({create:{width:640,height:360,channels:3,background:'#507762'}}).png().toBuffer();
  expect((await page.request.put(app.url+'/api/upload?name=after-video.png',{headers:{'X-Openbacky':'1','X-Upload-Id':randomUUID(),'Content-Type':'image/png'},data:photo})).status()).toBe(201);
@@ -1457,6 +1456,10 @@ test('Slideshow advances from a photo through a video to the last photo automati
  await page.getByRole('button',{name:'More actions',exact:true}).click();
  await page.getByRole('button',{name:'Start slideshow'}).click();
  await expect(page.locator('#media-title')).toHaveText('short.mp4',{timeout:5500});
+}
+test('Slideshow advances from a photo through a video to the last photo automatically',async({page,app},testInfo)=>{
+ test.skip(!['chromium','mobile-webkit'].includes(testInfo.project.name));
+ await startMixedSlideshow(page,app);
  await expect(page.getByRole('group',{name:'Slideshow controls'})).toHaveClass(/idle/);
  await expect(page.locator('.video-controls')).toHaveCSS('opacity','0');
  // Read the position before the viewer handles the event and unloads the video.
@@ -1468,6 +1471,25 @@ test('Slideshow advances from a photo through a video to the last photo automati
  await expect(page.getByRole('group',{name:'Slideshow controls'})).toHaveCSS('opacity','1');
  await expect(page.locator('.media-viewer')).toHaveClass(/presenting/);
  await expect(page.getByRole('button',{name:'Resume slideshow'})).toBeVisible();
+});
+test('Slideshow restores controls when a video ends with Playback settings open',async({page,app},testInfo)=>{
+ test.skip(!['chromium','mobile-webkit'].includes(testInfo.project.name));
+ await startMixedSlideshow(page,app);
+ const touch=testInfo.project.name==='mobile-webkit',video=page.locator('.custom-video video');
+ if(touch)await video.tap();else await video.click();
+ await page.getByRole('button',{name:/Playback settings/}).click();
+ const playback=page.getByRole('dialog',{name:'Playback',exact:true});
+ await expect(playback).toBeVisible();
+ await expect(page.locator('.presentation-controls')).toHaveJSProperty('inert',true);
+ await expect(page.locator('#media-title')).toHaveText('after-video.png',{timeout:20000});
+ await expect(playback).toHaveCount(0);
+ await expect(page.locator('.presentation-controls')).toHaveJSProperty('inert',false);
+ const stop=page.getByRole('button',{name:'Stop slideshow'});
+ await stop.focus();await expect(stop).toBeFocused();
+ if(touch)await stop.tap();else await stop.click();
+ await expect(page.locator('.media-viewer')).not.toHaveClass(/presenting/);
+ await expect(page.getByRole('button',{name:'More actions',exact:true})).toBeVisible();
+ await page.screenshot({path:testInfo.outputPath('after-stop.png'),scale:'css'});
 });
 test('Albums list offers sorting and date grouping',async({page,app})=>{
  await setup(page,app);

@@ -397,3 +397,24 @@ test('SQLite 55 records used setup keys and marks an owner from an earlier relea
     db.close();
   }
 });
+
+for(const hosted of RUNTIMES)test((hosted?'D1 81':'SQLite 56')+' moves each album updated time up to its newest item once',()=>{
+  // Only the tables this step reads; every earlier step is already applied.
+  const db=new Database(':memory:');
+  db.exec(`PRAGMA user_version=55;CREATE TABLE schema_meta(version INTEGER);INSERT INTO schema_meta VALUES(80);
+    CREATE TABLE albums(id TEXT PRIMARY KEY,created INTEGER NOT NULL,updated INTEGER);
+    CREATE TABLE album_items(album_id TEXT NOT NULL,entry_id TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(album_id,entry_id));
+    INSERT INTO albums VALUES('stale',10,100),('fresh',10,2000),('empty',50,NULL),('unset',50,NULL);
+    INSERT INTO album_items VALUES('stale','a',500),('stale','b',900),('fresh','c',1500),('unset','d',700);`);
+  const upgrade=()=>hosted?db.exec(readFileSync('cloudflare/migrations/0081_album_activity.sql','utf8')):migrateCore(db);
+  upgrade();upgrade();
+  assert.deepEqual(db.query('SELECT id,updated FROM albums ORDER BY id').all(),
+    [{id:'empty',updated:null},{id:'fresh',updated:2000},{id:'stale',updated:900},{id:'unset',updated:700}]);
+  if(hosted)assert.equal(db.query('SELECT version FROM schema_meta').get().version,81);
+  else{
+    assert.equal(db.query('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
+    db.exec("INSERT INTO album_items VALUES('fresh','e',3000),('stale','f',800)");
+    assert.deepEqual(db.query("SELECT id,updated FROM albums WHERE id IN ('fresh','stale') ORDER BY id").all(),[{id:'fresh',updated:3000},{id:'stale',updated:900}]);
+  }
+  db.close();
+});
