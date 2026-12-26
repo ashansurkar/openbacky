@@ -35,7 +35,8 @@ async function nativeFixture(page:Page,options:{otherAccount?:boolean;limited?:b
       if(method==='previewFolderUpload')return {count:128,size:10485760,revision:'fixture-revision'};
       if(method==='uploadFolder'){if(w.backupFixture.folderChanged)throw new Error('This folder changed. Review its files and confirm again.');state.counts.queued+=128;return {status:'accepted',accepted:128};}
       if(method==='requestMediaAccess'){if(!w.backupFixture.denyAccess){state.permission.images=args.images?'full':state.permission.images;state.permission.videos=args.videos?'full':state.permission.videos;state.permission.limitedAccess=false;}return state.permission;}if(method==='openMediaAccessSettings')return state.permission;
-      if(method==='completeEnrollment'){if(options.failEnrollment)throw {code:'DEVICE_AUTH_INVALID'};if(w.backupFixture.activationBlocked)throw {code:'DEVICE_SESSION_LIMIT'};state.enrolled=true;state.deviceSessionId=options.deviceSessionId||'fixture-session';return {};}
+      if(method==='completeEnrollment'){if(options.failEnrollment)throw {code:'DEVICE_AUTH_INVALID'};if(w.backupFixture.activationBlocked)throw {code:'DEVICE_SESSION_LIMIT'};state.enrolled=true;state.deviceSessionId=options.deviceSessionId||'fixture-session';const restored=!!w.backupFixture.kept&&args?.restoreBackup!==false;if(restored)state.settings.enabled=true;w.backupFixture.kept=false;return {backupRestored:restored};}
+      if(method==='signOut'){w.backupFixture.kept=!!args?.keepBackup&&state.settings.enabled;state.enrolled=false;state.deviceSessionId=null;state.settings={...state.settings,enabled:false};return {status:'accepted',accepted:1};}
       if(method==='pickUploads'){state.counts.queued+=2;return {status:'accepted',accepted:2,skipped:0,...(state.settings.paused?{code:'SYNC_PAUSED'}:{})};}
       if(method==='pause')state.settings.paused=true;if(method==='resume')state.settings.paused=false;
       if(method==='cancelJobs'){const before=state.jobs??[];state.jobs=before.filter((job:any)=>job.state==='COMPLETE'||job.state==='CANCELLED'||!args.allUnfinished&&!args.ids?.includes(job.id));if(args.allUnfinished)Object.assign(state.counts,{queued:0,active:0,waiting:0,blocked:0,failed:0});return {status:'accepted',accepted:args.allUnfinished?before.length-state.jobs.length:1};}
@@ -286,7 +287,24 @@ test('connects this phone automatically on app open while signed in and not conn
   await expect.poll(async()=>page.evaluate(()=>(window as any).backupFixture.state.enrolled)).toBe(true);
   const calls=await page.evaluate(()=>(window as any).backupFixture.calls);
   expect(calls.filter((c:any)=>c.method==='completeEnrollment')).toHaveLength(1);
+  expect(calls.find((c:any)=>c.method==='completeEnrollment').args.restoreBackup).toBeUndefined();
   expect(await page.evaluate(()=>localStorage.getItem('openbacky.device-auto-connect'))).toBeNull();
+});
+test('signing out and back in hands the account to the phone, which reconnects with Auto Backup back on',async({page,app})=>{
+  await nativeFixture(page,{configured:true,deviceSessionId:'fixture-session'});await open(page,app);
+  const calls=()=>page.evaluate(()=>(window as any).backupFixture.calls);
+  await page.evaluate(()=>{history.pushState(null,'','/you');dispatchEvent(new PopStateEvent('popstate'));});
+  await page.getByRole('button',{name:'Sign out',exact:true}).first().click();await expect(page.getByRole('heading',{name:'Welcome back',exact:true})).toBeVisible();
+  const signOuts=(await calls()).filter((c:any)=>c.method==='signOut');expect(signOuts).toHaveLength(1);
+  expect(signOuts[0].args).toEqual({keepBackup:true});
+  expect(await page.evaluate(()=>(window as any).backupFixture.state.settings.enabled)).toBe(false);
+  await page.getByLabel('Email',{exact:true}).fill('backup-ui@example.test');await page.getByLabel('Password',{exact:true}).fill('test-backup-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  // Auto-connect runs again after a sign-in in the same app session; the phone restores its kept choices when the
+  // server names the same account at activation, and says so in its answer.
+  await expect.poll(async()=>(await calls()).filter((c:any)=>c.method==='completeEnrollment').length).toBe(1);
+  expect((await calls()).find((c:any)=>c.method==='completeEnrollment').args.restoreBackup).toBeUndefined();
+  await expect(page.getByText('Auto Backup is back on.',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).backupFixture.state.settings.enabled)).toBe(true);
 });
 test('does not auto connect after an explicit disconnect',async({page,app})=>{
   await nativeFixture(page);
@@ -805,6 +823,8 @@ test('a phone connected to another account says so and reconnects instead of sho
   await dialog.getByRole('button',{name:'Close backup setup'}).click();
   await page.getByRole('button',{name:'Reconnect',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).backupFixture.calls.filter((c:any)=>c.method==='completeEnrollment').length)).toBe(1);
+  // The setup screen's own connect tells the phone not to restore choices kept at a sign-out.
+  expect(await page.evaluate(()=>(window as any).backupFixture.calls.find((c:any)=>c.method==='completeEnrollment').args?.restoreBackup)).toBe(false);
   // Native enrollment starts a new matching scope, so the old account's check no longer describes this phone.
   await page.evaluate(()=>{const f=(window as any).backupFixture;f.state.matching={...f.state.matching,accountId:null,state:'queued',updatedAt:3};});
   await expect(page.getByText('This phone is connected to a different account.')).toHaveCount(0);

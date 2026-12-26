@@ -207,6 +207,7 @@ internal object NativeSyncJson {
         created: Long,
         lastUsed: Long?,
         pushRegistered: Boolean,
+        backupRestored: Boolean = false,
     ): JSObject = js {
         put("id", id)
         put("label", label ?: JSONObject.NULL)
@@ -215,6 +216,7 @@ internal object NativeSyncJson {
         put("created", created)
         put("lastUsed", lastUsed ?: JSONObject.NULL)
         put("pushRegistered", pushRegistered)
+        put("backupRestored", backupRestored)
         put("current", true)
     }
 

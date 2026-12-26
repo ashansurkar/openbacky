@@ -20,7 +20,7 @@ export async function sharingOverview(db:OrganizationDB,actor:{id:string},hosted
   ].join(' OR ');
   const albums=await db.all(`SELECT a.id,a.title name,a.hidden,
       (SELECT COUNT(*) FROM album_grants g JOIN users u ON u.id=g.user_id AND u.disabled=0 WHERE g.album_id=a.id) household,
-      (SELECT COUNT(*) FROM recipient_shares r WHERE r.album_id=a.id AND (r.expires_at IS NULL OR r.expires_at>?2)) accounts,
+      (SELECT COUNT(DISTINCT r.recipient) FROM recipient_shares r WHERE r.album_id=a.id AND (r.expires_at IS NULL OR r.expires_at>?2)) accounts,
       (SELECT COUNT(*) FROM shares s WHERE s.album_id=a.id AND (s.expires=0 OR s.expires>?2)) links,
       EXISTS(SELECT 1 FROM album_member_links l WHERE l.album_id=a.id) album_link,
       (SELECT COUNT(*) FROM album_access_requests q WHERE q.album_id=a.id AND q.status='pending') requests,

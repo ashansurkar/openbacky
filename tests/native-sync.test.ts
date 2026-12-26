@@ -129,9 +129,15 @@ describe('Android Gradle module graph',()=>{
     expect(pluginSource).toContain('250');
     expect(pluginSource).toContain('includeExisting = true');
     // Sign-out and switching servers share one teardown, so neither can leave the other's state behind.
-    expect(pluginSource).toContain('NativeSignOut.run(context)');
+    expect(pluginSource).toContain('NativeSignOut.run(context, call.getBoolean("keepBackup") == true)');
     const signOut=readFileSync(join(root,'android/sync-core/src/main/kotlin/app/openbacky/sync/server/NativeSignOut.kt'),'utf8');
-    for(const step of ['clearOnLogout()','scheduler.cancelAll()','backupMatching.stop()','DeviceCleanup(runtime).stop()','DownloadTracker(context).clear()','clearControlledState()'])expect(signOut).toContain(step);
+    for(const step of ['backupResume.signOut(keepBackup)','clearOnLogout()','scheduler.cancelAll()','backupMatching.stop()','DeviceCleanup(runtime).stop()','DownloadTracker(context).clear()','clearControlledState()'])expect(signOut).toContain(step);
+    // Kept Auto Backup choices are read before the teardown wipes them; the server picker passes no account, so it forgets them.
+    expect(signOut.indexOf('backupResume.signOut(')).toBeLessThan(signOut.indexOf('clearControlledState()'));
+    expect(signOut).toContain('kotlinx.coroutines.runBlocking { run(context) }');
+    // The owner comes from the server's activation answer, never from the page; only the Device backup screen opts out.
+    expect(pluginSource).toMatch(/runtime\.repository\.enroll\([\s\S]*?session\.optString\("accountId"\)[\s\S]*?backupResume\.enrolled\(sessionId, sessionOrigin, accountId\)[\s\S]*?backupResume\.restore\(sessionOrigin, accountId, call\.getBoolean\("restoreBackup"\) != false\)/);
+    expect(pluginSource).toContain('backupRestored = restored,');
     expect(pluginSource).toContain('enableCollaborationPush');
     expect(pluginSource).toContain('exportDiagnostics');
   });

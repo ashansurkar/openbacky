@@ -163,7 +163,9 @@ Ignore generated Gradle/Capacitor output under `android/**/build/`,
 - Default baseline is media added after backup is enabled. Enqueueing existing
   accessible media is an explicit user action.
 - Automatic backup is off until the user enables it and chooses a still-
-  authorized destination.
+  authorized destination. One exception (2026-12-26): after a plain sign-out,
+  the same account signing back in on the same server gets its own earlier
+  choices back (see Auto-connect below).
 - Browser/PWA behavior stays supported. Native-only controls stay hidden or
   explained when the plugin is missing.
 - Browser logout does not revoke device sessions. Account disable, explicit
@@ -234,9 +236,28 @@ remains in charge.
   enables automatic backup; it only establishes the device session. A stored
   opt-out written by a current-session revoke suppresses auto-connect until the
   user connects again from Device backup, and a successful enrollment clears
-  it. A plain sign-out does not opt out, so signing back in reconnects on the
-  next app open; that sign-out revokes this phone's server session first, so
-  reconnecting replaces it instead of accumulating device sessions.
+  it. A plain sign-out does not opt out, so signing back in reconnects (the
+  web app re-arms auto-connect at sign-out); that sign-out revokes this
+  phone's server session first, so reconnecting replaces it instead of
+  accumulating device sessions.
+- Activation returns `deviceSession.accountId`, the account the session acts
+  for, and the phone records it with that session. A plain sign-out passes
+  `signOut({keepBackup: true})`: before the teardown, native code keeps the
+  enabled Auto Backup choices (folders, destination, media types, conditions,
+  paused state), plus up to 2,000 Auto Backup uploads not yet committed, in
+  app-private preferences under that server-named account and origin, never an
+  account the page supplies. This works even when sync had stopped. An
+  activation that names the same account on the same origin restores them and
+  reports `backupRestored` in its summary; any other activation uses them up.
+  The Device backup screen's own connect passes `restoreBackup: false`, because
+  it saves fresh choices. A restore that fails part way keeps them for the next
+  activation. A revoke (`signOut()`), the server picker, and a session
+  activated before servers returned `accountId` keep nothing. The preferences
+  file is excluded from cloud backup and device transfer. Sign-out wipes the
+  upload history, so restored backup takes the sign-out time as its baseline:
+  photos added while signed out are backed up, earlier ones are not uploaded
+  twice, and the carried uploads are queued again. Older apps ignore the new
+  fields.
 
 - `ACTION_OPEN_DOCUMENT` with persisted read grants. A source whose grant
   cannot be persisted, or whose size is unknown, is skipped, not queued.

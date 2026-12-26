@@ -91,6 +91,36 @@ test.describe('phone timeline',()=>{
     await page.evaluate(()=>scrollTo(0,1400));await page.waitForTimeout(300);await capture(page,'02-timeline-pill-marks-older-months');
   });
 
+  test('photos not backed up can be switched off on this device while backed-up photos keep their marks',async({page})=>{
+    await preview(page);await expect(named(page,'On this phone and in openBacky').first()).toBeVisible();
+    await expect(page.getByRole('button',{name:'Preview Phone memory matched later.jpg, On this phone only, not backed up'})).toHaveCount(1,{timeout:10000});
+    const all=await tiles(page).count(),phoneOnly=await named(page,'On this phone only, not backed up').count();
+    expect(phoneOnly).toBeGreaterThan(0);
+    await page.getByRole('button',{name:'View options'}).click();
+    let sheet=page.getByRole('dialog',{name:'View options'}),toggle=sheet.getByRole('switch',{name:/Include photos only on this phone/});
+    await expect(toggle).toBeChecked();
+    await toggle.click();await expect(toggle).not.toBeChecked();
+    await expect(sheet.getByRole('group',{name:'Show'}).getByRole('button')).toHaveText(['Everything','Only in openBacky']);
+    if(evidence)await sheet.screenshot({path:resolve(evidence,'07-view-options-phone-only-off.png')});
+    await sheet.getByRole('button',{name:'Done'}).click();await expect(sheet).toBeHidden();
+    await expect(named(page,'On this phone only, not backed up')).toHaveCount(0);
+    // Phone photos not yet checked leave too: only what is in openBacky stays, with its marks.
+    await expect(page.getByRole('button',{name:'Preview Phone memory unchecked.jpg',exact:true})).toHaveCount(0);
+    await expect(named(page,'On this phone and in openBacky').first()).toBeVisible();await expect(named(page,'In openBacky only').first()).toBeVisible();
+    expect(await tiles(page).count()).toBeLessThanOrEqual(all-phoneOnly);
+    expect(await page.evaluate(()=>localStorage.getItem('openbacky.photos.phone-only'))).toBe('hidden');
+    await capture(page,'08-timeline-phone-only-off');
+    // Saved on this device, not a filter: a reload keeps phone-only photos out.
+    await page.reload();await expect(named(page,'On this phone and in openBacky').first()).toBeVisible();
+    await expect(named(page,'On this phone only, not backed up')).toHaveCount(0);
+    await page.getByRole('button',{name:'View options'}).click();
+    sheet=page.getByRole('dialog',{name:'View options'});toggle=sheet.getByRole('switch',{name:/Include photos only on this phone/});
+    await expect(toggle).not.toBeChecked();await toggle.click();await expect(toggle).toBeChecked();
+    await sheet.getByRole('button',{name:'Done'}).click();
+    await expect(named(page,'On this phone only, not backed up').first()).toBeVisible();
+    expect(await page.evaluate(()=>localStorage.getItem('openbacky.photos.phone-only'))).toBeNull();
+  });
+
   test('Show filters by where items live, with a chip, a count and the Not backed up card',async({page})=>{
     await preview(page);await expect(named(page,'On this phone and in openBacky').first()).toBeVisible();
     await expect(page.getByRole('button',{name:'Preview Phone memory matched later.jpg, On this phone only, not backed up'})).toHaveCount(1,{timeout:10000});

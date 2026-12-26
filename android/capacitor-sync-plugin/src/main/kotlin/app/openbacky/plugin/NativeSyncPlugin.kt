@@ -710,6 +710,11 @@ class NativeSyncPlugin : Plugin() {
                 label = label,
             ),
         )
+        // The account the server named at activation. Kept Auto Backup choices come back only for it, on the same
+        // server; the Device backup screen's own connect passes restoreBackup=false because it saves fresh choices.
+        val accountId: String? = session.optString("accountId").takeIf { it.isNotBlank() && it != "null" }
+        runCatching { runtime.backupResume.enrolled(sessionId, sessionOrigin, accountId) }
+        val restored = runCatching { runtime.backupResume.restore(sessionOrigin, accountId, call.getBoolean("restoreBackup") != false) }.getOrDefault(false)
         runtime.backupMatching.request(force=true,userInitiated=true)
         // Notification transport must not delay a successfully activated device.
         pluginScope.launch(Dispatchers.IO) { registerCollaborationIfAllowed() }
@@ -720,6 +725,7 @@ class NativeSyncPlugin : Plugin() {
             created = created,
             lastUsed = created,
             pushRegistered = push.isCollaborationPushRegistered(),
+            backupRestored = restored,
         )
     }
 
@@ -758,7 +764,7 @@ class NativeSyncPlugin : Plugin() {
 
     @PluginMethod
     fun signOut(call: PluginCall) = launch(call) {
-        app.openbacky.sync.server.NativeSignOut.run(context)
+        app.openbacky.sync.server.NativeSignOut.run(context, call.getBoolean("keepBackup") == true)
         NativeSyncJson.accepted(1)
     }
 

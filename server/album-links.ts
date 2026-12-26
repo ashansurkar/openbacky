@@ -88,7 +88,7 @@ const accessOf=async(db:OrganizationDB,albumId:string,userId:string,stamp:number
   const album=await db.get('SELECT a.owner FROM albums a WHERE a.id=?',[albumId]);
   if(album?.owner===userId)return {access:'owner' as const};
   if(await db.get('SELECT 1 FROM album_grants WHERE album_id=? AND user_id=?',[albumId,userId]))return {access:'member' as const};
-  const share=await db.get('SELECT r.id FROM recipient_shares r WHERE r.album_id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?) ORDER BY r.created DESC LIMIT 1',[albumId,userId,stamp]);
+  const share=await db.get('SELECT r.id FROM recipient_shares r WHERE r.album_id=? AND r.recipient=? AND (r.expires_at IS NULL OR r.expires_at>?) ORDER BY r.series_source IS NOT NULL LIMIT 1',[albumId,userId,stamp]);
   return share?{access:'recipient' as const,receivedId:share.id as string}:null;
 };
 

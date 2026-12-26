@@ -23,6 +23,8 @@ describe('Android native Slice 9/10 hardening artifacts',()=>{
       expect(xml).toContain('openbacky.device.credentials.xml');
       expect(xml).toContain('openbacky-sync.db');
       expect(xml).toContain('openbacky.native.push.xml');
+      // Kept Auto Backup choices must not follow a transfer to a new phone, where every photo looks newly added.
+      expect(xml).toContain('openbacky_backup_resume.xml');
     }
   });
 

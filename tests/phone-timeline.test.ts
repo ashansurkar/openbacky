@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {checkReceipts,entryCandidates,isPhoneSlot,mergeTimeline,timelineStamp,phonePresence,phoneScope,readPhoneShow,receiptTargets,showSlots,timelineHorizon,type TimelineSlot} from '../src/lib/phone-timeline';
+import {checkReceipts,entryCandidates,isPhoneSlot,mergeTimeline,timelineStamp,phoneOnlyShown,phonePresence,phoneScope,phoneShowChoices,readPhoneShow,receiptTargets,setPhoneOnlyShown,showSlots,timelineHorizon,type TimelineSlot} from '../src/lib/phone-timeline';
 import type {DeviceMedia,DeviceMediaBackup,DeviceMediaQuery,SyncStatus} from '../src/lib/native-sync-contract';
 import {MISSING_MAX_AGE} from '../src/lib/device-library';
 
@@ -70,6 +70,22 @@ test('Show filters by presence and reads only known values',()=>{
   expect(showSlots(slots,'cloud-only').map(slot=>slot.presence)).toEqual(['cloud']);
   expect(readPhoneShow('on-phone')).toBe('on-phone');
   expect(readPhoneShow('everything')).toBe('all');expect(readPhoneShow(null)).toBe('all');
+});
+
+test('hiding photos that are not backed up keeps backed-up marks, drops phone-only choices and persists on this device',()=>{
+  const base={available:true,photosFeed:true,sort:'created' as const,direction:'desc' as const,location:'root',favourite:false,tag:'',name:'',from:'',to:'',fileType:'' as const};
+  expect(phoneScope({...base,phoneOnly:false})).toEqual({marks:true,phoneTiles:false,kind:''});
+  expect(phoneScope({...base,phoneOnly:true})).toEqual({marks:true,phoneTiles:true,kind:''});
+  expect(phoneShowChoices(false).map(([key])=>key)).toEqual(['all','cloud-only']);
+  expect(phoneShowChoices(true).map(([key])=>key)).toEqual(['all','not-backed-up','on-phone','cloud-only']);
+  for(const value of ['not-backed-up','on-phone'])expect(readPhoneShow(value,false)).toBe('all');
+  expect(readPhoneShow('cloud-only',false)).toBe('cloud-only');
+  const values=new Map<string,string>(),storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>void values.set(key,value),removeItem:(key:string)=>void values.delete(key)};
+  expect(phoneOnlyShown(storage)).toBe(true);
+  setPhoneOnlyShown(false,storage);expect(phoneOnlyShown(storage)).toBe(false);expect([...values.values()]).toEqual(['hidden']);
+  setPhoneOnlyShown(true,storage);expect(phoneOnlyShown(storage)).toBe(true);expect(values.size).toBe(0);
+  const broken={getItem:()=>{throw Error('denied');},setItem:()=>{throw Error('denied');},removeItem:()=>{throw Error('denied');}};
+  expect(phoneOnlyShown(broken)).toBe(true);expect(()=>setPhoneOnlyShown(false,broken)).not.toThrow();expect(phoneOnlyShown(null)).toBe(true);
 });
 
 test('confirm only unmatched copies inside the window, four at a time',async()=>{

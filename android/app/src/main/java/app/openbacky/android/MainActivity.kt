@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Environment
 import android.webkit.CookieManager
+import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.widget.Toast
 import android.view.View
@@ -150,10 +151,11 @@ class MainActivity : BridgeActivity(), app.openbacky.plugin.GoogleSignInHost, ap
                 val uri = Uri.parse(url)
                 val origin = bridge.serverUrl ?: bridge.webView.url ?: ""
                 require(DownloadPolicy.allowed(url, origin))
-                val filename = DownloadPolicy.filename(URLUtil.guessFileName(url, disposition, mime))
+                val filename = DownloadPolicy.filename(DownloadPolicy.dispositionName(disposition) ?: URLUtil.guessFileName(url, disposition, mime))
+                val type = DownloadPolicy.mimeType(filename, mime) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
                 val request = DownloadManager.Request(uri)
                     .setTitle(filename)
-                    .setMimeType(mime ?: "application/octet-stream")
+                    .setMimeType(type)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
                 else request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, filename)

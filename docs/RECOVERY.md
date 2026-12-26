@@ -1,6 +1,6 @@
 # Self-hosted recovery and upgrade
 
-The self-hosted runtime expects SQLite schema 56 and the hosted Worker expects D1 schema 81. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
+The self-hosted runtime expects SQLite schema 57 and the hosted Worker expects D1 schema 82. Before a recovery or upgrade, verify `SCHEMA_VERSION` in `server/core.ts`, `HOSTED_SCHEMA_VERSION` in `cloudflare/worker.ts`, and the forward migration files for the application version being restored. These source versions do not establish the schema applied to a live deployment.
 
 Run only one self-hosted API process per data directory. Startup checks the process lock, schema version, writable data path, free capacity (16 MiB minimum by default, configurable with `MIN_FREE_BYTES`), and decryptability of saved connector credentials. `/api/health` reports API liveness; `/api/ready` checks database integrity and reports decoder availability and known provider degradation. Provider status reflects recent operations, not a live probe of every bucket.
 

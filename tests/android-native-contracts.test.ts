@@ -124,7 +124,7 @@ describe('Android native Slice 0 contracts',()=>{
   test('fixtures exist and stay JSON objects',()=>{
     const files=readdirSync(dir).filter(name=>name.endsWith('.json')).sort();
     expect(files).toEqual([
-      'destinations.json','device-auth-errors.json','device-enrollment.json','error-codes.json','google-sign-in.json','native-push.json',
+      'destinations.json','device-auth-errors.json','device-enrollment.json','download-names.json','error-codes.json','google-sign-in.json','native-push.json',
       'overall-upload-progress.json','plugin-responses.json','room-state.json','upload-session.json','versions.json',
     ]);
     for(const file of files)expect(load(file)).toBeTypeOf('object');
@@ -157,6 +157,7 @@ describe('Android native Slice 0 contracts',()=>{
     expect(fixture.activateResponse.setCookie).toBeNull();
     expect(fixture.prepareResponse.body.enrollment.origin).toMatch(/^https:/);
     expect(fixture.activateResponse.body.deviceSession.scopes).toEqual([...DEVICE_SCOPES]);
+    expect(fixture.activateResponse.body.deviceSession.accountId).toBe(fixture.storedEnrollmentRow.owner);
     expect(fixture.listResponse.body.deviceSessions[0].current).toBe(true);
     expect(JSON.stringify(fixture.storedEnrollmentRow)).not.toContain(fixture.prepareResponse.body.enrollment.token);
     expect(JSON.stringify(fixture.storedDeviceSessionRow)).not.toContain(fixture.activateResponse.body.deviceSession.secret);

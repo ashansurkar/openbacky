@@ -772,6 +772,27 @@ class SyncRepository(
 
     fun sanitizeDiagnostics(raw: Map<String, Any?>): Map<String, Any?> = DiagnosticSanitizer.sanitize(raw)
 
+    /**
+     * What a plain sign-out can keep, read even when sync has stopped: the profile, the settings, and the Auto
+     * Backup uploads not yet committed (oldest first) for the current destination. BackupResume checks the
+     * profile against the owner the server named at activation before keeping anything.
+     */
+    suspend fun signOutSnapshot(): SignOutSnapshot = sessionLock.withLock {
+        val profile = (runCatching { profileFor(credentials.load()) }.getOrNull() ?: database.profiles().get())?.toModel()
+        val settings = database.settings().get(SyncDatabaseMigrations.SETTINGS_ROW_ID)?.toModel() ?: DefaultSyncSettings.VALUE
+        val destination = settings.destination
+        val pending = database.jobs().listPendingAutomatic()
+            .filter { it.entryId == null && it.state != UploadJobState.FAILED_PERMANENT.name }
+            .filter { job -> (job.destinationConnectorId == null && job.destinationParentId == null) ||
+                (destination != null && job.destinationConnectorId == destination.connectorId && job.destinationParentId == destination.parentId) }
+            .sortedWith(compareBy({ it.createdAt }, { it.id }))
+            .mapNotNull { job ->
+                val sourceKey = runCatching { org.json.JSONObject(job.organization ?: "").optString("sourceKey") }.getOrNull()?.takeIf { it.isNotBlank() }
+                sourceKey?.let { PendingAutomatic(job.sourceSignature, job.organization, it) }
+            }
+        SignOutSnapshot(profile, settings, pending)
+    }
+
     suspend fun clearControlledState() = sessionLock.withLock {
         sessionEpoch.incrementAndGet()
         runCatching {

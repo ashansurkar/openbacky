@@ -158,6 +158,8 @@ export type DeviceSessionSecretResponse = {
   created: number;
   label: string | null;
   platform: NativePlatform;
+  /** The account this device session acts for. The phone keys kept Auto Backup choices to it; older apps ignore it. */
+  accountId: string;
 };
 
 export type DeviceSessionSummary = {
@@ -169,6 +171,8 @@ export type DeviceSessionSummary = {
   lastUsed: number | null;
   pushRegistered: boolean;
   current: boolean;
+  /** Native completeEnrollment only: Auto Backup choices kept at this phone's last plain sign-out came back. */
+  backupRestored?: boolean;
 };
 
 export type NativePushCapability = {
@@ -559,8 +563,12 @@ export type NativeSyncPlugin = {
   resume(): Promise<CommandResult>;
   retryJobs(input: JobSelection): Promise<CommandResult>;
   cancelJobs(input: JobSelection): Promise<CommandResult>;
-  completeEnrollment(input: Enrollment): Promise<DeviceSessionSummary>;
-  signOut(): Promise<CommandResult>;
+  /** Auto Backup choices kept at this phone's last plain sign-out come back when the server names the same account
+   *  at activation; `restoreBackup: false` (the Device backup screen's own connect, which saves fresh choices) uses
+   *  them up instead. Older apps ignore it. */
+  completeEnrollment(input: Enrollment & { restoreBackup?: boolean }): Promise<DeviceSessionSummary>;
+  /** `keepBackup` (a plain sign-out) keeps the Auto Backup choices for the account this session acts for; without it they are forgotten. */
+  signOut(options?: { keepBackup?: boolean }): Promise<CommandResult>;
   enableCollaborationPush(): Promise<CollaborationPushResult>;
   disableCollaborationPush(): Promise<CollaborationPushResult>;
   exportDiagnostics(): Promise<DiagnosticExport>;

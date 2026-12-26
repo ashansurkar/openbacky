@@ -219,3 +219,12 @@ describe('layered Back',()=>{
     expect(viewer).toContain('drag(handle,');
   });
 });
+
+test('series albums return to the outing list, including a received album',()=>{
+ const series='/albums/series/'+folder;
+ expect(parentOf('/albums/'+album+'?series='+folder)).toBe(series);
+ expect(parentOf('/albums/'+album+'?share='+share+'&series='+folder)).toBe(series);
+ expect(parentOf(series)).toBe('/albums/series');
+ expect(parentOf('/albums/series')).toBe('/albums');
+ expect(parentOf('/albums/'+album+'?series=invalid')).toBe('/albums');
+});

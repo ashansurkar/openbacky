@@ -2,6 +2,50 @@
 
 Current worktree checkpoint: 2026-09-24. These V1 changes are implemented locally and are **not a released or deployed V1**. Older sections retain their original verification dates.
 
+## Self-hosted issue fixes: download names, Auto Backup after sign-out, phone-only photos — 2026-12-26 (local)
+
+From the public GitHub issues #2–#4.
+
+- **Downloads keep their name and type.** Both servers now send `filename="<name>"` alone for
+  plain-ASCII names (`filename*` only for other names) and a type that matches the extension in
+  Android's own table (`server/download-headers.ts`, shared by the Worker). Android 14 and older
+  read only a header that ends with `filename="…"`, and every Android swaps an extension that
+  disagrees with the type, so self-hosted originals were saved as `download.bin`. Active content
+  (HTML, SVG, XML, scripts) and unknown extensions stay `application/octet-stream`. Edited photos
+  are named after their rendered format. The Android app also reads `filename*` itself and saves
+  generic downloads under the extension's type. `tests/download-headers.test.ts` and the app's
+  `DownloadNamesTest` run the same fixture, the latter through Android's real `URLUtil`.
+- **Auto Backup resumes after signing out and back in** with the same account on the same server.
+  Activation now returns the session's `accountId` in both runtimes, and the phone keys the kept choices
+  to it; uploads still waiting at sign-out are queued again (see `docs/ANDROID_NATIVE_CONTRACTS.md`,
+  Auto-connect). Needs the new Android app and server; a phone connected before the update keeps nothing on
+  its first sign-out.
+- **Photos can hide phone-only photos.** View options → Show has an **Include photos only on this phone** switch,
+  saved on this device. Off keeps photos that are only on this phone out of Photos; backed-up
+  photos keep their marks, and the Show choices narrow to Everything and Only in openBacky.
+  Phone albums on the Albums page still list every photo in each phone folder.
+
+## Invite-only Album Series — 2026-12-26 (local)
+
+Open **Albums → Series → Create series**. In **Share**, invite openBacky accounts, then copy
+one link for the group. It opens at `/albums/series/<id>` after sign-in. Only the owner and
+invited accounts can see the series. A forwarded link grants no access.
+
+- **View** can browse current and future outings. **Contribute** can also add photos or add
+  an active album they own, including a new album. Albums appear in outing date order.
+  Each album can belong to one series. Its owner or the series owner can change the date
+  or detach the album. People keep ownership of the albums they add.
+- The series owner manages membership and can allow downloads and copies for each invitee.
+  The series owner can contribute to other people's albums. Downloads through the series
+  are off by default. Individual album invitations, links and guest access still work separately.
+- Removing a member or leaving also detaches that person's albums. Removing an album or
+  deleting the series ends the related inherited access. Albums, originals and direct shares remain.
+
+SQLite 57 and D1 `0082_album_series` keep inherited account shares distinct from direct ones.
+Each inherited invitation counts toward the album owner's private share limit. Membership
+changes and new outings create or revoke access in the same database transaction. See
+`tests/helpers/album-series.ts` and `tests/browser/albums.spec.ts`.
+
 ## New album photos: recently updated and outside-account alerts — 2026-12-25 (local)
 
 Uploads into an album already moved its `updated` time, but Add to album (the album page's library

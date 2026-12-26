@@ -51,7 +51,16 @@ export type TimelineSlot=Entry&{presence?:Presence;phone?:DeviceMedia;phoneCopy?
 
 export const PHONE_PREFIX='phone:';
 export const phoneShows:[PhoneShow,string][]=[['all','Everything'],['not-backed-up','Not backed up'],['on-phone','On this phone'],['cloud-only','Only in openBacky']];
-export function readPhoneShow(value:string|null):PhoneShow{return phoneShows.some(([key])=>key===value)?value as PhoneShow:'all';}
+/** Show choices that still make sense; without phone-only tiles, only Everything and Only in openBacky do. */
+export const phoneShowChoices=(phoneOnly:boolean)=>phoneOnly?phoneShows:phoneShows.filter(([key])=>key==='all'||key==='cloud-only');
+export function readPhoneShow(value:string|null,phoneOnly=true):PhoneShow{return phoneShowChoices(phoneOnly).some(([key])=>key===value)?value as PhoneShow:'all';}
+const PHONE_ONLY_KEY='openbacky.photos.phone-only';
+const deviceStorage=()=>{try{return typeof localStorage==='undefined'?null:localStorage;}catch{return null;}};
+/** Whether Photos on this device mixes in photos that are only on the phone (not backed up). On unless turned off here. */
+export function phoneOnlyShown(storage:Pick<Storage,'getItem'>|null=deviceStorage()){try{return storage?.getItem(PHONE_ONLY_KEY)!=='hidden';}catch{return true;}}
+export function setPhoneOnlyShown(shown:boolean,storage:Pick<Storage,'setItem'|'removeItem'>|null=deviceStorage()){
+  try{if(shown)storage?.removeItem(PHONE_ONLY_KEY);else storage?.setItem(PHONE_ONLY_KEY,'hidden');}catch{/* Storage unavailable: the choice lasts until the app closes. */}
+}
 export const presenceLabels:Record<Exclude<Presence,'checking'>,string>={phone:'On this phone only, not backed up',cloud:'In openBacky only',both:'On this phone and in openBacky'};
 
 export const deviceStamp=(item:Pick<DeviceMedia,'takenAt'|'addedAt'>)=>item.takenAt??item.addedAt;
@@ -94,12 +103,13 @@ export function phoneCopyId(item:DeviceMedia,receipts:ReadonlyMap<string,Receipt
 }
 
 export type PhoneScope={marks:boolean;phoneTiles:boolean;kind:'image'|'video'|''};
-/** Where the merged timeline applies; anything else is today's server-only Photos. */
-export function phoneScope(state:{available:boolean;photosFeed:boolean;sort:MediaSort;direction:SortDirection;location:string;favourite:boolean;tag:string;name:string;from:string;to:string;fileType:FileTypeFilter}):PhoneScope{
+/** Where the merged timeline applies; anything else is today's server-only Photos. `phoneOnly` false keeps
+ *  photos that are only on this phone out while backed-up photos keep their marks. */
+export function phoneScope(state:{available:boolean;photosFeed:boolean;sort:MediaSort;direction:SortDirection;location:string;favourite:boolean;tag:string;name:string;from:string;to:string;fileType:FileTypeFilter;phoneOnly?:boolean}):PhoneScope{
   const marks=state.available&&state.photosFeed&&state.sort==='created'&&state.direction==='desc';
   const kind=state.fileType==='image'||state.fileType==='video'?state.fileType:'';
   const narrowed=state.favourite||!!state.tag||!!state.name.trim()||!!state.from||!!state.to||!['root','all'].includes(state.location)||(!!state.fileType&&!kind);
-  return {marks,phoneTiles:marks&&!narrowed,kind};
+  return {marks,phoneTiles:marks&&!narrowed&&state.phoneOnly!==false,kind};
 }
 
 /** The oldest stamp both sources have fully covered; slots below it wait for the next page. */

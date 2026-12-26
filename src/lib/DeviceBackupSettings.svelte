@@ -263,7 +263,7 @@
   function selectFolder(id:string,on:boolean){const current=sourceFolders??localFolders.map(item=>item.id);sourceFolders=on?[...new Set([...current,id])]:current.filter(item=>item!==id);}
   function selectMedia(kind:MediaKind,on:boolean){mediaTypes=on?[...new Set([...mediaTypes,kind])]:mediaTypes.filter(item=>item!==kind);}
   function selectConstraint(value:BackupConstraint,on:boolean){constraints=on?[...new Set([...constraints,value])]:constraints.filter(item=>item!==value);}
-  async function connect(){if(!(await NativeSync.getStatus()).enrolled||otherAccount){await enrollNativeDevice(phoneFolderName(userName).slice(0,80));await loadOwnSessions();}}
+  async function connect(){if(!(await NativeSync.getStatus()).enrolled||otherAccount){await enrollNativeDevice(phoneFolderName(userName).slice(0,80),false);await loadOwnSessions();}}
   async function destination():Promise<SyncDestination>{
     const base=fromTree(choice);if(!base)throw new Error('Choose a destination folder.');
     if(!makeFolder)return base;
@@ -309,7 +309,7 @@
   async function existing(){await run('existing',async()=>{const result=await NativeSync.enqueueExisting({images:!!settings?.mediaTypes.includes('image'),videos:!!settings?.mediaTypes.includes('video'),documents:!!settings?.mediaTypes.includes('document')});noticeText=result.code?nativeErrorMessage(result.code):`${result.accepted} existing items queued.`;await refresh();});}
   async function scan(){await run('scan',async()=>{const result=await NativeSync.scanNow();if(result.code)throw Object.assign(new Error(),{code:result.code});await refresh();noticeText='Checked for new photos and videos.';});}
   async function retry(){await run('retry',async()=>{await NativeSync.retryJobs({allFailed:true});await refresh();});}
-  async function reconnect(){await run('connect',async()=>{await enrollNativeDevice(phoneFolderName(userName).slice(0,80));await loadOwnSessions();await refresh();});}
+  async function reconnect(){await run('connect',async()=>{await enrollNativeDevice(phoneFolderName(userName).slice(0,80),false);await loadOwnSessions();await refresh();});}
   async function copyDiagnostics(){await run('diagnostics',async()=>{
     const backupCountCheck=countDiagnostic&&countDiagnostic.owner===status?.deviceSessionId?countDiagnostic.result:'not-started';
     const progress=matching?{state:matching.state,total:matching.total,checked:matching.checked,matched:matching.matched,reused:matching.reused,updatedAt:matching.updatedAt,completedAt:matching.completedAt,errorCode:matching.errorCode,metrics:matching.metrics}:undefined;

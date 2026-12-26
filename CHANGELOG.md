@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.7 — 2026-12-26
+
+- **Back up the `openbacky_data` volume before upgrading.** On first start the database moves from
+  schema 56 to 57. Going back to 0.4.6 afterwards needs that backup.
+- **Album series.** Under **Albums → Series**, keep the albums from recurring outings together. Invite
+  openBacky accounts to view or contribute and share one link with them. Only invited accounts can open it.
+- **Downloads keep their names on Android.** Photos and files saved from the Android app no longer end
+  up as `download.bin`. They keep their real name and open in the right app.
+- **Auto Backup carries on after you sign out and back in** with the same account. This needs the next
+  Android app update. A phone connected before this release keeps nothing on its first sign-out, so turn
+  Auto Backup on once more after that.
+- **Hide phone photos that are not backed up.** In the Android app, open **View options** in Photos and
+  turn off **Include photos only on this phone**.
+
 ## 0.4.6 — 2026-12-25
 
 - **Back up the `openbacky_data` volume before upgrading.** On first start the database moves from

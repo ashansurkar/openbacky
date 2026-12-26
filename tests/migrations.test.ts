@@ -1,3 +1,4 @@
+import {albumSeriesSchema} from '../server/album-series-schema';
 import {test} from 'bun:test';
 import assert from 'node:assert/strict';
 import {Database} from 'bun:sqlite';
@@ -417,4 +418,23 @@ for(const hosted of RUNTIMES)test((hosted?'D1 81':'SQLite 56')+' moves each albu
     assert.deepEqual(db.query("SELECT id,updated FROM albums WHERE id IN ('fresh','stale') ORDER BY id").all(),[{id:'fresh',updated:3000},{id:'stale',updated:900}]);
   }
   db.close();
+});
+
+test('SQLite 57 keeps direct shares and their original uniqueness when series are added',()=>{
+ const db=new Database(':memory:');
+ db.exec(`PRAGMA user_version=56;
+ CREATE TABLE users(id TEXT PRIMARY KEY,disabled INTEGER);
+ CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT,hidden INTEGER,archived INTEGER);
+ CREATE TABLE recipient_shares(id TEXT PRIMARY KEY,owner TEXT,recipient TEXT,entry_id TEXT,album_id TEXT,created INTEGER);
+ CREATE TABLE account_contacts(owner TEXT,recipient TEXT,created INTEGER,last_used INTEGER,PRIMARY KEY(owner,recipient));
+ CREATE UNIQUE INDEX recipient_share_target ON recipient_shares(recipient,IFNULL(entry_id,''),IFNULL(album_id,''));
+ INSERT INTO recipient_shares VALUES('direct','one','two',NULL,'summer',100);`);
+ migrateCore(db);migrateCore(db);
+ assert.equal(db.query("SELECT series_source FROM recipient_shares WHERE id='direct'").get().series_source,null);
+ assert.throws(()=>db.exec("INSERT INTO recipient_shares(id,owner,recipient,album_id) VALUES('other','one','two','summer')"),/UNIQUE/);
+ assert.equal(db.query('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
+ db.close();
+});
+if(HOSTED_RUNTIME)test('D1 82 runs the shared series schema with D1 page keys',()=>{
+ assert.equal(readFileSync('cloudflare/migrations/0082_album_series.sql','utf8').trim(),albumSeriesSchema(true).trim()+'\nUPDATE schema_meta SET version=82;');
 });

@@ -15,7 +15,7 @@
  import SelectMenu from './SelectMenu.svelte';
  import AccessSheet from './AccessSheet.svelte';
  import ShareCheck from './ShareCheck.svelte';
- import {durations,guestRows,householdGrantRows,linkRows,recipientRows,untilRevoked,type AccessRow,type AccessSummary,type Role,type RowAction} from './access-rows';
+ import {durations,guestRows,householdGrantRows,inheritedRows,linkRows,recipientRows,untilRevoked,type AccessRow,type AccessSummary,type Role,type RowAction} from './access-rows';
  import type {RecipientCandidate} from './recipient-picker';
 
  type AlbumRole='VIEW'|'CONTRIBUTE'|'MANAGE';
@@ -27,7 +27,7 @@
  export let notify:(message:string)=>void=()=>{};
  export let onChanged:(summary:AccessSummary)=>void=()=>{};
 
- let grants:any[]=[],members:any[]=[],guests:any[]=[],recipients:any[]=[],links:any[]=[],canManageExternal=false,busy=false,error='',loaded=false;
+ let seriesPeople:any[]=[],grants:any[]=[],members:any[]=[],guests:any[]=[],recipients:any[]=[],links:any[]=[],canManageExternal=false,busy=false,error='',loaded=false;
  let invitees:string[]=[],inviteRole:AlbumRole='VIEW',inviteAllowDownload=true;
  let externalCandidates:RecipientCandidate[]=[],externalChoice='',externalHours='168',externalRole:AlbumRole='VIEW',externalAllowDownload=false,pickerRevision=0;
  let linkAddress='',linkShownId='',shared='';
@@ -42,6 +42,7 @@
  $: rows=[
   ...householdGrantRows(grants,{canManage,canDelete}),
   ...recipientRows(recipients,{editable:canManageExternal}),
+    ...inheritedRows(seriesPeople).map(row=>({...row,detail:'Via album series',note:'The series owner controls this access.'})),
   ...guestRows(guests,{copyInvitation:true,editable:canManageExternal}),
   ...linkRows(links,{replaceable:true,copyEndpoint:link=>'/albums/'+album.id+'/links/'+link.id+'/copy',shownId:way==='link'?linkShownId:'',now:quickLinkNow}).map(row=>({...row,expiry:row.source.status==='active'?(row.source.expires?quickLinkExpiry(row.source,quickLinkNow):'Until revoked'):'Expired '+date(row.source.expires),...(canManageExternal?{}:{actions:[],revoke:'',copyLink:false})})),
  ] as AccessRow[];
@@ -49,7 +50,7 @@
 
  function quickLinkExpiry(link:any,now:number){const remaining=Math.max(0,link.expires-now),seconds=Math.ceil(remaining/1000),days=Math.floor(seconds/86400),hours=Math.floor(seconds%86400/3600),minutes=Math.floor(seconds%3600/60);if(!remaining)return'Expired';if(days)return`Expires in ${days}d ${hours}h`;if(hours)return`Expires in ${hours}h ${minutes}m`;if(minutes)return`Expires in ${minutes}m ${seconds%60}s`;return`Expires in ${seconds}s`;}
  function scheduleExpiry(){clearTimeout(guestExpiryTimer);clearInterval(quickLinkTimer);quickLinkNow=Date.now();if(links.some(link=>link.status==='active'&&link.expires>quickLinkNow))quickLinkTimer=setInterval(()=>quickLinkNow=Date.now(),1000);const next=Math.min(...guests.filter(guest=>guest.status==='active'&&guest.access_expires>Date.now()).map(guest=>guest.access_expires),...links.filter(link=>link.status==='active'&&link.expires>Date.now()).map(link=>link.expires));if(Number.isFinite(next))guestExpiryTimer=setTimeout(()=>{next>Date.now()?scheduleExpiry():void loadAccess();},Math.min(Math.max(0,next-Date.now()+1),2_147_000_000));}
- async function loadAccess(){const id=album.id,result=await api('/albums/'+id+'/grants');if(disposed||id!==album.id)return;grants=result.grants;members=result.members;guests=result.guests||[];recipients=result.recipients||[];links=result.links||[];canManageExternal=!!result.canManageExternal;loaded=true;scheduleExpiry();
+ async function loadAccess(){const id=album.id,result=await api('/albums/'+id+'/grants');if(disposed||id!==album.id)return;seriesPeople=result.seriesPeople||[];grants=result.grants;members=result.members;guests=result.guests||[];recipients=result.recipients||[];links=result.links||[];canManageExternal=!!result.canManageExternal;loaded=true;scheduleExpiry();
   onChanged({household:grants.map(grant=>({id:grant.user_id,display_name:grant.display_name,username:grant.username,avatar_version:grant.avatar_version||0})),accounts:recipients.filter(recipient=>recipient.status==='active').map(recipient=>({id:recipient.recipient,display_name:recipient.display_name,username:recipient.username,avatar_version:recipient.avatar_version||0})),householdCount:grants.length,accountCount:recipients.filter(recipient=>recipient.status==='active').length,emailCount:guests.filter(guest=>guest.status!=='expired').length,linkCount:links.filter(link=>link.status==='active').length});}
  async function run(task:()=>Promise<void>){busy=true;error='';try{await task();}catch(reason){error=(reason as Error).message;}finally{busy=false;}}
  const saveAccess=(userId:string,permission:AlbumRole|null,allowDownload?:boolean)=>run(async()=>{await api('/albums/'+album.id+'/grants','PUT',{userId,permission,...(allowDownload===undefined?{}:{allowDownload})});await loadAccess();notify(permission?'Album access updated.':'Album access removed.');invitees=invitees.filter(id=>id!==userId);});

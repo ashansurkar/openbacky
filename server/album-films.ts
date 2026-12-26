@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {filmMember} from './shared-film-schema';
+import {contentDisposition} from './download-headers';
 import {receivedAlbumAvailableSQL} from './received-albums';
 import {legacyFilmStyle,filmLayout,filmStyle,isFilmAssetId,type FilmStyle} from '../media-container/album-film-contract';
 
@@ -350,8 +351,7 @@ export function albumFilms(db:Catalog,hosted:boolean){
 
 export async function filmResponse(range:string|null,head:boolean,download:boolean,size:number,read:(start:number,length:number)=>Promise<ReadableStream<Uint8Array>>,title='Album video'){
   const name=Array.from(title).slice(0,120).join('').replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g,' ').trim()||'Album video';
-  const encoded=encodeURIComponent(name.toWellFormed()+'.mp4').replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16));
-  const headers=new Headers({'Content-Type':'video/mp4','Cache-Control':'private, no-store','Accept-Ranges':'bytes','Content-Disposition':(download?'attachment':'inline')+'; filename="album-video.mp4"; filename*=UTF-8\'\''+encoded});
+  const headers=new Headers({'Content-Type':'video/mp4','Cache-Control':'private, no-store','Accept-Ranges':'bytes','Content-Disposition':contentDisposition(name+'.mp4',download?'attachment':'inline')});
   let start=0,end=size-1;
   if(range){
     const match=/^bytes=(\d*)-(\d*)$/.exec(range);

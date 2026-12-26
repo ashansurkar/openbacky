@@ -83,6 +83,10 @@ export function backTarget({pathname,search='',layer=false,selecting=false,signe
   const path=pathname.length>1?pathname.replace(/\/+$/,''):pathname,params=new URLSearchParams(search),route=addressRoute(path,search);
   const parent=(to:string,next?:URLSearchParams):BackTarget=>({kind:'parent',path:to+(next?.size?'?'+next:'')});
   const home:BackTarget={kind:'home',path:nativeHomePath};
+  if(path==='/albums/series')return parent('/albums');
+  if(/^\/albums\/series\/[0-9a-f-]{36}$/.test(path))return parent('/albums/series');
+  const fromSeries=params.get('series')||'';
+  if(/^\/albums\/[0-9a-f-]{36}$/.test(path)&&uuid.test(fromSeries))return parent('/albums/series/'+fromSeries);
   const share=params.get('share')||'';
   if(/^\/received\/[0-9a-f-]{36}$/.test(path))return parent(sharedPath);
   if(route.view==='files'&&route.parent){

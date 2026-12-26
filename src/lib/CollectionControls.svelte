@@ -7,7 +7,8 @@
   import SegmentedControl from './SegmentedControl.svelte';
   import {isDateSort,type DateGrouping,type MediaSort,type SortDirection} from './media-presentation';
   import {fileTypeGroups,fileTypeLabel,readFileType,type FileTypeFilter,type FileTypeScope} from './file-type-filter';
-  import {phoneShows,type PhoneShow} from './phone-timeline';
+  import {phoneShowChoices,phoneShows,type PhoneShow} from './phone-timeline';
+  import './you-sections.css';
 
   export let sort:MediaSort='uploaded';
   export let direction:SortDirection='desc';
@@ -26,6 +27,9 @@
   export let phoneShow:PhoneShow='all';
   /** A Show change filters what is loaded; it needs no new listing. */
   export let onPhoneShow:()=>void=()=>onChange('filter');
+  /** Whether photos only on this phone (not backed up) join Photos; a choice saved on this device, not a filter. */
+  export let phoneOnly=true;
+  export let onPhoneOnly:(shown:boolean)=>void=()=>{};
   export let context:'media'|'files'|'albums'|'album'|'shares'='media';
   export let albumId='';
   export let doneLabel='Show results';
@@ -130,7 +134,7 @@
 <Sheet bind:open title="View options" description={[countLabel,sortSummary,groupSummary].filter(Boolean).join(' · ')} origin={trigger} className="view-options-sheet" closeLabel="Close view options" onClose={flushName}>
   <div class="controls-body">
         {#if showChoice}<section class="control-section"><h3 id="show-choice-title">Show</h3><div class="group-choices show-choices" role="group" aria-labelledby="show-choice-title">{#each [['','All'],['photos','Photos'],['videos','Videos']] as [value,label] (value)}{@const chosen=(shown||'')===value}<button type="button" class:chosen aria-pressed={chosen} onclick={()=>{fileType=value==='photos'?'image':value==='videos'?'video':'';onChange('filter');}}>{label}</button>{/each}</div></section>{/if}
-        {#if showPhone}<section class="control-section"><h3 id="phone-show-title">Show</h3><div class="group-choices" role="group" aria-labelledby="phone-show-title">{#each phoneShows as [value,label] (value)}<button type="button" class:chosen={phoneShow===value} aria-pressed={phoneShow===value} onclick={()=>{phoneShow=value;onPhoneShow();}}>{label}</button>{/each}</div><p class="section-hint">Photos on this phone appear with your openBacky photos when sorted by date taken, newest first.</p></section>{/if}
+        {#if showPhone}<section class="control-section"><h3 id="phone-show-title">Show</h3><div class="group-choices" role="group" aria-labelledby="phone-show-title">{#each phoneShowChoices(phoneOnly) as [value,label] (value)}<button type="button" class:chosen={phoneShow===value} aria-pressed={phoneShow===value} onclick={()=>{phoneShow=value;onPhoneShow();}}>{label}</button>{/each}</div><label class="you-switch-row phone-only"><span><strong>Include photos only on this phone</strong><small>These are not backed up yet.</small></span><input class="you-switch" type="checkbox" role="switch" checked={phoneOnly} onchange={event=>onPhoneOnly(event.currentTarget.checked)}/></label><p class="section-hint">{phoneOnly?'Photos on this phone appear with your openBacky photos when sorted by date taken, newest first.':'Photos that are not backed up stay in your phone’s gallery.'}</p></section>{/if}
         {#if showLayout}<section class="control-section"><h3>Layout</h3>{@render layoutControl?.()}</section>{/if}
         {#if context==='album'&&uploadersEnabled}<section class="control-section uploader-section" aria-labelledby="uploader-section-title">
           <h3 id="uploader-section-title" tabindex="-1" bind:this={uploaderHeading}>Uploaded by</h3>
@@ -207,6 +211,7 @@
   .sort-fields{margin-bottom:12px}
   .group-row{margin-top:18px}.group-row h4{margin:0 0 10px;color:var(--muted);font-size:var(--type-small);font-weight:600}
   .group-choices,.tag-choices{display:flex;flex-wrap:wrap;gap:8px}
+  .phone-only{margin-top:8px;padding-inline:0}
   .group-choices button,.filter-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:24px;background:transparent;color:var(--muted);font-size:var(--type-small);font-weight:500}
   .group-choices button:hover,.filter-chip:hover,.uploader-choices button:hover{background:var(--surface-raised)}
   .group-choices button.chosen,.filter-chip.chosen,.uploader-choices button.chosen{border-color:var(--accent);background:var(--selection);color:var(--accent)}

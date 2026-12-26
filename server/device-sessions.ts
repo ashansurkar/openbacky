@@ -147,7 +147,8 @@ export async function activateDeviceEnrollment(db:Catalog,id:string,authorizatio
     const marked=await db.run('UPDATE device_enrollments SET used_at=? WHERE id=? AND used_at IS NULL AND token_hash=?',[stamp,id,tokenHash]);
     if(!changed(marked))throw deviceFail(410,'DEVICE_ENROLLMENT_USED');
   }catch(error){if((error as any).code)throw error;if(/UNIQUE|PRIMARY KEY/i.test(String((error as Error).message)))throw deviceFail(410,'DEVICE_ENROLLMENT_USED');throw error;}
-  return{deviceSession:{id,secret,origin,scopes:[...DEVICE_SCOPES],created:stamp,label,platform:'android' as const},owner:enrollment.owner};
+  // accountId tells the phone which account it now acts for, so kept Auto Backup choices follow the server's word, not the page's.
+  return{deviceSession:{id,secret,origin,scopes:[...DEVICE_SCOPES],created:stamp,label,platform:'android' as const,accountId:enrollment.owner as string},owner:enrollment.owner};
 }
 export async function listDeviceSessions(db:Catalog,actor:{id:string;deviceSessionId?:string},nativePush:ReturnType<typeof nativePushCapability>){
   const rows=await db.all('SELECT d.id,d.label,d.platform,d.app_version,d.created,d.last_used,CASE WHEN r.device_session_id IS NULL THEN 0 ELSE 1 END AS push_registered FROM device_sessions d LEFT JOIN device_push_registrations r ON r.device_session_id=d.id WHERE d.owner=? AND d.revoked_at IS NULL ORDER BY d.created DESC,d.id DESC',[actor.id]);

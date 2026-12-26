@@ -65,7 +65,7 @@ describe('owner, files, shares and security boundaries',()=>{
     assert.equal((await request('/upload?name=notes.txt&parent='+folder.id,options)).status,200);
     assert.equal((await request('/entries/'+file.id+'/download')).value,payload);
     const range=await request('/entries/'+file.id+'/download',{headers:{Range:'bytes=6-9'}});assert.equal(range.status,206);assert.equal(range.value,'open');
-    assert.match(range.headers.get('content-disposition'),/^attachment/);
+    assert.equal(range.headers.get('content-disposition'),'attachment; filename="notes.txt"');assert.equal(range.headers.get('content-type'),'text/plain');
     assert.equal((await request('/entries?q=notes')).value.entries[0].id,file.id);
     photoId=randomUUID();
     assert.equal((await request('/upload?name=memory.jpg&parent='+folder.id,{method:'PUT',raw:true,body:'image',headers:{'X-Upload-Id':photoId,'Content-Type':'image/jpeg'}})).status,201);

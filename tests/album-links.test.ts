@@ -1,3 +1,4 @@
+import {checkAlbumSeries,exerciseAlbumSeries,seriesChecks} from './helpers/album-series';
 import {test,expect,describe,beforeAll,afterAll} from 'bun:test';
 import {Database} from 'bun:sqlite';
 import {fetchUploadChunk} from '../src/lib/upload-retry';
@@ -57,7 +58,23 @@ describe('self-hosted album links and access requests',()=>{
   });
   afterAll(async()=>{if(child?.exitCode===null)await new Promise(resolve=>{child.once('exit',resolve);child.kill('SIGTERM');});rmSync(data,{recursive:true,force:true});});
 
-  async function collection(title:string) {
+  for(const [index,check] of seriesChecks.entries())test('album series '+check,async()=>{
+    const account=async(name:string)=>{
+      const {user,session}=await member('outing-'+name+index+'@example.test');
+      return {id:user.id,session};
+    };
+    await checkAlbumSeries((actor,path,method,body)=>api(path,{method,body,cookie:actor.session}),check,{
+      host:await account('host'),author:await account('author'),viewer:await account('viewer'),
+      manager:await account('manager'),admin:{id:(await api('/auth/status')).value.user.id,session:owner}
+    });
+  });
+  test('album series invitation, contributor ownership and separate direct grants',async()=>{
+  const friend=await member('series-friend@example.test'),viewer=await member('series-viewer@example.test');
+  const me=(await api('/auth/status')).value.user;
+  expect((await api('/album-series',{cookie:''})).status).toBe(401);
+  await exerciseAlbumSeries((actor,path,method,body)=>api(path,{method,body,cookie:actor.session}),{id:me.id,session:owner},{id:friend.user.id,session:friend.session},{id:viewer.user.id,session:viewer.session});
+ });
+ async function collection(title:string) {
     const id=(await api('/albums',{method:'POST',body:{title}})).value.album.id;
     const manager='/albums/'+id+'/event',visit='/events/'+id+'/collect',dest=visit+'/uploads';
     const setup={action:'setup',title,closes:Date.now()+86_400_000};

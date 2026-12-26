@@ -54,6 +54,16 @@ async function posthogStorage(page:Page){
 }
 const tabRevisit=(page:Page)=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 
+test('the Android storage guide attributes its Play Store button to the guide',async({page,context,analytics})=>{
+  await context.route('https://play.google.com/**',route=>route.fulfill({contentType:'text/html',body:'Play Store fixture'}));
+  await page.goto('https://openbacky.com/guides/free-up-android-space/');
+  const popup=page.waitForEvent('popup');
+  await page.getByRole('link',{name:'Get openBacky for Android',exact:true}).click();
+  await expect(await popup).toHaveURL('https://play.google.com/store/apps/details?id=app.openbacky.android');
+  await expect.poll(()=>anonymous(analytics.events).find(e=>e.event==='android_clicked')?.properties)
+    .toMatchObject({surface:'marketing',page:'guides/free-up-android-space'});
+});
+
 test('guide and Trust clicks keep the marketing page when navigating away',async({page,context,analytics})=>{
   await context.route('https://play.google.com/**',route=>route.fulfill({contentType:'text/html',body:'Play Store fixture'}));
   const guide={surface:'marketing',page:'guides/whatsapp-originals',$pathname:'/guides/whatsapp-originals',$current_url:'https://openbacky.com/guides/whatsapp-originals'};

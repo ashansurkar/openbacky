@@ -26,6 +26,15 @@ test('the homepage leads to all photo guides and the trust page, even without Ja
         await expect(page.locator('.legal-intro')).toContainText(whatsappSteps);
         await expect(page.locator('#send')).toContainText(whatsappSteps);
       }
+      if(path==='/guides/free-up-android-space/'){
+        const intro=page.locator('.legal-hero');
+        const download=intro.getByRole('link',{name:'Get openBacky for Android'});
+        await expect(download).toBeInViewport({ratio:1});
+        await expect(download).toHaveAttribute('href','https://play.google.com/store/apps/details?id=app.openbacky.android');
+        const verify=intro.getByRole('link',{name:'Check a downloaded photo'});
+        await expect(verify).toBeInViewport({ratio:1});
+        await expect(verify).toHaveAttribute('href','/trust/#check');
+      }
       if(path==='/trust/'){
         await expect(page.locator('#access')).toContainText(/album name and cover photo before sign-in/);
         await expect(page.locator('#access')).toContainText(/Show name and cover in chat is on by default.*Turn it off/);
@@ -42,6 +51,14 @@ test('the homepage leads to all photo guides and the trust page, even without Ja
     await expect(page.locator('#manual-check')).toBeVisible();
     await expect(page.locator('#photo-check')).toBeHidden();
   }finally{await page.close();}
+});
+
+test('pricing names photo backup and cloud storage in search and social previews',async({page})=>{
+  await page.goto(origin+'/pricing/');
+  const title='Photo Backup & Cloud Storage Pricing | openBacky';
+  await expect(page).toHaveTitle(title);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content',title);
+  await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content',title);
 });
 
 test('the static HTML gives readers and search engines the same titles, summaries and guide links',async({browser})=>{

@@ -48,7 +48,7 @@ export function addressRoute(pathname:string,search=''):ShellRoute{
   if(path==='/'||path==='/library')return {view:'files',libraryMode:mode,parent:null};
   if(path===recentPath)return {view:'files',libraryMode:'media',parent:null};
   if(path==='/storage/free-up-space')return {view:'free-up-space'};
-  if(/^\/albums(\/[0-9a-f-]{36}|\/phone)?$/.test(path))return {view:'albums'};
+  if(/^\/albums(\/[0-9a-f-]{36}|\/phone|\/series(\/[0-9a-f-]{36})?)?$/.test(path))return {view:'albums'};
   if(/^\/received(\/[0-9a-f-]{36})?$/.test(path))return {view:'received'};
   if(path===sharedPath)return {view:sharedSideOf(params)==='links'?'shares':'received'};
   const page=/^\/([a-z-]+)$/.exec(path);

@@ -11,8 +11,11 @@ import app.openbacky.sync.push.NativePushCoordinator
  * current server. Used by the plugin's signOut() and before switching to another server.
  */
 object NativeSignOut {
-    suspend fun run(context: Context) {
+    /** `keepBackup` (a plain sign-out) keeps the Auto Backup choices for the account the server named at
+     *  activation, until it signs back in. Without it (a revoke or a server switch) they are forgotten. */
+    suspend fun run(context: Context, keepBackup: Boolean = false) {
         val runtime = SyncRuntime.get(context)
+        runCatching { runtime.backupResume.signOut(keepBackup) }.onFailure { runCatching { runtime.backupResume.clear() } }
         runCatching { NativePushCoordinator.get(context).clearOnLogout() }
         runtime.scheduler.cancelAll()
         runtime.backupMatching.stop()

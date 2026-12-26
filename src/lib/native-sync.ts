@@ -290,15 +290,16 @@ export function shouldAutoConnect(
 
 let enrollmentInFlight: Promise<DeviceSessionSummary> | null = null;
 
-export function enrollNativeDevice(label?: string): Promise<DeviceSessionSummary> {
+/** The phone brings back the Auto Backup choices kept at its last plain sign-out if the server names the same account; the Device backup screen passes `restoreBackup` false because it saves fresh choices. */
+export function enrollNativeDevice(label?: string, restoreBackup = true): Promise<DeviceSessionSummary> {
   if (enrollmentInFlight) return enrollmentInFlight;
-  enrollmentInFlight = runEnrollment(label).finally(() => {
+  enrollmentInFlight = runEnrollment(label, restoreBackup).finally(() => {
     enrollmentInFlight = null;
   });
   return enrollmentInFlight;
 }
 
-async function runEnrollment(label?: string): Promise<DeviceSessionSummary> {
+async function runEnrollment(label?: string, restoreBackup = true): Promise<DeviceSessionSummary> {
   if (!isNativeSyncAvailable()) throw Object.assign(new Error(NATIVE_PLUGIN_MISSING), { code: 'unavailable' });
   const { pluginVersion } = await NativeSync.getCapabilities();
   if (!nativeContractCompatible(pluginVersion)) throw Object.assign(new Error(NATIVE_CONTRACT_UNSUPPORTED), { code: 'unavailable' });
@@ -312,6 +313,7 @@ async function runEnrollment(label?: string): Promise<DeviceSessionSummary> {
       id: prepared.enrollment.id,
       token: prepared.enrollment.token,
       origin: prepared.enrollment.origin,
+      ...(restoreBackup ? {} : { restoreBackup: false }),
     });
     setDeviceAutoConnectOptOut(false);
     return summary;
@@ -320,21 +322,20 @@ async function runEnrollment(label?: string): Promise<DeviceSessionSummary> {
   }
 }
 
-/** Connect the phone on app open when it is signed in but not connected, unless the user chose to disconnect. */
-export async function ensureNativeConnection(label?: string): Promise<boolean> {
-  if (!isNativeSyncAvailable()) return false;
+/** Connect the phone on app open when it is signed in but not connected, unless the user chose to disconnect. Returns the new session (its `backupRestored` says whether kept Auto Backup choices came back), or null. */
+export async function ensureNativeConnection(label?: string): Promise<DeviceSessionSummary | null> {
+  if (!isNativeSyncAvailable()) return null;
   try {
     const [capabilities, status] = await Promise.all([NativeSync.getCapabilities(), NativeSync.getStatus()]);
-    if (!shouldAutoConnect(capabilities, status, deviceAutoConnectOptedOut())) return false;
-    await enrollNativeDevice(label);
-    return true;
+    if (!shouldAutoConnect(capabilities, status, deviceAutoConnectOptedOut())) return null;
+    return await enrollNativeDevice(label);
   } catch {
-    return false;
+    return null;
   }
 }
 
-/** A revoke (`forget`) records the disconnect so auto-connect will not silently reconnect this phone. Any other sign-out revokes this phone's server session first, so a later auto-connect starts a fresh session instead of accumulating device sessions. */
-export async function signOutNativeDevice(options: { forget?: boolean } = {}) {
+/** A revoke (`forget`) records the disconnect so auto-connect will not silently reconnect this phone, and forgets its Auto Backup choices. Any other sign-out revokes this phone's server session first, so a later auto-connect starts a fresh session instead of accumulating device sessions; with `keepBackup` the phone keeps the Auto Backup choices for the account its session acts for. */
+export async function signOutNativeDevice(options: { forget?: boolean; keepBackup?: boolean } = {}) {
   if (options.forget) setDeviceAutoConnectOptOut(true);
   if (!isNativeSyncAvailable()) return accepted;
   const sessionId = await NativeSync.getStatus().then((status) => status.deviceSessionId).catch(() => null);
@@ -346,7 +347,7 @@ export async function signOutNativeDevice(options: { forget?: boolean } = {}) {
     }
   }
   try {
-    return await NativeSync.signOut();
+    return await (options.forget || !options.keepBackup ? NativeSync.signOut() : NativeSync.signOut({ keepBackup: true }));
   } catch {
     return accepted;
   }

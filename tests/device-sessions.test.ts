@@ -66,6 +66,7 @@ test('prepare hashes the enrollment token and activate returns the secret once',
   const storedSession=db.prepare('SELECT * FROM device_sessions WHERE id=?').get(deviceSession.id);
   assert.equal(storedEnrollment.token_hash,sha(enrollment.token));
   assert.equal(storedSession.secret_hash,sha(deviceSession.secret));
+  assert.equal(deviceSession.accountId,storedSession.owner);
   assert.equal(JSON.stringify(storedEnrollment).includes(enrollment.token),false);
   assert.equal(JSON.stringify(storedSession).includes(deviceSession.secret),false);
   const listed=await request('/device-sessions');

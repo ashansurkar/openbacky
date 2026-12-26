@@ -40,6 +40,8 @@ test('self-hosted folders kept out of Photos leave the feed for owners and recip
 
 test('SQLite version 41 adds folder preferences to a version 40 database once',()=>{
  const db=new Database(':memory:');db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE users(id TEXT PRIMARY KEY);CREATE TABLE entries(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id),parent TEXT,connector_id TEXT,name TEXT NOT NULL,kind TEXT NOT NULL,deleted_at INTEGER);
+ -- Migration 49 links guest files to both entries and albums. Keep the parent for the cascade below.
+ CREATE TABLE albums(id TEXT PRIMARY KEY,owner TEXT,created INTEGER,updated INTEGER);
  INSERT INTO users VALUES('owner');INSERT INTO entries(id,owner,name,kind) VALUES('folder','owner','Kept','folder');PRAGMA user_version=40;`);
  migrateCore(db);migrateCore(db);
  expect(db.query('PRAGMA user_version').get()).toEqual({user_version:SCHEMA_VERSION});

@@ -54,6 +54,11 @@ class SyncRuntime(
     val homeRoutes: app.openbacky.sync.route.HomeRouteService = app.openbacky.sync.route.HomeRouteService.create(context, app.openbacky.sync.route.HomeRouteStore.DEVICE)
     /** The same, learned with the WebView's session for its reads. Kept apart so neither key replaces the other. */
     val webHomeRoutes: app.openbacky.sync.route.HomeRouteService = app.openbacky.sync.route.HomeRouteService.create(context, app.openbacky.sync.route.HomeRouteStore.SESSION)
+    /** Auto Backup choices kept through a plain sign-out for the same account's return; no secrets, so plain app-private preferences. */
+    val backupResume = app.openbacky.sync.state.BackupResume(
+        app.openbacky.sync.auth.SharedPreferencesBackend(context.getSharedPreferences(app.openbacky.sync.state.BackupResume.PREFS_FILE, Context.MODE_PRIVATE)),
+        repository, clock,
+    )
     private fun releaseSource(uri: android.net.Uri) {
         if (!sharedSources.release(uri)) PickedUploads.releaseGrant(context.contentResolver, uri)
     }

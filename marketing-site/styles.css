@@ -432,6 +432,8 @@ p.body{color:var(--text-2);max-width:52ch;margin:0}
 .legal-hero{padding-top:clamp(112px,10vw,144px);padding-bottom:44px}
 .legal-hero h1{font-size:clamp(38px,4vw,56px)}
 .legal-intro{margin:0;color:var(--text-2);font-size:18px;max-width:46ch}
+.legal-hero .ctas{margin-top:22px;row-gap:6px}
+.legal-hero .pill{white-space:normal}
 .legal-delete-link{display:inline-flex;align-items:center;gap:8px;margin-top:22px;padding:11px 16px;border-radius:999px;background:var(--coral);color:var(--on-coral);font-weight:650;text-decoration:none}
 .legal-delete-link:hover{background:var(--coral-hi)}
 .legal-meta{margin:0;border-top:1px solid var(--line)}
